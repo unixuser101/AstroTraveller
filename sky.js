@@ -844,6 +844,34 @@
     const fov = Math.max(t.maj * 1.5, 0.6);
     return { fov, url: `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&width=512&height=512&projection=TAN&fov=${fov.toFixed(2)}&ra=${t.ra}&dec=${t.dec}&format=jpg` };
   }
+  // ---------- coordinate systems ----------
+  // Rotate a J2000 equatorial unit vector with an Astronomy Engine rotation (out_i = sum_j rot[j][i] in_j).
+  const rotate = (rot, v) => [0, 1, 2].map((i) => rot[0][i] * v[0] + rot[1][i] * v[1] + rot[2][i] * v[2]);
+  const lonLat = (v) => ({ lon: wrap360(Math.atan2(v[1], v[0]) * R2D), lat: Math.asin(clamp(v[2], -1, 1)) * R2D });
+  // All the systems the info box can show, from a J2000 equatorial unit vector at `date`.
+  function coordSystems(q, date) {
+    const j = lonLat(q);
+    const out = { j2000: { ra: j.lon, dec: j.lat } };
+    try { const d = lonLat(rotate(A.Rotation_EQJ_EQD(date).rot, q)); out.jnow = { ra: d.lon, dec: d.lat }; } catch (e) { /* ignore */ }
+    try { const g = lonLat(rotate(A.Rotation_EQJ_GAL().rot, q)); out.gal = { l: g.lon, b: g.lat }; } catch (e) { /* ignore */ }
+    try { const c = lonLat(rotate(A.Rotation_EQJ_ECT(date).rot, q)); out.ecl = { lon: c.lon, lat: c.lat }; } catch (e) { /* ignore */ }
+    return out;
+  }
+  // Angle formats. mode 'sex': h m s / ° ′ ″; 'dec': decimal degrees (RA as degrees too).
+  function fmtHours(deg, mode) {
+    if (mode === 'dec') return wrap360(deg).toFixed(4) + '°';
+    let t = Math.round(wrap360(deg) / 15 * 36000) / 10; // seconds of time, to 0.1 s
+    const h = Math.floor(t / 3600) % 24; t -= Math.floor(t / 3600) * 3600; const m = Math.floor(t / 60), sec = t - m * 60;
+    return `${h}h ${String(m).padStart(2, '0')}m ${sec.toFixed(1).padStart(4, '0')}s`;
+  }
+  function fmtDeg(deg, mode, signed = true) {
+    const sg = deg < 0 ? '−' : signed ? '+' : '';
+    if (mode === 'dec') return sg + Math.abs(deg).toFixed(4) + '°';
+    let t = Math.round(Math.abs(deg) * 3600); // whole arcseconds
+    const d = Math.floor(t / 3600); t -= d * 3600; const m = Math.floor(t / 60), s2 = t - m * 60;
+    return `${sg}${d}° ${String(m).padStart(2, '0')}′ ${String(s2).padStart(2, '0')}″`;
+  }
+
   function fmtRaDec(raDeg, decDeg) {
     const h = wrap360(raDeg) / 15, hh = Math.floor(h), mm = (h - hh) * 60;
     const sg = decDeg < 0 ? '−' : '+', d = Math.abs(decDeg), dd = Math.floor(d), dm = Math.round((d - dd) * 60);
@@ -905,7 +933,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, planSchedule, maxAltFrom, typeGroup, targetImage, fmtRaDec, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, planSchedule, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

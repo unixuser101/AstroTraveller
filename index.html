@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#000000">
 <meta name="description" content="A simple offline night sky viewer: planets, Moon, Milky Way and what your sky's Bortle class lets you see.">
-<title>MySkyView</title>
+<title>Astro Traveller</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -26,6 +26,7 @@
   #status { flex: 1; font-size: 13px; color: var(--dim); min-width: 0; }
   #status b { color: var(--fg); font-weight: 600; }
   #status .warn { color: var(--accent); }
+  #hint .dim { color: var(--dim); font-size: 11px; }
   #bortleChip { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
   #nightBtn, #uiBtn { padding: 6px 10px; font-size: 13px; }
   /* "Hide": only the sky (and the Show button) stays */
@@ -163,6 +164,10 @@
   <p class="small" id="updMsg">The app updates itself when opened online. Tap Check for update to get the newest version straight away.</p>
   <div class="row"><span>At start, ask: Tonight here or Plan ahead</span><input type="checkbox" id="startAsk"></div>
   <div class="toggles" id="toggles"></div>
+  <h3>Coordinates in info boxes</h3>
+  <div class="chips" id="coordChips"></div>
+  <div class="row"><span>Format</span><select id="coordFmt" style="width:auto"><option value="sex">h m s / ° ′ ″</option><option value="dec">Decimal degrees</option></select></div>
+  <p class="small">Tap to choose which to show. J2000 matches star charts and catalogues. “Of date” includes precession to today, which many GoTo mounts and smart telescopes use. Galactic and ecliptic are handy for the Milky Way and the planets. Coordinates are geometric, without atmospheric refraction.</p>
   <h3>Star brightness</h3>
   <div class="row"><span>Show stars down to what you could see</span><input type="checkbox" id="limitStars"></div>
   <p class="small">On: only stars your sky allows (by Bortle, Moon and twilight). Off: all stars to magnitude 6.</p>
@@ -219,7 +224,7 @@
   <input type="range" id="corr" min="-30" max="30" step="0.5">
   <p class="small">If the sky drawing is turned compared with the real sky, point the phone at the Moon, a planet or a bright star, then tap it on screen and choose “Line up on this”. Or use the slider. Magnetic declination is already corrected for automatically.</p>
   <h3>How the Bortle estimate works</h3>
-  <p class="small">With no internet, MySkyView estimates light pollution from about 5,500 towns and cities (Natural Earth data) using Walker's law: a town of population P raises the sky brightness at distance d km by about 0.01 × P × d<sup>−2.5</sup> of the natural sky. It adds up every town within 350 km, turns that into a zenith sky brightness in mag/arcsec² (natural dark sky ≈ 22.0), and maps it to the Bortle scale. It ignores small villages, single bright sites, terrain and weather, so treat it as ±1 class. If you know your site's class, set it above. <span id="lpLink"></span></p>
+  <p class="small">With no internet, Astro Traveller estimates light pollution from about 5,500 towns and cities (Natural Earth data) using Walker's law: a town of population P raises the sky brightness at distance d km by about 0.01 × P × d<sup>−2.5</sup> of the natural sky. It adds up every town within 350 km, turns that into a zenith sky brightness in mag/arcsec² (natural dark sky ≈ 22.0), and maps it to the Bortle scale. It ignores small villages, single bright sites, terrain and weather, so treat it as ±1 class. If you know your site's class, set it above. <span id="lpLink"></span></p>
   <p class="small">The app then adds twilight and moonlight to give the sky you have right now, which sets the faintest stars shown and how much Milky Way is drawn.</p>
 </section>
 
@@ -246,7 +251,7 @@
 
 <div id="startChoice" hidden>
   <div class="box">
-    <h2>MySkyView</h2>
+    <h2>Astro Traveller</h2>
     <p class="small" style="color:var(--dim);margin:0">What would you like to do?</p>
     <button id="startNow">Tonight here<span>The live sky where you are</span></button>
     <button id="startPlan">Plan ahead<span>Another place or date, e.g. a trip</span></button>

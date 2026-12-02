@@ -1,6 +1,6 @@
 {
-  "name": "MySkyView – Simple Night Sky",
-  "short_name": "MySkyView",
+  "name": "Astro Traveller – Night Sky Planner",
+  "short_name": "Astro Traveller",
   "description": "A simple offline night sky viewer: planets, Moon, Milky Way and what your sky's Bortle class lets you see.",
   "start_url": "./",
   "scope": "./",

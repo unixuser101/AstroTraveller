@@ -17,9 +17,11 @@
       constNames: false, dso: true, targets: true, pictures: true, horizon: true, grid: false },
     bortleManual: false, bortleValue: 3, locManual: false, mLat: null, mLon: null, corr: 0, lastFix: null,
     scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz', mosaic: false, mosaicMax: 'auto', startAsk: true, plan: null,
+    coords: { j2000: true, jnow: false, altaz: true, gal: false, ecl: false, fmt: 'sex' },
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
   S.layers = Object.assign({}, DEFAULTS.layers, S.layers);
+  S.coords = Object.assign({}, DEFAULTS.coords, S.coords);
   function safeParse(t) { try { return JSON.parse(t) || {}; } catch (e) { return {}; } }
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 
@@ -903,6 +905,16 @@
   $('startPlan').onclick = () => { $('startChoice').hidden = true; openPlan(); };
   if (S.startAsk !== false) $('startChoice').hidden = false;
 
+  // coordinate choices (Layers)
+  const COORDS = [['j2000', 'RA/Dec J2000'], ['jnow', 'RA/Dec of date'], ['altaz', 'Alt/Az'], ['gal', 'Galactic'], ['ecl', 'Ecliptic']];
+  function renderCoordOpts() {
+    $('coordChips').innerHTML = COORDS.map(([k, l]) => `<button data-c="${k}" class="${S.coords[k] ? 'on' : ''}">${l}</button>`).join('');
+    $('coordChips').querySelectorAll('button').forEach((bt) => { bt.onclick = () => { S.coords[bt.dataset.c] = !S.coords[bt.dataset.c]; save(); renderCoordOpts(); }; });
+    $('coordFmt').value = S.coords.fmt;
+  }
+  $('coordFmt').onchange = () => { S.coords.fmt = $('coordFmt').value; save(); };
+  renderCoordOpts();
+
   // layer toggles
   $('toggles').innerHTML = LAYERS.map(([k, t]) => `<label><input type="checkbox" data-layer="${k}"> ${t}</label>`).join('');
   document.querySelectorAll('[data-layer]').forEach((el) => {
@@ -991,13 +1003,21 @@
   // ---------- Wikipedia ----------
   // The article title to look up: Messier / NGC / IC / Caldwell numbers are reliable article names; otherwise the name.
   // Right ascension / declination (J2000, as in star charts) plus altitude/azimuth, for the info box.
+  // Coordinates for the info box, in the systems chosen in Layers.
   function coordText(b) {
-    if (b.kind === 'pole') return `Dec ${b.name.startsWith('North') ? '+' : '−'}90° · Alt ${Sky.enuToAzAlt(b.v).alt.toFixed(1)}° Az ${Sky.enuToAzAlt(b.v).az.toFixed(1)}°`;
-    const q = Sky.mulMtV(M, b.v), ra = ((Math.atan2(q[1], q[0]) * R2D + 360) % 360) / 15, dec = Math.asin(clamp(q[2], -1, 1)) * R2D;
-    let h = Math.floor(ra), mi = Math.round((ra - h) * 600) / 10; if (mi >= 60) { mi = 0; h = (h + 1) % 24; }
-    const ad = Math.abs(dec); let dd = Math.floor(ad), dm = Math.round((ad - dd) * 60); if (dm >= 60) { dm = 0; dd++; }
-    const a = Sky.enuToAzAlt(b.v);
-    return `RA ${h}h ${mi.toFixed(1)}m · Dec ${dec < 0 ? '−' : '+'}${dd}° ${String(dm).padStart(2, '0')}′ (J2000)<br>Alt ${a.alt.toFixed(1)}° · Az ${a.az.toFixed(1)}°`;
+    const C = S.coords, f = C.fmt, a = Sky.enuToAzAlt(b.v), lines = [];
+    const deg = (x, signed) => Sky.fmtDeg(x, f, signed);
+    if (b.kind === 'pole') {
+      if (C.j2000 || C.jnow) lines.push(`Dec ${b.name.startsWith('North') ? '+' : '−'}90° <span class="dim">of date</span>`);
+    } else {
+      const c = Sky.coordSystems(Sky.mulMtV(M, b.v), now());
+      if (C.j2000) lines.push(`RA ${Sky.fmtHours(c.j2000.ra, f)} · Dec ${deg(c.j2000.dec)} <span class="dim">J2000</span>`);
+      if (C.jnow && c.jnow) lines.push(`RA ${Sky.fmtHours(c.jnow.ra, f)} · Dec ${deg(c.jnow.dec)} <span class="dim">of date</span>`);
+      if (C.gal && c.gal) lines.push(`Galactic l ${deg(c.gal.l, false)} · b ${deg(c.gal.b)}`);
+      if (C.ecl && c.ecl) lines.push(`Ecliptic λ ${deg(c.ecl.lon, false)} · β ${deg(c.ecl.lat)}`);
+    }
+    if (C.altaz) lines.push(`Alt ${deg(a.alt)} · Az ${deg(a.az, false)}`);
+    return lines.join('<br>');
   }
   function poleText(b) {
     const north = b.name.startsWith('North');
@@ -1349,13 +1369,14 @@
   // Info box for an object (a tap hit, or a search result). best.v is its ENU direction now.
   function showInfo(best, low) {
     const a = Sky.enuToAzAlt(best.v);
-    let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az)}° (${compass(a.az)})`;
+    let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az) % 360}° (${compass(a.az)})`;
     if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
     const pp = best.kind === 'planet' ? planetPanel(best.name) : null;
     if (pp) txt += pp.html;
     if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
     if (best.kind === 'pole') txt += poleText(best);
-    if (best.kind !== 'con') txt += `<br><span class="small">${coordText(best)}</span>`;
+    const ct = best.kind !== 'con' ? coordText(best) : '';
+    if (ct) txt += `<br><span class="small">${ct}</span>`;
     if (best.kind === 'dso' || best.kind === 'star') {
       // which constellation it's in
       const q = Sky.mulMtV(M, best.v), raH = ((Math.atan2(q[1], q[0]) * R2D + 360) % 360) / 15, dec = Math.asin(clamp(q[2], -1, 1)) * R2D;
@@ -1455,7 +1476,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.3 (2 Dec 2026: import trips from calendar files, example trip)';
+  const APP_VERSION = '2.5 (2 Dec 2026: import trips from calendar files, example trip)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

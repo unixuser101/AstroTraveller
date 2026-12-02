@@ -358,7 +358,7 @@
     });
     const curated = out.slice();
     const covered = new Set();
-    const nums = (name) => [...name.matchAll(/\bM ?(\d+)/g)].map((m) => 'M' + m[1]);
+    const nums = (name) => [...name.matchAll(/\b(M|NGC|IC) ?(\d+)/g)].map((m) => m[1] + m[2]);
     for (const t of out) for (const m of nums(t.name)) covered.add(m);
     const near = (ra, dec, maj) => curated.some((c) => {
       const d = Math.acos(clamp(dot(raDecToVec(ra, dec), raDecToVec(c.ra, c.dec)), -1, 1)) * R2D;
@@ -379,6 +379,8 @@
       const mn = pa === undefined && maj / min > 1.3 ? maj : min;
       out.push({ name: nm ? `${id.replace('M', 'M ')} ${nm}` : id.replace('M', 'M '), ra, dec, maj, min: mn, pa: pa || 0, type: TYPE_NAME[type] || '' });
     }
+    // Keep the original label for lookups, show "Common name (number)"
+    for (const t of out) { t.label = t.name; t.name = displayName(t.name); }
     return out;
   }
 
@@ -410,6 +412,124 @@
     'Vela Supernova Remnant': ['supernova remnant', 5.0, 'Gum 16|Pencil Nebula'], 'NGC 2516': ['open cluster', 3.8, 'C 96'],
     'Corona Australis nebula': ['reflection nebula', 6.5, 'NGC 6726|NGC 6727|NGC 6729|C 68'],
   };
+  // Well-known nicknames for catalogue objects that OpenNGC lists without one.
+  const NICKNAMES = {
+    'M 2': 'Aquarius Globular', 'M 3': 'Canes Venatici Globular', 'M 4': 'Scorpius Globular', 'M 5': 'Rose Cluster', 'M 9': 'Ophiuchus Globular',
+    'M 10': 'Ophiuchus Globular', 'M 12': 'Gumball Globular', 'M 14': 'Ophiuchus Globular', 'M 15': 'Great Pegasus Cluster', 'M 19': 'Ophiuchus Globular',
+    'M 22': 'Great Sagittarius Cluster', 'M 23': 'Sagittarius Cluster', 'M 25': 'Sagittarius Cluster', 'M 28': 'Sagittarius Globular', 'M 29': 'Cooling Tower',
+    'M 30': 'Jellyfish Cluster', 'M 34': 'Spiral Cluster', 'M 35': 'Shoe-Buckle Cluster', 'M 36': 'Pinwheel Cluster', 'M 37': 'Salt and Pepper Cluster',
+    'M 38': 'Starfish Cluster', 'M 39': 'Pyramid Cluster', 'M 40': 'Winnecke 4', 'M 41': 'Little Beehive', 'M 43': "De Mairan's Nebula",
+    'M 46': 'Puppis Cluster', 'M 47': 'Puppis Cluster', 'M 48': 'Hydra Cluster', 'M 49': 'Virgo elliptical', 'M 50': 'Heart-shaped Cluster',
+    'M 52': 'Cassiopeia Cluster', 'M 53': 'Coma Globular', 'M 54': 'Sagittarius Dwarf Globular', 'M 55': 'Sagittarius Globular', 'M 56': 'Lyra Globular',
+    'M 58': 'Virgo spiral', 'M 59': 'Virgo elliptical', 'M 60': 'Virgo elliptical', 'M 61': 'Swelling Spiral', 'M 62': 'Flickering Globular',
+    'M 65': 'Leo Triplet galaxy', 'M 66': 'Leo Triplet galaxy', 'M 67': 'King Cobra Cluster', 'M 68': 'Hydra Globular', 'M 69': 'Sagittarius Globular',
+    'M 70': 'Sagittarius Globular', 'M 71': 'Angelfish Cluster', 'M 72': 'Aquarius Globular', 'M 74': 'Phantom Galaxy', 'M 75': 'Sagittarius Globular',
+    'M 77': 'Cetus A', 'M 78': 'Casper the Friendly Ghost', 'M 79': 'Lepus Globular', 'M 80': 'Scorpius Globular', 'M 84': "Markarian's Chain galaxy",
+    'M 85': 'Coma lenticular', 'M 86': "Markarian's Chain galaxy", 'M 88': 'Virgo spiral', 'M 89': 'Virgo elliptical', 'M 90': 'Virgo spiral',
+    'M 91': 'Coma barred spiral', 'M 92': 'Hercules Globular', 'M 93': 'Critter Cluster', 'M 94': "Croc's Eye Galaxy", 'M 95': 'Leo barred spiral',
+    'M 96': 'Leo spiral', 'M 98': 'Coma spiral', 'M 100': 'Mirror Galaxy', 'M 101': 'Pinwheel Galaxy', 'M 103': 'Cassiopeia Cluster',
+    'M 105': 'Leo elliptical', 'M 106': 'Canes Venatici spiral', 'M 107': 'Crucifix Cluster', 'M 108': 'Surfboard Galaxy', 'M 109': 'Vacuum Cleaner Galaxy',
+    'M 110': 'Andromeda satellite', 'M 18': 'Black Swan Cluster', 'M 21': "Webb's Cross", 'M 26': 'Scutum Cluster', 'C 68': 'R CrA Nebula', 'M 32': 'Andromeda satellite',
+    'C 1': 'Cepheus Cluster', 'C 2': 'Bow-Tie Nebula', 'C 3': 'Draco spiral', 'C 5': 'Hidden Galaxy', 'C 6': "Cat's Eye Nebula", 'C 7': 'Camelopardalis spiral',
+    'C 8': 'Cassiopeia Cluster', 'C 10': 'Horseshoe Cluster', 'C 11': 'Bubble Nebula', 'C 12': 'Fireworks Galaxy', 'C 15': 'Blinking Planetary',
+    'C 16': 'Lacerta Cluster', 'C 17': 'Andromeda satellite', 'C 18': 'Andromeda satellite', 'C 21': 'Box Galaxy', 'C 22': 'Blue Snowball',
+    'C 23': 'Silver Sliver Galaxy', 'C 24': 'Perseus A', 'C 25': 'Intergalactic Wanderer', 'C 26': 'Silver Needle Galaxy', 'C 28': 'Andromeda Cluster',
+    'C 29': 'Canes Venatici spiral', 'C 30': 'Deer Lick Galaxy', 'C 35': 'Coma Cluster galaxy', 'C 36': 'Coma spiral', 'C 37': 'Vulpecula Cluster',
+    'C 38': 'Needle Galaxy', 'C 39': 'Eskimo Nebula', 'C 40': 'Leo spiral', 'C 42': 'Delphinus Globular', 'C 43': 'Pegasus spiral',
+    'C 44': 'Pegasus barred spiral', 'C 45': 'Bootes spiral', 'C 46': "Hubble's Variable Nebula", 'C 47': 'Delphinus Globular', 'C 48': 'Cancer spiral',
+    'C 50': 'Rosette Cluster', 'C 51': 'Cetus dwarf galaxy', 'C 52': 'Virgo elliptical', 'C 53': 'Spindle Galaxy', 'C 54': 'Monoceros Cluster',
+    'C 55': 'Saturn Nebula', 'C 56': 'Skull Nebula', 'C 57': "Barnard's Galaxy", 'C 58': 'Canis Major Cluster', 'C 59': 'Ghost of Jupiter',
+    'C 60': 'Antennae Galaxies', 'C 61': 'Antennae Galaxies', 'C 62': 'Cetus spiral', 'C 64': 'Tau Canis Majoris Cluster', 'C 66': 'Hydra Globular',
+    'C 67': 'Fornax spiral', 'C 69': 'Bug Nebula', 'C 71': 'Puppis Cluster', 'C 72': 'Sculptor spiral', 'C 73': 'Columba Globular',
+    'C 74': 'Eight-Burst Nebula', 'C 75': 'Scorpius Cluster', 'C 76': 'Table of Scorpius', 'C 78': 'Corona Australis Globular', 'C 79': 'Vela Globular',
+    'C 81': 'Ara Globular', 'C 82': 'Ara Cluster', 'C 83': 'Centaurus spiral', 'C 84': 'Centaurus Globular', 'C 86': 'Ara Globular',
+    'C 87': 'Horologium Globular', 'C 88': 'Circinus Cluster', 'C 90': 'Carina planetary nebula', 'C 93': 'Great Peacock Globular',
+    'C 95': 'Triangulum Australe Cluster', 'C 98': 'Crux Cluster', 'C 101': 'Peacock Galaxy', 'C 104': 'Tucana Globular', 'C 105': 'Musca Globular',
+    'C 107': 'Apus Globular', 'C 108': 'Musca Globular', 'C 109': 'Chamaeleon planetary nebula',
+    'NGC 300': 'Sculptor Pinwheel', 'NGC 2516': 'Southern Beehive', 'NGC 3628': 'Hamburger Galaxy', 'NGC 7789': "Caroline's Rose",
+    'NGC 1502': 'Golden Harp Cluster', 'NGC 2903': 'Leo barred spiral', 'NGC 1333': 'Embryo Nebula', 'NGC 7380': 'Wizard Nebula',
+    'IC 4665': 'Summer Beehive', 'IC 4756': "Graff's Cluster", 'NGC 6633': 'Tweedledum Cluster', 'NGC 2232': 'Monoceros Cluster',
+    'NGC 1973': 'Running Man (part)', 'NGC 1975': 'Running Man (part)', 'NGC 3324': 'Gabriela Mistral Nebula', 'NGC 2175': 'Monkey Head Nebula',
+    'IC 1848': 'Soul Nebula', 'NGC 6530': 'Lagoon Nebula cluster', 'IC 447': 'Monoceros reflection nebula', 'IC 444': 'Gemini reflection nebula',
+    'NGC 6871': 'Cygnus Cluster', 'NGC 3293': 'Gem Cluster', 'NGC 2281': 'Broken Heart Cluster', 'NGC 6281': 'Scorpius Cluster',
+    'NGC 1647': 'Pirate Moon Cluster', 'NGC 6067': 'Norma Cluster', 'NGC 2547': 'Vela Cluster', 'IC 2395': 'Vela Cluster',
+    'NGC 1360': 'Robin\'s Egg Nebula', 'NGC 7793': 'Sculptor Group spiral', 'NGC 3521': 'Bubble Galaxy', 'NGC 2997': 'Antlia spiral',
+    'NGC 4725': 'Coma barred spiral', 'NGC 3621': 'Frame Galaxy', 'NGC 1023': 'Perseus lenticular', 'NGC 2683': 'UFO Galaxy',
+    'NGC 1566': 'Spanish Dancer Galaxy', 'NGC 5195': 'Whirlpool companion', 'NGC 3184': 'Little Pinwheel', 'NGC 5866': 'Spindle Galaxy',
+    'NGC 3344': 'Leo Minor spiral', 'NGC 3077': "Bode's companion", 'NGC 1232': 'Eridanus spiral', 'NGC 2841': 'Ursa Major spiral',
+    'NGC 4517': 'Virgo edge-on spiral', 'NGC 1672': 'Dorado barred spiral', 'NGC 1808': 'Columba spiral', 'NGC 3198': 'Ursa Major spiral',
+    'NGC 1365': 'Great Barred Spiral', 'NGC 5746': 'Virgo edge-on spiral', 'NGC 4565': 'Needle Galaxy', 'NGC 2403': 'Camelopardalis spiral',
+    'NGC 891': 'Silver Sliver Galaxy', 'NGC 7331': 'Deer Lick Group', 'NGC 4631': 'Whale Galaxy', 'NGC 4656': 'Hockey Stick Galaxy',
+    'NGC 5907': 'Splinter Galaxy', 'NGC 6946': 'Fireworks Galaxy', 'NGC 2392': 'Eskimo Nebula', 'NGC 7662': 'Blue Snowball',
+    'NGC 6543': "Cat's Eye Nebula", 'NGC 3242': 'Ghost of Jupiter', 'NGC 7009': 'Saturn Nebula', 'NGC 457': 'Owl Cluster',
+    'NGC 281': 'Pacman Nebula', 'NGC 7635': 'Bubble Nebula', 'NGC 6888': 'Crescent Nebula', 'NGC 7023': 'Iris Nebula', 'IC 5146': 'Cocoon Nebula',
+    'NGC 6231': 'Northern Jewel Box', 'NGC 6752': 'Great Peacock Globular', 'NGC 6397': 'Ara Globular', 'NGC 2808': 'Carina Globular',
+    'NGC 362': 'Tucana Globular', 'NGC 288': 'Sculptor Globular', 'NGC 1316': 'Fornax A', 'NGC 4945': 'Centaurus edge-on spiral',
+    'NGC 55': 'Sculptor edge-on spiral', 'NGC 4449': 'Box Galaxy', 'NGC 4244': 'Silver Needle Galaxy', 'NGC 4490': 'Cocoon Galaxy',
+    'NGC 2261': "Hubble's Variable Nebula", 'NGC 1579': 'Northern Trifid', 'NGC 1788': 'Cosmic Bat Nebula', 'IC 2118': 'Witch Head Nebula',
+    'IC 443': 'Jellyfish Nebula', 'IC 405': 'Flaming Star Nebula', 'IC 410': 'Tadpoles Nebula', 'IC 63': 'Ghost of Cassiopeia',
+    'IC 1318': 'Butterfly Nebula (Sadr region)', 'NGC 6914': 'Cygnus reflection nebula', 'NGC 7129': 'Small Cluster Nebula', 'NGC 7822': 'Cepheus Nebula',
+    'NGC 1491': 'Fossil Footprint Nebula', 'NGC 2070': 'Tarantula Nebula', 'NGC 3132': 'Southern Ring Nebula', 'NGC 6302': 'Bug Nebula',
+    'NGC 5128': 'Centaurus A', 'NGC 253': 'Sculptor Galaxy', 'NGC 6822': "Barnard's Galaxy", 'NGC 6188': 'Fighting Dragons of Ara',
+    'NGC 3532': 'Wishing Well Cluster', 'IC 2391': 'Omicron Velorum Cluster', 'IC 2602': 'Southern Pleiades', 'NGC 4755': 'Jewel Box',
+    'NGC 6744': 'Peacock Galaxy', 'NGC 2477': 'Puppis Cluster', 'NGC 2451': 'Stinging Scorpion Cluster', 'NGC 3114': 'Carina Cluster',
+    'NGC 5460': 'Centaurus Cluster', 'NGC 6025': 'Triangulum Australe Cluster', 'IC 4651': 'Ara Cluster', 'NGC 6940': 'Vulpecula Cluster',
+    'NGC 6939': 'Cepheus Cluster', 'NGC 6910': 'Rocking Horse Cluster', 'NGC 7160': 'Cepheus Cluster', 'NGC 7686': 'Andromeda Cluster',
+    'NGC 1528': 'Perseus Cluster', 'NGC 1545': 'Perseus Cluster', 'NGC 1342': 'Stingray Cluster', 'NGC 1245': 'Perseus Cluster', 'NGC 744': 'Perseus Cluster',
+    'NGC 654': 'Cassiopeia Cluster', 'NGC 225': 'Sailboat Cluster', 'NGC 129': 'Cassiopeia Cluster', 'NGC 1027': 'Cassiopeia Cluster',
+    'NGC 2169': '37 Cluster', 'NGC 2264': 'Christmas Tree Cluster', 'NGC 2244': 'Rosette Cluster', 'NGC 2301': 'Great Bird Cluster',
+    'NGC 2353': 'Avery\'s Island', 'NGC 2343': 'Monoceros Cluster', 'NGC 2335': 'Monoceros Cluster', 'NGC 2539': 'Dish Cluster',
+    'NGC 2423': 'Puppis Cluster', 'NGC 2439': 'Puppis Cluster', 'NGC 2546': 'Puppis Cluster', 'NGC 2567': 'Puppis Cluster', 'NGC 2571': 'Puppis Cluster',
+    'NGC 2645': 'Vela Cluster', 'NGC 2669': 'Vela Cluster', 'NGC 6709': 'Flying Unicorn Cluster', 'NGC 6633 ': '', 'Mel 71': 'Puppis Cluster', 'Mel 101': 'Carina Cluster',
+    'NGC 6823': 'Vulpecula Cluster', 'NGC 6811': 'Hole in a Cluster', 'NGC 6866': 'Kite Cluster', 'NGC 6834': 'Cygnus Cluster', 'NGC 7039': 'Cygnus Cluster',
+    'NGC 7063': 'Cygnus Cluster', 'NGC 7209': 'Lacerta Cluster', 'NGC 6997': 'Pelican Cluster', 'IC 4996': 'Cygnus Cluster', 'NGC 6871 ': '',
+    'NGC 1662': 'Klingon Cluster', 'NGC 1746': 'Taurus Cluster', 'NGC 1807': 'Taurus Cluster', 'NGC 1817': 'Taurus Cluster', 'NGC 1664': 'Kite Cluster',
+    'NGC 1857': 'Auriga Cluster', 'NGC 1893': 'Auriga Cluster (IC 410)', 'NGC 1931': 'Fly Nebula', 'NGC 2129': 'Gemini Cluster', 'NGC 2251': 'Monoceros Cluster',
+    'NGC 2252': 'Monoceros Cluster', 'NGC 2282': 'Monoceros reflection nebula', 'NGC 2286': 'Monoceros Cluster', 'NGC 2324': 'Monoceros Cluster',
+    'NGC 2354': 'Canis Major Cluster', 'NGC 2345': 'Canis Major Cluster', 'NGC 2367': 'Canis Major Cluster', 'NGC 2374': 'Canis Major Cluster', 'NGC 2384': 'Canis Major Cluster',
+    'NGC 2396': 'Puppis Cluster', 'NGC 2414': 'Puppis Cluster', 'NGC 2482': 'Puppis Cluster', 'NGC 2520': 'Puppis Cluster', 'NGC 2533': 'Puppis Cluster',
+    'NGC 2014': 'Red Nebula (LMC)', 'NGC 2074': 'Seahorse region (LMC)', 'NGC 2004': 'LMC cluster', 'NGC 1850': 'LMC double cluster', 'NGC 1763': 'LMC nebula',
+    'NGC 1955': 'LMC cluster', 'NGC 1910': 'LMC cluster', 'NGC 1968': 'LMC cluster', 'NGC 1948': 'LMC cluster', 'NGC 1858': 'LMC nebula', 'NGC 2122': 'LMC nebula',
+    'NGC 2069': 'LMC nebula', 'NGC 1778': 'LMC cluster', 'NGC 6589': 'Sagittarius reflection nebula', 'NGC 6590': 'Sagittarius reflection nebula',
+    'IC 4592': 'Blue Horsehead Nebula', 'IC 4605': 'Rho Ophiuchi reflection nebula', 'IC 1287': 'Scutum reflection nebula', 'NGC 6250': 'Ara Cluster',
+    'IC 1284': 'Sagittarius nebula', 'NGC 2071': 'Orion reflection nebula', 'IC 2581': 'Carina Cluster', 'NGC 3247': 'Carina nebula and cluster',
+    'NGC 5662': 'Centaurus Cluster', 'NGC 6374': 'Scorpius Cluster', 'NGC 5986': 'Lupus Globular', 'NGC 5822': 'Lupus Cluster', 'NGC 5316': 'Centaurus Cluster',
+    'NGC 5138': 'Centaurus Cluster', 'NGC 5281': 'Centaurus Cluster', 'NGC 2182': 'Monoceros reflection nebula', 'NGC 6284': 'Ophiuchus Globular',
+    'NGC 1269': 'Eridanus barred spiral', 'NGC 3228': 'Vela Cluster', 'NGC 6322': 'Scorpius Cluster', 'NGC 6605': 'Serpens Cluster', 'NGC 6235': 'Ophiuchus Globular',
+    'NGC 6356': 'Ophiuchus Globular', 'NGC 6242': 'Scorpius Cluster', 'NGC 5617': 'Centaurus Cluster', 'NGC 6167': 'Norma Cluster', 'NGC 5897': 'Libra Globular',
+    'NGC 1313': 'Topsy Turvy Galaxy', 'NGC 1582': 'Perseus Cluster', 'NGC 6584': 'Telescopium Globular', 'NGC 7082': 'Cygnus Cluster', 'NGC 6553': 'Sagittarius Globular',
+    'NGC 4526': 'Lost Galaxy', 'NGC 6208': 'Ara Cluster', 'NGC 6169': 'Norma Cluster', 'NGC 3572': 'Carina Cluster', 'NGC 1553': 'Dorado lenticular',
+    'NGC 2353 ': '', 'NGC 1444': 'Perseus Cluster', 'NGC 6134': 'Norma Cluster', 'NGC 6178': 'Scorpius Cluster', 'NGC 1398': 'Fornax spiral', 'NGC 957': 'Perseus Cluster',
+    'NGC 6200': 'Ara Cluster', 'NGC 4103': 'Crux Cluster', 'IC 4499': 'Apus Globular', 'IC 2488': 'Vela Cluster', 'NGC 4365': 'Virgo elliptical',
+    'NGC 6743': 'Lyra Cluster', 'NGC 4753': 'Virgo lenticular', 'NGC 6716': 'Sagittarius Cluster', 'NGC 4349': 'Crux Cluster', 'NGC 4214': 'Canes Venatici irregular',
+    'NGC 1407': 'Eridanus elliptical', 'NGC 2910': 'Vela Cluster', 'NGC 4463': 'Musca Cluster', 'NGC 6425': 'Scorpius Cluster', 'NGC 4216': 'Silver Streak Galaxy',
+    'NGC 4125': 'Draco elliptical', 'NGC 6755': 'Aquila Cluster', 'NGC 3330': 'Vela Cluster', 'NGC 1395': 'Eridanus elliptical', 'NGC 2298': 'Puppis Globular',
+    'NGC 4699': 'Virgo spiral', 'NGC 1549': 'Dorado elliptical', 'NGC 1433': "Milky Way's Twin", 'NGC 2768': 'Ursa Major lenticular', 'NGC 4636': 'Virgo elliptical',
+    'NGC 3680': 'Centaurus Cluster', 'NGC 6520': 'Sagittarius Cluster', 'NGC 134': 'Sculptor spiral', 'NGC 6316': 'Ophiuchus Globular', 'NGC 3384': 'Leo lenticular',
+    'NGC 4494': 'Coma elliptical', 'NGC 3953': 'Ursa Major barred spiral', 'NGC 1404': 'Fornax elliptical', 'NGC 6664': 'Scutum Cluster', 'NGC 3675': 'Ursa Major spiral',
+    'NGC 6503': 'Lost-in-Space Galaxy', 'NGC 1380': 'Fornax lenticular', 'NGC 6469': 'Sagittarius Cluster', 'NGC 2613': 'Pyxis spiral', 'NGC 6546': 'Sagittarius Cluster',
+    'NGC 6496': 'Scorpius Globular', 'NGC 4429': 'Virgo lenticular', 'NGC 6738': 'Aquila asterism', 'NGC 3519': 'Carina Cluster', 'NGC 2976': 'Ursa Major dwarf spiral',
+    'NGC 3607': 'Leo lenticular', 'NGC 1792': 'Stellar Kindergarten Galaxy', 'NGC 4605': 'Ursa Major dwarf spiral', 'NGC 908': 'Cetus spiral', 'NGC 2784': 'Hydra lenticular',
+    'NGC 6249': 'Scorpius Cluster', 'NGC 6259': 'Scorpius Cluster', 'NGC 2112': 'Orion Cluster', 'NGC 6152': 'Norma Cluster', 'NGC 4536': 'Virgo spiral',
+    'NGC 7424': 'Grus spiral', 'IC 2714': 'Carina Cluster', 'NGC 6451': 'Scorpius Cluster', 'NGC 6300': 'Ara barred spiral', 'NGC 4473': 'Coma elliptical',
+    'NGC 6281 ': '', 'NGC 2335 ': '', 'NGC 6234': '',
+  };
+  for (const k of Object.keys(NICKNAMES)) if (!NICKNAMES[k] || k !== k.trim()) delete NICKNAMES[k];
+  // Show names as "Common name (catalogue number)" where the catalogue number leads or trails the label.
+  const CAT = String.raw`(?:M ?\d+|Cl \d+|HCG \d+|MWSC \d+|H \d+|NGC \d+|IC \d+|C \d+|Mel \d+|Cr \d+|Sh2-\d+|B \d+|Tr \d+|Stock \d+|ESO\S+|vdB \d+)`;
+  const CURATED_DISPLAY = { 'M81 & M82': "Bode's & Cigar Galaxies (M 81, M 82)", 'Lagoon & Trifid M8/M20': 'Lagoon & Trifid (M 8, M 20)' };
+  const tidy = (n) => { n = n.replace(/^the\s+/i, ''); return n[0].toUpperCase() + n.slice(1); };
+  function displayName(label) {
+    if (CURATED_DISPLAY[label]) return CURATED_DISPLAY[label];
+    let m = String(label).match(new RegExp(`^(${CAT})\\s+(.+)$`));
+    if (m) return `${tidy(m[2])} (${m[1]})`;
+    m = String(label).match(new RegExp(`^(.+?)\\s+(${CAT}(?:\\s*[/&]\\s*${CAT})*)$`));
+    if (m) return `${m[1]} (${m[2].replace(/\bM(\d)/g, 'M $1')})`;
+    m = String(label).match(new RegExp(`^(${CAT})$`));
+    if (m && NICKNAMES[m[1]]) return `${NICKNAMES[m[1]]} (${m[1]})`;
+    if (/^M\d+$/.test(label)) return NICKNAMES['M ' + label.slice(1)] ? `${NICKNAMES['M ' + label.slice(1)]} (M ${label.slice(1)})` : 'M ' + label.slice(1);
+    return label;
+  }
   // Simplified name for matching: lower case, no spaces or punctuation, "Messier 31" -> "m31", "Caldwell 14" -> "c14".
   const normName = (s) => String(s).toLowerCase().replace(/\bmessier\s*/g, 'm').replace(/\bcaldwell\s*/g, 'c').replace(/\bsh\s*2\s*-?\s*/g, 'sh2-').replace(/[^a-z0-9]/g, '');
   const catIds = (s) => [...String(s).matchAll(/\b(M|NGC|IC|C|B|Mel|Cr|Sh2-|LDN|LBN|vdB|Abell|Tr|Stock|Col) ?(\d+)\b/g)].map((m) => normName(m[1] + m[2]));
@@ -417,8 +537,8 @@
   // the targets themselves first, then the rest of the index. Items: {name, alias: [normalised names], ra, dec, maj, min, pa, type, mag, target}.
   function buildSearch(targets, index) {
     const items = targets.map((t) => {
-      const info = CURATED_INFO[t.name];
-      const names = [t.name, ...(info && info[2] ? info[2].split('|') : [])];
+      const info = CURATED_INFO[t.label || t.name];
+      const names = [t.name, t.label || t.name, ...(info && info[2] ? info[2].split('|') : [])];
       return { name: t.name, names, t, ids: new Set(names.flatMap(catIds)) };
     });
     const byId = new Map();
@@ -428,7 +548,11 @@
       const list = names.split('|');
       const own = byId.get(normName(list[0])) || list.map((n) => byId.get(normName(n))).find(Boolean);
       if (own) own.names.push(...list);
-      else rest.push({ name: list.length > 1 ? `${list[0]} (${list.slice(1, 3).join(', ')})` : list[0], names: list, t: { name: list[0], ra, dec, maj, min: maj, pa: 0, type } });
+      else {
+        const isCat = new RegExp(`^${CAT}$`), common = list.find((n) => !isCat.test(n)) || NICKNAMES[list[0]];
+        const ids = list.filter((n) => isCat.test(n)).slice(0, 2).join(', ');
+        rest.push({ name: common ? `${tidy(common)} (${ids || list[0]})` : list.length > 1 ? `${list[0]} (${list.slice(1, 3).join(', ')})` : list[0], names: list, t: { name: list[0], ra, dec, maj, min: maj, pa: 0, type } });
+      }
     }
     const mk = (it, target) => {
       const seen = new Map();
@@ -574,7 +698,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, normName, nightSamples, bestTonight, typeGroup, targetImage, fmtRaDec,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, normName, nightSamples, bestTonight, typeGroup, targetImage, fmtRaDec,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

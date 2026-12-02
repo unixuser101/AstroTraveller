@@ -44,7 +44,7 @@
   const constLines = Object.values(SKYDATA.lines).map((segs) => segs.map((seg) => seg.map(([ra, dec]) => Sky.raDecToVec(ra, dec))));
   const constNames = SKYDATA.constNames.map(([name, ra, dec, rank]) => ({ name, rank, v: Sky.raDecToVec(ra, dec) }));
   const targets = Sky.allTargets(SKYDATA.messier, SKYDATA.catalog).map((t) => Object.assign(t, { v: Sky.raDecToVec(t.ra, t.dec) }));
-  const dsos = Sky.DSO.map(([name, raH, dec, need, maj, min, pa]) => ({ name, need, maj, min, pa, v: Sky.raDecToVec(raH * 15, dec) }));
+  const dsos = Sky.DSO.map(([name, raH, dec, need, maj, min, pa]) => ({ name: Sky.displayName(name), need, maj, min, pa, v: Sky.raDecToVec(raH * 15, dec) }));
 
   // Milky Way 0.5 deg grid of levels 0..5
   const MW = (() => {
@@ -932,6 +932,11 @@
     let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az)}° (${compass(a.az)})`;
     if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
     if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
+    if (best.kind === 'dso' || best.kind === 'star') {
+      // which constellation it's in
+      const q = Sky.mulMtV(M, best.v), raH = ((Math.atan2(q[1], q[0]) * R2D + 360) % 360) / 15, dec = Math.asin(clamp(q[2], -1, 1)) * R2D;
+      try { txt += `<br><span class="small">In ${Astronomy.Constellation(raH, dec).name}</span>`; } catch (e) { /* ignore */ }
+    }
     if (best.kind === 'dso') txt += (best.target ? `<br>${best.type ? best.type[0].toUpperCase() + best.type.slice(1) + ', s' : 'S'}ize about ${fmtSize(best.maj)} × ${fmtSize(best.min)}` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
     const vis = best.kind === 'dso' || best.kind === 'star' || best.kind === 'search' ? visibility(Sky.mulMtV(M, best.v)) : null;
     if (vis) txt += `<br>${vis.text}` + (vis.at ? `<br><button id="atBtn" style="margin-top:6px">Show the sky at ${fmtT(vis.at)}</button>` : '');

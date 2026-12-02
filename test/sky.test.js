@@ -185,16 +185,28 @@ ok('mosaic planning and best framing', () => {
 ok('search finds objects by name and by any catalogue number', () => {
   const items = S.buildSearch(S.allTargets(DATA.messier, DATA.catalog), DATA.search);
   const first = (q) => S.searchItems(items, q, 3)[0].name;
-  assert.strictEqual(first('M31'), 'Andromeda Galaxy M31');
-  assert.strictEqual(first('messier 31'), 'Andromeda Galaxy M31');
-  assert.strictEqual(first('NGC 224'), 'Andromeda Galaxy M31');
+  assert.strictEqual(first('M31'), 'Andromeda Galaxy (M 31)');
+  assert.strictEqual(first('messier 31'), 'Andromeda Galaxy (M 31)');
+  assert.strictEqual(first('NGC 224'), 'Andromeda Galaxy (M 31)');
   assert.strictEqual(first('ngc7000'), 'North America & Pelican');
   assert.strictEqual(first('C 14'), 'Double Cluster');
   assert.strictEqual(first('IC 434'), 'Horsehead & Flame');
-  assert(/^M 1\b/.test(first('M 1')), 'M 1 before M 10..M 19');
+  assert(/\(M 1\)/.test(first('M 1')), 'M 1 before M 10..M 19');
   assert(/Wild Duck/.test(first('wild duck')));
   assert(/C 23/.test(first('NGC 891')), 'NGC 891 is Caldwell 23');
   assert.strictEqual(S.searchItems(items, 'zzzz').length, 0);
+  assert.strictEqual(first('M 81'), "Bode's & Cigar Galaxies (M 81, M 82)");
+  assert.strictEqual(first('M 13'), 'Hercules Globular Cluster (M 13)');
+});
+
+ok('targets show common names with the catalogue number', () => {
+  const T = S.allTargets(DATA.messier, DATA.catalog);
+  const byLabel = (l) => T.find((t) => t.label === l).name;
+  assert.strictEqual(byLabel('M 27 Dumbbell Nebula'), 'Dumbbell Nebula (M 27)');
+  assert.strictEqual(byLabel('M 15'), 'Great Pegasus Cluster (M 15)');
+  assert.strictEqual(byLabel('C 12 Fireworks Galaxy') || byLabel('C 12'), 'Fireworks Galaxy (C 12)');
+  const bare = T.filter((t) => /^(M|NGC|IC|C) \d+$/.test(t.name));
+  assert(bare.length === 0, 'every M/NGC/IC/C target has a common name: ' + bare.map((t) => t.name).join(', '));
 });
 
 ok('best targets tonight: from a dark December site, well-placed winter showpieces lead', () => {
@@ -203,13 +215,13 @@ ok('best targets tonight: from a dark December site, well-placed winter showpiec
   assert(night.samples.length > 20 && night.deep, 'a long dark night');
   const list = S.bestTonight(T, night, { bortle: 2 });
   const top = list.slice(0, 15).map((x) => x.t.name);
-  assert(top.includes('Andromeda Galaxy M31') && top.includes('Orion Nebula M42'), top.join(', '));
+  assert(top.includes('Andromeda Galaxy (M 31)') && top.includes('Orion Nebula (M 42)'), top.join(', '));
   assert(list.every((x) => x.maxAlt >= 30 && x.hours >= 1), 'only things well up for an hour or more');
   assert(!top.some((n) => /Sagittarius|Lagoon|Omega Centauri/.test(n)), 'summer / far-south objects are not up');
   // a bright moonlit sky pushes galaxies down in favour of emission nebulae
   const moonNight = Object.assign({}, night, { moonFrac: 1, samples: night.samples.map((s) => Object.assign({}, s, { moonAlt: 40, moonV: S.azAltToEnu(180, 40) })) });
   const rank = (l, name) => l.findIndex((x) => x.t.name === name);
   const moonList = S.bestTonight(T, moonNight, { bortle: 6 });
-  assert(rank(moonList, 'Triangulum Galaxy M33') > rank(list, 'Triangulum Galaxy M33'), 'M33 drops with Moon and light pollution');
+  assert(rank(moonList, 'Triangulum Galaxy (M 33)') > rank(list, 'Triangulum Galaxy (M 33)'), 'M33 drops with Moon and light pollution');
 });
 console.log(`\n${n} tests passed`);

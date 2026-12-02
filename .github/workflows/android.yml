@@ -1,0 +1,46 @@
+# Builds the Android APK on every push to main (and on demand) and publishes it as a GitHub release.
+# Download: https://github.com/unixuser101/MySkyView/releases/latest/download/MySkyView.apk
+name: Android APK
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apk
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      # The Ubuntu runner already has the Android SDK (ANDROID_HOME)
+      - name: Tests
+        run: npm test
+      - name: Build APK
+        run: |
+          tools/android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MySkyView-apk
+          path: tools/android/MySkyView.apk
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(git rev-list --count HEAD)
+          gh release create "v1.$n" tools/android/MySkyView.apk \
+            --title "MySkyView 1.$n" --latest \
+            --notes "Android app built from ${GITHUB_SHA::7}. On your phone, download MySkyView.apk below and open it to install (allow installs from your browser if asked)."

@@ -16,7 +16,7 @@
     layers: { milkyway: true, moon: true, planets: true, stars: true, starNames: true, constLines: true,
       constNames: false, dso: true, targets: true, pictures: true, horizon: true, grid: false },
     bortleManual: false, bortleValue: 3, locManual: false, mLat: null, mLon: null, corr: 0, lastFix: null,
-    scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz',
+    scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz', mosaic: false, mosaicMax: 'auto',
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
   S.layers = Object.assign({}, DEFAULTS.layers, S.layers);
@@ -43,7 +43,7 @@
   }
   const constLines = Object.values(SKYDATA.lines).map((segs) => segs.map((seg) => seg.map(([ra, dec]) => Sky.raDecToVec(ra, dec))));
   const constNames = SKYDATA.constNames.map(([name, ra, dec, rank]) => ({ name, rank, v: Sky.raDecToVec(ra, dec) }));
-  const targets = Sky.allTargets(SKYDATA.messier).map((t) => Object.assign(t, { v: Sky.raDecToVec(t.ra, t.dec) }));
+  const targets = Sky.allTargets(SKYDATA.messier, SKYDATA.catalog).map((t) => Object.assign(t, { v: Sky.raDecToVec(t.ra, t.dec) }));
   const dsos = Sky.DSO.map(([name, raH, dec, need, maj, min, pa]) => ({ name, need, maj, min, pa, v: Sky.raDecToVec(raH * 15, dec) }));
 
   // Milky Way 0.5 deg grid of levels 0..5
@@ -262,7 +262,7 @@
         if (ax) { rot = paAngle(ax, o.pa); ex = rx; ey = ry; }
         ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(ex, 2), Math.max(ey, 2), rot, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
         softLabel(o.name, p.x + 10 * DPR, p.y + 4 * DPR, visible ? 'rgba(150,220,180,0.9)' : 'rgba(150,220,180,0.4)', fs(11), visible ? 6 : 2);
-        hits.push({ x: p.x, y: p.y, r: 24 * DPR, kind: 'dso', name: o.name, visible, need: o.need, maj: o.maj, min: o.min, v });
+        hits.push({ x: p.x, y: p.y, r: 24 * DPR, kind: 'dso', name: o.name, visible, need: o.need, maj: o.maj, min: o.min, pa: o.pa, v });
       }
     }
 
@@ -364,7 +364,7 @@
       const dup = S.layers.dso && dsos.some((o) => Sky.dot(o.v, t.v) > Math.cos(0.3 * D2R));
       if (!dup && (t.maj >= 0.4 || S.fov <= 20)) softLabel(t.name, p.x + Math.max(rpx * 0.7, 8 * DPR), p.y - Math.max(rpx * 0.7, 8 * DPR), 'rgba(170,190,255,0.85)', fs(11), 3 + Math.min(t.maj, 3));
       if (rpx <= 6 * DPR) { ctx.strokeStyle = 'rgba(170,190,255,0.55)'; ctx.lineWidth = 1.1 * DPR; ctx.beginPath(); ctx.arc(p.x, p.y, 3 * DPR, 0, 2 * Math.PI); ctx.stroke(); }
-      hits.push({ x: p.x, y: p.y, r: Math.max(24 * DPR, Math.min(rpx, 80 * DPR)), kind: 'dso', target: true, name: t.name, type: t.type, maj: t.maj, min: t.min, v });
+      hits.push({ x: p.x, y: p.y, r: Math.max(24 * DPR, Math.min(rpx, 80 * DPR)), kind: 'dso', target: true, name: t.name, type: t.type, maj: t.maj, min: t.min, pa: t.pa, v });
     }
   }
 
@@ -377,7 +377,7 @@
     const portrait = S.scopeOrient === 'auto' ? sc.portrait : S.scopeOrient === 'portrait';
     return portrait ? { w: f.short, h: f.long } : { w: f.long, h: f.short };
   }
-  let lastFrameCentre = null, lastCoordText = '';
+  let lastFrameCentre = null, lastCoordText = '', lastPlan = null, lastPlanText = '';
   // Frame "up" before rotation: the zenith for an alt-az mount, the celestial pole for an equatorial one.
   const frameUp = () => (S.scopeMount === 'eq' && M ? Sky.mulMV(M, [0, 0, (loc() && loc().lat < 0) ? -1 : 1]) : null);
   function frameCoordText() {
@@ -389,23 +389,65 @@
     if (S.frameLock && M) return Sky.mulMV(M, S.frameLock.v);
     return cam.f;
   }
+  const OVERLAP = 0.15;
+  const lockedObject = () => (S.frameLock && S.frameLock.maj ? S.frameLock : null);
+  // Major-axis angle of the pinned object, clockwise from the frame's unrotated up, right now.
+  function objectPhi(t) {
+    const o = lockedObject(); if (!o || !M) return 0;
+    const ev = o.v, nDir = Sky.norm([-ev[0] * ev[2], -ev[1] * ev[2], 1 - ev[2] * ev[2]]), eDir = Sky.norm(Sky.cross([0, 0, 1], ev));
+    return Sky.majorAxisAngle(Sky.frameBasis(t, frameUp(), 0), Sky.mulMV(M, nDir), Sky.mulMV(M, eDir), o.pa);
+  }
+  function scopeLimit(sc) {
+    if (S.mosaicMax === 'none') return null;
+    if (S.mosaicMax && S.mosaicMax !== 'auto') return { kind: 'panels', n: +S.mosaicMax };
+    return Sky.mosaicLimit(sc);
+  }
+  const limitText = (sc, d) => { const l = scopeLimit(sc); return !l ? 'no limit' : l.kind === 'size' ? `max ${(l.mult * d.w).toFixed(1)}°×${(l.mult * d.h).toFixed(1)}°` : `max ${l.n}×${l.n} panels`; };
+  function currentPlan(sc, t) {
+    const o = lockedObject(); if (!o) return null;
+    const d = scopeDims(sc);
+    const plan = Sky.mosaicPlan(d.w, d.h, o.maj, o.min, objectPhi(t) - (S.scopeRot || 0), OVERLAP);
+    plan.ok = Sky.withinLimit(plan, scopeLimit(sc), d.w, d.h);
+    return plan;
+  }
   function drawScopeFrame(cam, k) {
     const sc = currentScope(); if (!sc) return;
     const d = scopeDims(sc), t = frameTarget(cam);
     const cx = W / 2, cy = H / 2;
     ctx.strokeStyle = 'rgba(255,120,120,0.9)'; ctx.lineWidth = 1.6 * DPR;
     const up = frameUp();
-    polyline(Sky.frameOutline(t, d.w, d.h, 12, up, S.scopeRot), cam, k);
+    const plan = S.mosaic ? currentPlan(sc, t) : null;
+    if (plan && plan.nx * plan.ny > 1) {
+      // mosaic: every panel, then the overall outline
+      const basis = Sky.frameBasis(t, up, S.scopeRot), sx = d.w * (1 - OVERLAP), sy = d.h * (1 - OVERLAP);
+      ctx.strokeStyle = plan.ok ? 'rgba(255,120,120,0.55)' : 'rgba(255,170,60,0.6)'; ctx.lineWidth = 1 * DPR;
+      for (let i = 0; i < plan.nx; i++) for (let j = 0; j < plan.ny; j++) {
+        const c = Sky.offsetCentre(t, basis, (i - (plan.nx - 1) / 2) * sx, (j - (plan.ny - 1) / 2) * sy);
+        polyline(Sky.frameOutline(c, d.w, d.h, 6, up, S.scopeRot), cam, k);
+      }
+      ctx.strokeStyle = plan.ok ? 'rgba(255,120,120,0.95)' : 'rgba(255,170,60,0.95)'; ctx.lineWidth = 2 * DPR;
+      polyline(Sky.frameOutline(t, plan.totalW, plan.totalH, 16, up, S.scopeRot), cam, k);
+      ctx.strokeStyle = 'rgba(255,120,120,0.9)'; ctx.lineWidth = 1.6 * DPR;
+    } else polyline(Sky.frameOutline(t, d.w, d.h, 12, up, S.scopeRot), cam, k);
+    lastPlan = plan;
     // small tick on the frame's top edge so the rotation is readable
     const fo = Sky.frameOutline(t, d.w, d.h, 2, up, S.scopeRot), top = Sky.project(fo[1], cam);
     if (top) { ctx.fillStyle = 'rgba(255,120,120,0.9)'; ctx.beginPath(); ctx.arc(cx + top.x * k, cy - top.y * k, 3 * DPR, 0, 2 * Math.PI); ctx.fill(); }
     lastFrameCentre = t;
     const ct = frameCoordText(); if (ct !== lastCoordText) { lastCoordText = ct; $('scopeCoord').textContent = ct; }
+    const pt = planText(sc); if (pt !== lastPlanText) { lastPlanText = pt; $('scopeMosaic').innerHTML = pt; }
     if (top) {
       ctx.textAlign = 'center';
       label(`${scopeTitle(sc)}${S.frameLock ? ' · ' + S.frameLock.name : ''}`, cx + top.x * k, cy - top.y * k - 6 * DPR, 'rgba(255,140,140,0.95)', 'bold ' + Math.round(12 * DPR) + 'px system-ui, sans-serif');
       ctx.textAlign = 'left';
     }
+  }
+  function planText(sc) {
+    const o = lockedObject(); if (!o || !lastFrameCentre) return '';
+    const d = scopeDims(sc), p = currentPlan(sc, lastFrameCentre);
+    if (p.nx * p.ny === 1) return `${o.name} fits in one frame`;
+    const s = `${S.mosaic ? 'Mosaic' : 'Needs a mosaic:'} ${p.nx}×${p.ny} (${p.totalW.toFixed(1)}°×${p.totalH.toFixed(1)}°, ${Math.round(OVERLAP * 100)}% overlap)`;
+    return p.ok ? s + ` · within ${sc.name}'s limit` : `<span class="warn">${s} · bigger than ${sc.name}'s mosaic limit (${limitText(sc, d)}), you'll get part of it</span>`;
   }
   function renderScopeBar() {
     const sc = currentScope();
@@ -415,12 +457,18 @@
     $('scopeLbl').textContent = `${scopeTitle(sc)} ${d.w.toFixed(1)}°×${d.h.toFixed(1)}°` + (S.frameLock ? ` on ${S.frameLock.name}` : '') +
       (S.scopeRot ? ` · rot ${S.scopeRot > 0 ? '+' : ''}${S.scopeRot}°` : '') + (S.scopeMount === 'eq' ? ' · EQ' : '');
     $('scopeFree').hidden = !S.frameLock;
+    $('scopeBest').hidden = $('scopeMos').hidden = !lockedObject();
+    $('scopeMos').classList.toggle('on', !!S.mosaic);
     $('scopeCoord').textContent = frameCoordText();
+    lastPlanText = planText(sc); $('scopeMosaic').innerHTML = lastPlanText;
   }
   function zoomToFrame() {
     const sc = currentScope(); if (!sc) return;
-    const d = scopeDims(sc);
-    S.fov = clamp(Math.max(d.w, d.h * innerWidth / innerHeight) * 3, MIN_FOV, 150);
+    let d = scopeDims(sc);
+    const p = S.mosaic && lastFrameCentre ? currentPlan(sc, lastFrameCentre) : null;
+    if (p) d = { w: p.totalW, h: p.totalH };
+    const big = Math.max(d.w, d.h); // rotation can turn either side upright
+    S.fov = clamp(Math.max(big, big * innerWidth / innerHeight) * (p ? 1.6 : 3), MIN_FOV, 150);
     if (S.frameLock && M && S.view !== 'follow') {
       // point the fixed view at the locked target
       const a = Sky.enuToAzAlt(Sky.mulMV(M, S.frameLock.v));
@@ -429,6 +477,16 @@
     }
     save(); dirty = true;
   }
+  // Turn the frame so the pinned object needs the fewest panels, and switch the mosaic on if it needs one.
+  function bestFraming() {
+    const sc = currentScope(), o = lockedObject(); if (!sc || !o || !M) return;
+    const t = Sky.mulMV(M, o.v), d = scopeDims(sc);
+    const portrait = d.h >= d.w;
+    const bf = Sky.bestFraming(d.w, d.h, o.maj, o.min, objectPhi(t), portrait, OVERLAP);
+    S.scopeRot = bf.rot; $('scopeRot').value = S.scopeRot; $('scopeRotLbl').textContent = S.scopeRot + '°';
+    S.mosaic = bf.plan.nx * bf.plan.ny > 1;
+    lastFrameCentre = t; save(); renderScopeBar(); zoomToFrame();
+  }
   // How a deep-sky object fits the frame
   const fmtSize = (d) => (d >= 1 ? d.toFixed(1) + '°' : Math.round(d * 60) + '′');
   function fitText(o) {
@@ -436,7 +494,10 @@
     const f = Sky.scopeFov(sc, camWhich(sc)), nm = scopeTitle(sc);
     if (o.maj <= f.long * 0.9 && o.min <= f.short * 0.9) return `<br>Fits in one ${nm} frame (${fmtSize(o.maj)}×${fmtSize(o.min)} vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°)`;
     const nx = Math.ceil(o.maj / (f.long * 0.85)), ny = Math.ceil(o.min / (f.short * 0.85));
-    return `<br>Bigger than one ${nm} frame (${fmtSize(o.maj)}×${fmtSize(o.min)} vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°): about a ${nx}×${ny} mosaic`;
+    const d = scopeDims(sc), lim = scopeLimit(sc);
+    const fits = Sky.withinLimit(Sky.mosaicPlan(f.long, f.short, o.maj, o.min, 0, OVERLAP), lim, f.long, f.short);
+    return `<br>Bigger than one ${nm} frame (${fmtSize(o.maj)}×${fmtSize(o.min)} vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°): about a ${nx}×${ny} mosaic` +
+      (fits ? '' : `<br><span class="warn">Too big for ${sc.name}'s mosaic limit (${limitText(sc, d)})</span>`);
   }
 
   function polyline(vs, cam, k, skipBelow) {
@@ -698,14 +759,18 @@
     if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
     if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
     if (best.kind === 'dso') txt += (best.target ? `<br>${best.type ? best.type[0].toUpperCase() + best.type.slice(1) + ', s' : 'S'}ize about ${fmtSize(best.maj)} × ${fmtSize(best.min)}` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
-    if (currentScope()) txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>`;
+    if (currentScope()) txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     txt += `<br><button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
     $('hint').innerHTML = txt; $('hint').style.display = 'block';
     $('hintClose').onclick = () => { $('hint').style.display = 'none'; };
     if ($('frameBtn')) $('frameBtn').onclick = () => {
-      S.frameLock = { name: best.name, v: Sky.mulMtV(M, best.v) };
+      S.frameLock = { name: best.name, v: Sky.mulMtV(M, best.v), maj: best.maj, min: best.min, pa: best.pa || 0 };
       $('hint').style.display = 'none'; renderScopeBar(); zoomToFrame();
+    };
+    if ($('bestBtn')) $('bestBtn').onclick = () => {
+      S.frameLock = { name: best.name, v: Sky.mulMtV(M, best.v), maj: best.maj, min: best.min, pa: best.pa || 0 };
+      $('hint').style.display = 'none'; bestFraming();
     };
     if ($('alignBtn')) $('alignBtn').onclick = () => {
       // Turn the compass so this object sits where the phone is pointing.
@@ -762,7 +827,11 @@
     }
     $('picsDl').disabled = false;
   };
-  $('scopeFree').onclick = () => { S.frameLock = null; save(); renderScopeBar(); dirty = true; };
+  $('scopeFree').onclick = () => { S.frameLock = null; S.mosaic = false; save(); renderScopeBar(); dirty = true; };
+  $('scopeMos').onclick = () => { S.mosaic = !S.mosaic; save(); renderScopeBar(); zoomToFrame(); };
+  $('scopeBest').onclick = () => bestFraming();
+  $('mosaicMax').value = S.mosaicMax || 'auto';
+  $('mosaicMax').onchange = () => { S.mosaicMax = $('mosaicMax').value; save(); renderScopeBar(); dirty = true; };
   renderCamSel(); renderScopeBar();
 
   // ---------- go ----------

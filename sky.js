@@ -286,7 +286,7 @@
   // ENU unit vector t. Returns closed list of ENU vectors, with n points per side.
   // upHint: the direction that is "up" for the frame before rotation (default the zenith [0,0,1] for an
   // alt-az mount; pass the celestial pole for an equatorial mount). rotDeg turns the frame clockwise.
-  function frameOutline(t, widthDeg, heightDeg, n, upHint, rotDeg) {
+  function frameBasis(t, upHint, rotDeg) {
     const z = upHint || [0, 0, 1], k = dot(z, t);
     let up = [z[0] - k * t[0], z[1] - k * t[1], z[2] - k * t[2]];
     if (Math.hypot(up[0], up[1], up[2]) < 1e-6) up = Math.abs(t[1]) < 0.9 ? [-t[1] * t[0], 1 - t[1] * t[1], -t[1] * t[2]] : [1 - t[0] * t[0], -t[0] * t[1], -t[0] * t[2]];
@@ -297,6 +297,15 @@
       const u2 = up.map((x, i) => x * c + right[i] * sn);
       right = right.map((x, i) => x * c - up[i] * sn); up = u2;
     }
+    return { up, right };
+  }
+  // Centre of a mosaic panel offset by (dxDeg right, dyDeg up) in the frame's own axes.
+  function offsetCentre(t, basis, dxDeg, dyDeg) {
+    const a = Math.tan(dxDeg * D2R), b = Math.tan(dyDeg * D2R);
+    return norm([t[0] + a * basis.right[0] + b * basis.up[0], t[1] + a * basis.right[1] + b * basis.up[1], t[2] + a * basis.right[2] + b * basis.up[2]]);
+  }
+  function frameOutline(t, widthDeg, heightDeg, n, upHint, rotDeg) {
+    const { up, right } = frameBasis(t, upHint, rotDeg);
     const tw = Math.tan(widthDeg * D2R / 2), th = Math.tan(heightDeg * D2R / 2);
     const pt = (a, b) => norm([t[0] + a * tw * right[0] + b * th * up[0], t[1] + a * tw * right[1] + b * th * up[1], t[2] + a * tw * right[2] + b * th * up[2]]);
     const out = [];
@@ -342,18 +351,72 @@
     sfr: 'nebula', rn: 'reflection nebula', s: 'spiral galaxy', e: 'elliptical galaxy', i: 'irregular galaxy', pos: 'star field' };
   // All imaging targets as objects {name, ra, dec, maj, min, pa, type}: the curated big ones, the southern list,
   // and every Messier object that isn't already covered by a curated target of the same number.
-  function allTargets(messier) {
+  function allTargets(messier, catalog) {
     const out = TARGETS.concat(SOUTHERN).map(([name, ra, dec, maj, min, pa]) => ({ name, ra, dec, maj, min, pa }));
+    const curated = out.slice();
     const covered = new Set();
-    for (const t of out) for (const m of t.name.matchAll(/M(\d+)/g)) covered.add('M' + m[1]);
+    const nums = (name) => [...name.matchAll(/\bM ?(\d+)/g)].map((m) => 'M' + m[1]);
+    for (const t of out) for (const m of nums(t.name)) covered.add(m);
+    const near = (ra, dec, maj) => curated.some((c) => {
+      const d = Math.acos(clamp(dot(raDecToVec(ra, dec), raDecToVec(c.ra, c.dec)), -1, 1)) * R2D;
+      return d < 0.5 * c.maj && maj > 0.3 * c.maj; // same big object under another name
+    });
+    for (const [label, ra, dec, maj, min, pa, type, mag] of catalog || []) {
+      const ms = nums(label);
+      if (ms.some((m) => covered.has(m)) || near(ra, dec, maj)) continue;
+      ms.forEach((m) => covered.add(m));
+      // Elongated object with unknown orientation: draw it round at its full size (safe for mosaic planning).
+      const mn = !pa && maj / min > 1.3 && !MESSIER_PA[ms[0]] ? maj : min;
+      out.push({ name: label, ra, dec, maj, min: mn, pa: pa || MESSIER_PA[ms[0]] || 0, type, mag });
+    }
     for (const [id, nm, ra, dec, maj, min, type] of messier || []) {
       if (covered.has(id)) continue;
+      covered.add(id);
       const pa = MESSIER_PA[id];
-      // Elongated object with unknown orientation: draw it round at its full size (safe for mosaic planning).
       const mn = pa === undefined && maj / min > 1.3 ? maj : min;
-      out.push({ name: nm ? `${id} ${nm}` : id, ra, dec, maj, min: mn, pa: pa || 0, type: TYPE_NAME[type] || '' });
+      out.push({ name: nm ? `${id.replace('M', 'M ')} ${nm}` : id.replace('M', 'M '), ra, dec, maj, min: mn, pa: pa || 0, type: TYPE_NAME[type] || '' });
     }
     return out;
+  }
+
+  // ---------- mosaics ----------
+  // Angle (deg, clockwise) of an object's major axis from the frame's unrotated "up", given the object's
+  // north and east unit vectors in the same frame as up/right.
+  function majorAxisAngle(basis0, north, east, pa) {
+    const r = (pa || 0) * D2R, m = [0, 1, 2].map((i) => north[i] * Math.cos(r) + east[i] * Math.sin(r));
+    return Math.atan2(dot(m, basis0.right), dot(m, basis0.up)) * R2D;
+  }
+  // Panels needed for an elliptical object (maj x min deg, major axis at phiDeg clockwise from the frame's up)
+  // with frames w x h deg, a given overlap and a safety margin around the object.
+  function mosaicPlan(w, h, maj, min, phiDeg, overlap = 0.15, margin = 1.1) {
+    const A = maj / 2, B = min / 2, sp = Math.sin(phiDeg * D2R), cp = Math.cos(phiDeg * D2R);
+    const X = 2 * Math.sqrt(A * A * sp * sp + B * B * cp * cp) * margin, Y = 2 * Math.sqrt(A * A * cp * cp + B * B * sp * sp) * margin;
+    const n = (need, f) => (need <= f ? 1 : Math.ceil((need - f) / (f * (1 - overlap))) + 1);
+    const nx = n(X, w), ny = n(Y, h);
+    return { nx, ny, X, Y, overlap, totalW: w + (nx - 1) * w * (1 - overlap), totalH: h + (ny - 1) * h * (1 - overlap) };
+  }
+  // Rotation (deg, -90..90) that lines the frame's long side up with the object's major axis.
+  function bestRotation(phiDeg, portrait) {
+    let r = phiDeg - (portrait ? 0 : 90);
+    r = ((r + 90) % 180 + 180) % 180 - 90;
+    return Math.round(r);
+  }
+  // Best rotation for an object: try lining the frame's long side along the major axis and across it, keep
+  // whichever needs fewer panels (ties go to 'along'). phiDeg is the major axis angle from the unrotated up.
+  function bestFraming(w, h, maj, min, phiDeg, portrait, overlap) {
+    const along = bestRotation(phiDeg, portrait), across = bestRotation(phiDeg + 90, portrait);
+    const pa = mosaicPlan(w, h, maj, min, phiDeg - along, overlap), pc = mosaicPlan(w, h, maj, min, phiDeg - across, overlap);
+    return pc.nx * pc.ny < pa.nx * pa.ny ? { rot: across, plan: pc } : { rot: along, plan: pa };
+  }
+  // Largest mosaic each scope's app will plan. Seestar: the framing/mosaic area goes up to twice the single
+  // frame in each direction. DWARF: panel grids up to 4 x 4.
+  function mosaicLimit(sc) {
+    return sc.id.startsWith('s') ? { kind: 'size', mult: 2 } : { kind: 'panels', n: 4 };
+  }
+  function withinLimit(plan, lim, w, h) {
+    if (!lim) return true;
+    if (lim.kind === 'size') return plan.totalW <= lim.mult * w + 1e-9 && plan.totalH <= lim.mult * h + 1e-9;
+    return plan.nx <= lim.n && plan.ny <= lim.n;
   }
 
   // Survey picture of a target (DSS2 colour, via CDS hips2fits), north up and east left, square.
@@ -373,7 +436,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, TARGETS, SOUTHERN, allTargets, targetImage, fmtRaDec,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, targetImage, fmtRaDec,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

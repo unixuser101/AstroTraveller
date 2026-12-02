@@ -1,6 +1,6 @@
 // Offline support: everything the app needs is precached on install, so it works at dark sites
 // with no signal. Network-first so updates arrive when online; falls back to the cache offline.
-const CACHE = 'myskyview-v1';
+const CACHE = 'myskyview-v3';
 const ASSETS = ['./', 'index.html', 'app.js', 'sky.js', 'data.js', 'wmm.js', 'vendor/astronomy.min.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
 self.addEventListener('install', (e) => {

@@ -17,6 +17,23 @@ Open **https://unixuser101.github.io/MySkyView/** in Chrome on Android and choos
 - **Bortle chip** (top): the sky quality estimate, its main light sources, and a manual override.
 - **Red**: red night-vision mode, to keep your dark adaptation.
 - **−1h / +1h**: look ahead (or back) to plan the night.
+- **Smart telescope frame** (in Layers): pick a Seestar (S30, S30 Pro, S50, S50 Pro) or DWARF (II, 3, mini) and its camera frame is drawn on the sky, lined up with the horizon as an alt-az smart telescope sees it. Tap an object and choose **Put … frame here** to pin it, **Zoom** to fill the screen with it. Showpieces are drawn at their true size when zoomed in, and tapping one says whether it fits in one frame or roughly what mosaic it needs.
+
+| Telescope | Telephoto camera | Wide-angle camera |
+|---|---|---|
+| Seestar S30 | 2.1° × 1.2° (150 mm, IMX662) | – |
+| Seestar S30 Plus | 2.6° × 1.5° (160 mm, 3° diagonal) | 38° × 22° (6 mm, 43.5° diagonal, cropped) |
+| Seestar S30 Pro | 4.0° × 2.2° (160 mm, IMX585) | 54° × 32° (6 mm, IMX586) |
+| Seestar S50 | 1.3° × 0.7° (250 mm, IMX462) | – |
+| Seestar S50 Pro | 2.5° × 1.4° (260 mm, 2.9 µm 4K) | 54° × 32° (6 mm, IMX586) |
+| DWARF II | 3.2° × 1.8° (100 mm, IMX415) | 45° × 26° (6.7 mm, IMX307) |
+| DWARF 3 | 2.9° × 1.7° (150 mm, IMX678) | 45° × 26° (6.7 mm, IMX307) |
+| DWARF mini | 2.1° × 1.2° (150 mm, IMX462) | – |
+| DWARF Draco | 1.7° × 1.2° (340 mm, OV50Q40, 4:3) | 78° × 49° (85.7° diagonal) |
+
+Pick **Camera → Wide-angle** for models that have one, to frame Milky Way shots.
+
+Fields of view are worked out from focal length and sensor size where those are published, otherwise split from the published diagonal assuming a 16:9 frame (S30 Plus, Draco wide). They agree with the makers' figures to within about 0.05° for the telephoto cameras; the wide-angle figures are less certain (a few degrees). Single frame, no mosaic.
 
 Planets are drawn in gold, the Moon with its real phase, and showpieces (M31, Pleiades, Orion Nebula, Double Cluster and so on) as green ovals: solid if your sky should show them, dashed if they need darker skies.
 

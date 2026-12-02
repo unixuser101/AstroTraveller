@@ -1053,14 +1053,39 @@
     Europa: '3,122 km across, orbits in 3.6 days. An icy shell over a salty ocean.',
     Ganymede: '5,268 km across, orbits in 7.2 days. The largest moon in the Solar System, bigger than Mercury.',
     Callisto: '4,821 km across, orbits in 16.7 days. One of the most heavily cratered surfaces known.',
+    Mimas: '396 km across, orbits in 22.6 hours. Its giant Herschel crater makes it look like the Death Star. Magnitude about 12.9.',
+    Enceladus: '504 km across, orbits in 1.4 days. Ice geysers from its south pole feed Saturn\'s E ring. Magnitude about 11.7.',
+    Tethys: '1,062 km across, orbits in 1.9 days. Almost pure water ice. Magnitude about 10.2.',
+    Dione: '1,123 km across, orbits in 2.7 days. Bright ice cliffs on its trailing side. Magnitude about 10.4.',
+    Rhea: '1,527 km across, orbits in 4.5 days. Saturn\'s second-largest moon. Magnitude about 9.7.',
+    Titan: '5,150 km across, orbits in 15.9 days. A thick orange atmosphere and lakes of liquid methane. Magnitude about 8.3, easy in a small telescope.',
+    Hyperion: '270 km across, orbits in 21.3 days. A tumbling, sponge-like moon. Magnitude about 14, hard.',
+    Iapetus: '1,470 km across, orbits in 79 days. One side is dark and the other bright, so it looks brighter (about 10) west of Saturn than east (about 12).',
+    Phobos: '22 km across, orbits Mars in 7.7 hours, faster than Mars turns. Magnitude about 11.4, lost in Mars\'s glare.',
+    Deimos: '12 km across, orbits Mars in 30 hours. Magnitude about 12.5.',
+    Miranda: '470 km across, orbits in 1.4 days. Huge cliffs and patchwork terrain. Magnitude about 16.',
+    Ariel: '1,158 km across, orbits in 2.5 days. Magnitude about 14.',
+    Umbriel: '1,169 km across, orbits in 4.1 days. The darkest of Uranus\'s big moons. Magnitude about 15.',
+    Titania: '1,577 km across, orbits in 8.7 days. Uranus\'s largest moon. Magnitude about 13.7.',
+    Oberon: '1,523 km across, orbits in 13.5 days. Magnitude about 13.9.',
+    Triton: '2,707 km across, orbits Neptune backwards in 5.9 days, probably a captured Kuiper belt object. Magnitude about 13.5.',
   };
+  // Moons whose positions the app does not compute (no reliable model built in): listed with facts and links.
+  const LISTED_MOONS = { Mars: ['Phobos', 'Deimos'], Uranus: ['Miranda', 'Ariel', 'Umbriel', 'Titania', 'Oberon'], Neptune: ['Triton'] };
+  const moonWikiTitle = (n) => n + ' (moon)';
   let pickedMoon = null;
+  function showMoonInfo(name, planet, where) {
+    if (!$('moonInfo')) return;
+    $('moonInfo').innerHTML = name ? `<div style="margin-top:6px"><b style="color:var(--fg)">${name}</b>, moon of ${planet}<br>${MOON_FACTS[name] || ''}${where ? '<br>' + where : ''}<br><button id="moonWiki" style="margin-top:6px;padding:6px 14px">${name} on Wikipedia</button></div>` : '';
+    if (name) $('moonWiki').onclick = () => openWiki(moonWikiTitle(name), name);
+  }
   // Wide view: the planet and its moons at their positions now.
   function drawPlanetView(cv, v) {
     const c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, cx = Wc / 2, cy = Hc / 2;
     c.fillStyle = '#04050a'; c.fillRect(0, 0, Wc, Hc);
     let rx = v.diam / 2 * 1.3, ry = v.diam / 2 * 1.3;
-    for (const m of v.moons) { rx = Math.max(rx, Math.abs(m.dx) * 1.12); ry = Math.max(ry, Math.abs(m.dy) * 1.25); }
+    const inner = (m) => Math.hypot(m.dx, m.dy) <= v.diam / 2 * 24; // Saturn: fit out to Titan; Hyperion/Iapetus may sit at the edge
+    for (const m of v.moons) if (inner(m)) { rx = Math.max(rx, Math.abs(m.dx) * 1.12); ry = Math.max(ry, Math.abs(m.dy) * 1.25); }
     const s = Math.min((Wc / 2) / rx, (Hc / 2) / ry), R = Math.max(v.diam / 2 * s, 4);
     const g = renderGlobe(v, R);
     c.save(); c.translate(cx, cy); c.rotate(-v.polePA * D2R); c.drawImage(g.cv, -g.half, -g.half); c.restore();
@@ -1068,7 +1093,9 @@
     c.font = `${Math.round(Wc / 24)}px system-ui, sans-serif`; c.textAlign = 'center';
     const notes = []; cv._moons = [];
     v.moons.forEach((m, idx) => {
-      const x = -m.dx * s, y = -m.dy * s, onDisc = Math.hypot(x, y) < R;
+      let x = -m.dx * s, y = -m.dy * s; const onDisc = Math.hypot(x, y) < R;
+      const off = Math.abs(x) > cx - 10 || Math.abs(y) > cy - 10;
+      if (off) { const f = Math.min((cx - 14) / Math.abs(x || 1e-9), (cy - 14) / Math.abs(y || 1e-9)); x *= f; y *= f; }
       if (onDisc && m.behind) { notes.push(`${m.name} is behind ${v.name}`); return; }
       const ly = y + (Wc / 20) * (idx % 2 === 0 ? -0.65 : 1.2);
       cv._moons.push({ name: m.name, x: x + cx, y: y + cy, ly: ly + cy, dist: Math.hypot(m.dx, m.dy), rj: Math.hypot(m.dx, m.dy) / (v.diam / 2) });
@@ -1076,7 +1103,7 @@
       c.fillStyle = onDisc ? '#2a2418' : '#fffbe8'; c.shadowColor = '#fff8d0'; c.shadowBlur = onDisc ? 0 : 6;
       c.beginPath(); c.arc(x, y, Math.max(3, Wc / 120), 0, 2 * Math.PI); c.fill(); c.shadowBlur = 0;
       const tw = c.measureText(m.name).width / 2 + 4;
-      c.fillStyle = 'rgba(235,235,245,0.95)'; c.fillStyle = pickedMoon === m.name ? '#ffe066' : 'rgba(235,235,245,0.95)'; c.fillText(m.name, clamp(x, tw - cx, cx - tw), ly);
+      c.fillStyle = 'rgba(235,235,245,0.95)'; c.fillStyle = pickedMoon === m.name ? '#ffe066' : 'rgba(235,235,245,0.95)'; c.fillText(off ? (x < 0 ? '← ' : '') + m.name + (x > 0 ? ' →' : '') : m.name, clamp(x, tw - cx + (off ? 14 : 0), cx - tw - (off ? 14 : 0)), ly);
       if (onDisc) notes.push(`${m.name} is crossing in front of ${v.name}`);
     });
     c.restore();
@@ -1091,9 +1118,12 @@
     extra.push(`${v.diam >= 10 ? Math.round(v.diam) : v.diam.toFixed(1)}″ across${pct < 98 ? `, ${pct}% lit` : ''}`);
     if (v.name === 'Saturn') extra.push(`rings tilted ${Math.abs(v.ringTilt).toFixed(0)}°`);
     if (v.name === 'Jupiter') extra.push('below: its four big moons where they are now. Tap a moon');
+    if (v.name === 'Saturn') extra.push('below: its eight main moons where they are now (Meeus theory). Tap a moon. ← → = off the edge');
+    const listed = LISTED_MOONS[v.name];
+    const chips = listed ? `<div class="small" style="margin-top:8px">Moons: ${listed.map((n) => `<button class="moonChip" data-m="${n}" style="padding:4px 10px;margin:2px;min-width:0">${n}</button>`).join('')}<br>Positions not shown: the app has no reliable model for ${listed.length > 1 ? 'these moons' : 'this moon'} yet.</div><div id="moonInfo" class="small"></div>` : '';
     const st = 'width:260px;border-radius:10px;margin-top:8px;display:block;margin-left:auto;margin-right:auto';
     return { v, html: `<canvas id="planetCv" width="520" height="${v.name === 'Saturn' ? 300 : 400}" style="${st};height:${v.name === 'Saturn' ? 150 : 200}px"></canvas>` +
-      (v.moons.length ? `<canvas id="moonCv" width="520" height="240" style="${st};height:120px;cursor:pointer"></canvas><div id="moonInfo" class="small"></div>` : '') + `<div class="small" id="planetNote">${extra.join(' · ')}</div>` };
+      (v.moons.length ? `<canvas id="moonCv" width="520" height="240" style="${st};height:120px;cursor:pointer"></canvas><div id="moonInfo" class="small"></div>` : '') + `<div class="small" id="planetNote">${extra.join(' · ')}</div>` + chips };
   }
 
   // ---------- find: search and tonight's best targets ----------
@@ -1320,7 +1350,6 @@
       refreshPlanet();
       const notes = $('moonCv') ? drawPlanetView($('moonCv'), pp.v) : [];
       if (notes.length) $('planetNote').innerHTML += '<br>' + notes.join('. ') + '.';
-      if (pp.v.name === 'Saturn') $('planetNote').innerHTML += '<br>Titan and Saturn\'s other moons are not shown.';
       if ($('moonCv')) {
         pickedMoon = null;
         $('moonCv').onclick = (ev) => {
@@ -1329,10 +1358,10 @@
           let hit = null, hd = 40 * k; // generous: the dot or its name
           for (const m of cv._moons || []) { const d = Math.min(Math.hypot(m.x - x, m.y - y), Math.hypot(m.x - x, (m.ly - 8) - y)); if (d < hd) { hd = d; hit = m; } }
           pickedMoon = hit ? hit.name : null; drawPlanetView(cv, pp.v);
-          $('moonInfo').innerHTML = hit ? `<div style="margin-top:6px"><b style="color:var(--fg)">${hit.name}</b>, moon of ${pp.v.name}<br>${MOON_FACTS[hit.name] || ''}<br>Now ${Math.round(hit.dist)}″ from ${pp.v.name} (${hit.rj.toFixed(1)} ${pp.v.name} radii) in the eyepiece.<br><button id="moonWiki" style="margin-top:6px;padding:6px 14px">${hit.name} on Wikipedia</button></div>` : '';
-          if (hit) $('moonWiki').onclick = () => openWiki(hit.name + ' (moon)', hit.name);
+          showMoonInfo(hit ? hit.name : null, pp.v.name, hit ? `Now ${Math.round(hit.dist)}″ from ${pp.v.name} (${hit.rj.toFixed(1)} ${pp.v.name} radii) in the eyepiece.` : '');
         };
       }
+      document.querySelectorAll('#hint .moonChip').forEach((b) => { b.onclick = () => { document.querySelectorAll('#hint .moonChip').forEach((x) => x.classList.toggle('on', x === b)); showMoonInfo(b.dataset.m, pp.v.name, ''); }; });
     }
     $('hintClose').onclick = () => { closePopup(); selected = null; dirty = true; };
     if ($('wikiBtn')) $('wikiBtn').onclick = () => openWiki(wq, best.name);
@@ -1413,7 +1442,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.6 (2 Dec 2026: tappable Jupiter moons)';
+  const APP_VERSION = '2.6 (2 Dec 2026: tappable moons of the planets)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

@@ -352,7 +352,10 @@
   // All imaging targets as objects {name, ra, dec, maj, min, pa, type}: the curated big ones, the southern list,
   // and every Messier object that isn't already covered by a curated target of the same number.
   function allTargets(messier, catalog) {
-    const out = TARGETS.concat(SOUTHERN).map(([name, ra, dec, maj, min, pa]) => ({ name, ra, dec, maj, min, pa }));
+    const out = TARGETS.concat(SOUTHERN).map(([name, ra, dec, maj, min, pa]) => {
+      const info = CURATED_INFO[name] || [];
+      return { name, ra, dec, maj, min, pa, type: info[0], mag: info[1] };
+    });
     const curated = out.slice();
     const covered = new Set();
     const nums = (name) => [...name.matchAll(/\bM ?(\d+)/g)].map((m) => 'M' + m[1]);
@@ -377,6 +380,141 @@
       out.push({ name: nm ? `${id.replace('M', 'M ')} ${nm}` : id.replace('M', 'M '), ra, dec, maj, min: mn, pa: pa || 0, type: TYPE_NAME[type] || '' });
     }
     return out;
+  }
+
+  // Type, rough magnitude and other names of the curated targets (their labels don't carry them).
+  const CURATED_INFO = {
+    'Andromeda Galaxy M31': ['galaxy', 3.4, 'NGC 224'], 'Triangulum Galaxy M33': ['galaxy', 5.7, 'NGC 598|Pinwheel'],
+    'Pleiades M45': ['open cluster', 1.6, 'Seven Sisters|Subaru'], 'Heart Nebula IC 1805': ['emission nebula', 6.5, 'Sh2-190|Melotte 15'],
+    'Soul Nebula IC 1848': ['emission nebula', 6.5, 'Sh2-199|Westerhout 5'], 'Double Cluster': ['open cluster', 4.3, 'NGC 869|NGC 884|C 14|h and chi Persei'],
+    'California Nebula': ['emission nebula', 6.0, 'NGC 1499|Sh2-220'], 'Orion Nebula M42': ['emission nebula', 4.0, 'NGC 1976|M 43|Running Man'],
+    'Horsehead & Flame': ['emission nebula', 7.0, 'B 33|IC 434|NGC 2024|Horsehead Nebula|Flame Nebula'],
+    'Rosette Nebula': ['emission nebula', 6.0, 'NGC 2237|NGC 2244|C 49|C 50'],
+    'M81 & M82': ['galaxy', 6.9, "M 81|M 82|NGC 3031|NGC 3034|Bode's Galaxy|Cigar Galaxy"],
+    'Leo Triplet': ['galaxy', 8.9, 'M 65|M 66|NGC 3623|NGC 3627|NGC 3628|Hamburger Galaxy'],
+    'Carina Nebula': ['emission nebula', 1.0, 'NGC 3372|C 92|Eta Carinae Nebula'],
+    'Lagoon & Trifid M8/M20': ['emission nebula', 5.0, 'M 8|M 20|NGC 6523|NGC 6514|Lagoon Nebula|Trifid Nebula'],
+    'Eagle Nebula M16': ['emission nebula', 6.0, 'NGC 6611|Pillars of Creation'], 'Omega Nebula M17': ['emission nebula', 6.0, 'NGC 6618|Swan Nebula'],
+    'Veil Nebula': ['supernova remnant', 7.0, "NGC 6960|NGC 6992|NGC 6995|C 33|C 34|Cygnus Loop|Witch's Broom|Eastern Veil|Western Veil"],
+    'North America & Pelican': ['emission nebula', 4.0, 'NGC 7000|IC 5070|C 20|North America Nebula|Pelican Nebula'],
+    "Elephant's Trunk IC 1396": ['emission nebula', 3.5, 'Sh2-131|vdB 142'], 'Large Magellanic Cloud': ['galaxy', 0.9, 'LMC'],
+    'Small Magellanic Cloud': ['galaxy', 2.7, 'SMC|NGC 292'], 'Omega Centauri': ['globular cluster', 3.7, 'NGC 5139|C 80'],
+    '47 Tucanae': ['globular cluster', 4.1, 'NGC 104|C 106'], 'Centaurus A NGC 5128': ['galaxy', 6.8, 'C 77'],
+    'Sculptor Galaxy NGC 253': ['galaxy', 7.2, 'C 65|Silver Coin'], 'NGC 300': ['galaxy', 8.1, 'C 70'],
+    'Tarantula Nebula': ['emission nebula', 5.0, 'NGC 2070|C 103'], 'Running Chicken IC 2944': ['emission nebula', 4.5, 'Lambda Centauri Nebula|C 100'],
+    'Prawn Nebula IC 4628': ['emission nebula', 6.0, 'Gum 56'], "Cat's Paw NGC 6334": ['emission nebula', 6.0, ''],
+    'War and Peace NGC 6357': ['emission nebula', 6.0, 'Lobster Nebula'], 'Rho Ophiuchi clouds': ['reflection nebula', 4.6, 'IC 4604'],
+    'Jewel Box NGC 4755': ['open cluster', 4.2, 'C 94|Kappa Crucis'], 'Southern Pleiades IC 2602': ['open cluster', 1.9, 'C 102|Theta Carinae Cluster'],
+    'Coalsack': ['dark nebula', 3.0, 'C 99'], 'Helix Nebula NGC 7293': ['planetary nebula', 7.6, 'C 63'],
+    "Thor's Helmet NGC 2359": ['emission nebula', 11.5, ''], 'Seagull Nebula IC 2177': ['emission nebula', 7.0, 'Sh2-296'],
+    'Vela Supernova Remnant': ['supernova remnant', 5.0, 'Gum 16|Pencil Nebula'], 'NGC 2516': ['open cluster', 3.8, 'C 96'],
+    'Corona Australis nebula': ['reflection nebula', 6.5, 'NGC 6726|NGC 6727|NGC 6729|C 68'],
+  };
+  // Simplified name for matching: lower case, no spaces or punctuation, "Messier 31" -> "m31", "Caldwell 14" -> "c14".
+  const normName = (s) => String(s).toLowerCase().replace(/\bmessier\s*/g, 'm').replace(/\bcaldwell\s*/g, 'c').replace(/\bsh\s*2\s*-?\s*/g, 'sh2-').replace(/[^a-z0-9]/g, '');
+  const catIds = (s) => [...String(s).matchAll(/\b(M|NGC|IC|C|B|Mel|Cr|Sh2-|LDN|LBN|vdB|Abell|Tr|Stock|Col) ?(\d+)\b/g)].map((m) => normName(m[1] + m[2]));
+  // Give every target its other names (from the curated table and the OpenNGC search index) and return the search list:
+  // the targets themselves first, then the rest of the index. Items: {name, alias: [normalised names], ra, dec, maj, min, pa, type, mag, target}.
+  function buildSearch(targets, index) {
+    const items = targets.map((t) => {
+      const info = CURATED_INFO[t.name];
+      const names = [t.name, ...(info && info[2] ? info[2].split('|') : [])];
+      return { name: t.name, names, t, ids: new Set(names.flatMap(catIds)) };
+    });
+    const byId = new Map();
+    for (const it of items) for (const id of it.ids) if (!byId.has(id)) byId.set(id, it);
+    const rest = [];
+    for (const [names, ra, dec, maj, type] of index || []) {
+      const list = names.split('|');
+      const own = byId.get(normName(list[0])) || list.map((n) => byId.get(normName(n))).find(Boolean);
+      if (own) own.names.push(...list);
+      else rest.push({ name: list.length > 1 ? `${list[0]} (${list.slice(1, 3).join(', ')})` : list[0], names: list, t: { name: list[0], ra, dec, maj, min: maj, pa: 0, type } });
+    }
+    const mk = (it, target) => {
+      const seen = new Map();
+      for (const n of it.names) { const k = normName(n); if (k && !seen.has(k)) seen.set(k, n); }
+      return { name: it.name, alias: [...seen.keys()], orig: [...seen.values()], t: it.t, target };
+    };
+    return items.map((it) => mk(it, true)).concat(rest.map((it) => mk(it, false)));
+  }
+  // Best matches for what the user typed: exact names first, then names starting with it, then names containing it.
+  function searchItems(items, query, limit = 30) {
+    const q = normName(query); if (!q) return [];
+    const digitEnd = /\d$/.test(q);
+    const scored = [];
+    for (const it of items) {
+      let best = 9, hit = null;
+      for (let i = 0; i < it.alias.length; i++) {
+        const a = it.alias[i];
+        let r = 9;
+        if (a === q) r = 0;
+        else if (a.startsWith(q)) r = digitEnd && /\d/.test(a[q.length]) ? 3 : 1;
+        else if (q.length >= 3 && a.includes(q)) r = 2;
+        if (r < best) { best = r; hit = it.orig[i]; }
+      }
+      if (best < 9) scored.push({ it, hit, r: best + (it.target ? 0 : 0.5) });
+    }
+    scored.sort((a, b) => a.r - b.r || a.it.name.length - b.it.name.length);
+    // hit: the name that matched, when it isn't already part of the display name
+    return scored.slice(0, limit).map((x) => Object.assign({}, x.it, { hit: normName(x.it.name).includes(normName(x.hit)) ? null : x.hit }));
+  }
+
+  // ---------- best targets tonight ----------
+  // Sky snapshots across the coming night (every 20 min while the Sun is below -15 deg; -8 deg if it never gets that dark).
+  function nightSamples(date, lat, lon, height, stepMin = 20) {
+    const obs = new A.Observer(lat, lon, height || 0), all = [];
+    for (let m = 0; m <= 18 * 60; m += stepMin) {
+      const d = new Date(date.getTime() + m * 60e3);
+      const sun = bodyPosition('Sun', d, obs).alt;
+      if (sun > -8) { if (all.length && all[all.length - 1].sun <= -8) break; else continue; }
+      const moon = bodyPosition('Moon', d, obs);
+      all.push({ t: d, sun, M: eqjToEnu(d, lat, lon, height), moonV: azAltToEnu(moon.az, moon.alt), moonAlt: moon.alt });
+    }
+    const dark = all.filter((s) => s.sun <= -15);
+    return { samples: dark.length ? dark : all, moonFrac: A.Illumination('Moon', date).phase_fraction, deep: dark.length > 0 };
+  }
+  const typeGroup = (type) => (/galax/.test(type || '') ? 'galaxy' : /emission|supernova|planetary|cluster with/.test(type || '') ? 'emission'
+    : /nebula/.test(type || '') ? 'nebula' : 'cluster');
+  // Rank targets for the night. opts: {bortle, frame: {w, h} deg or null, minAlt}. Lower score is better.
+  function bestTonight(targets, night, opts = {}) {
+    const { samples, moonFrac } = night, minAlt = opts.minAlt || 30, bortle = opts.bortle || 4, sinMin = Math.sin(minAlt * D2R);
+    if (!samples.length) return [];
+    const stepH = samples.length > 1 ? (samples[1].t - samples[0].t) / 3600e3 : 0.33;
+    const out = [];
+    for (const t of targets) {
+      const v = t.v || raDecToVec(t.ra, t.dec);
+      let maxZ = -2, best = null, hours = 0, moonHit = 0;
+      for (const s of samples) {
+        const e = mulMV(s.M, v), z = e[2];
+        if (z > maxZ) { maxZ = z; best = s; }
+        if (z >= sinMin) {
+          hours += stepH;
+          if (s.moonAlt > 0) { const sep = Math.acos(clamp(dot(e, s.moonV), -1, 1)) * R2D; moonHit += stepH * (sep < 30 ? 1.5 : sep < 60 ? 1 : 0.6); }
+        }
+      }
+      if (hours < 1) continue;
+      const g = typeGroup(t.type), mag = t.mag ?? 8, maj = Math.max(t.maj * 60, 1);
+      let score = mag - 2 * Math.log10(maj);
+      score -= 0.5 * Math.min(hours, 6) + 2 * (maxZ - sinMin);
+      // Moonlight and light pollution hurt galaxies and dusty nebulae most; emission nebulae can be shot with a filter.
+      const sens = g === 'galaxy' || g === 'nebula' ? 1 : g === 'emission' ? 0.35 : 0.15;
+      score += sens * (2.5 * moonFrac * moonHit / hours + 0.5 * Math.max(0, bortle - 3));
+      if (/open cluster|star cloud/.test(t.type || '')) score += 1; // fine to see, less rewarding to image
+      if (opts.frame) {
+        const fShort = Math.min(opts.frame.w, opts.frame.h);
+        if (t.maj < 0.1 * fShort) score += 2; else if (t.maj < 0.25 * fShort) score += 0.8;
+      }
+      out.push({ t, score, maxAlt: Math.asin(clamp(maxZ, -1, 1)) * R2D, bestTime: best.t, hours, group: g });
+    }
+    out.sort((a, b) => a.score - b.score);
+    // Drop parts of something already listed higher (e.g. NGC 869 under the Double Cluster)
+    const kept = [];
+    for (const x of out) {
+      const v = x.t.v || raDecToVec(x.t.ra, x.t.dec);
+      if (kept.some((k) => Math.acos(clamp(dot(v, k.v), -1, 1)) * R2D < Math.max(0.2, 0.5 * k.x.t.maj))) continue;
+      kept.push({ x, v });
+    }
+    return kept.map((k) => k.x);
   }
 
   // ---------- mosaics ----------
@@ -436,7 +574,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, targetImage, fmtRaDec,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, normName, nightSamples, bestTonight, typeGroup, targetImage, fmtRaDec,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

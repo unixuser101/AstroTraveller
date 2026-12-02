@@ -732,7 +732,29 @@
     return parts.join(' ');
   }
 
-  // ---------- planets in a telescope ----------
+  // ---------- Wikipedia ----------
+  // The article title to look up: Messier / NGC / IC / Caldwell numbers are reliable article names; otherwise the name.
+  function wikiQuery(b) {
+    const n = b.name || '';
+    if (b.kind === 'planet' || b.kind === 'star') return n === 'Star' ? null : n === 'Mercury' ? 'Mercury (planet)' : n;
+    if (b.kind === 'moon') return 'Moon';
+    if (b.kind === 'con') return n + ' (constellation)';
+    let m = n.match(/\bM ?(\d+)\b/); if (m) return 'Messier ' + m[1];
+    m = n.match(/\b(NGC|IC) ?(\d+)\b/); if (m) return m[1] + ' ' + m[2];
+    m = n.match(/\bC ?(\d+)\b/); if (m) return 'Caldwell ' + m[1];
+    return n.replace(/\s*\(.*\)\s*$/, '') || null;
+  }
+  function openWiki(q, title) {
+    const url = 'https://en.m.wikipedia.org/w/index.php?search=' + encodeURIComponent(q) + '&title=Special:Search&go=Go';
+    $('wikiTitle').textContent = title || q;
+    $('wikiFrame').src = navigator.onLine === false ? 'about:blank' : url;
+    $('wikiOff').hidden = navigator.onLine !== false;
+    $('wikiExt').href = url.replace('en.m.', 'en.');
+    $('wikiPanel').hidden = false;
+  }
+  $('wikiClose').onclick = () => { $('wikiPanel').hidden = true; $('wikiFrame').src = 'about:blank'; };
+
+
   // Planet surface maps (Solar System Scope, CC BY 4.0), loaded once.
   const texCache = {};
   function planetTexture(file) {
@@ -1062,7 +1084,8 @@
     if (vis) txt += `<br>${vis.text}` + (vis.at ? `<br><button id="atBtn" style="margin-top:6px">Show the sky at ${fmtT(vis.at)}</button>` : '');
     if (currentScope() && best.kind !== 'star' && best.kind !== 'con') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
-    txt += `<br><button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
+    const wq = wikiQuery(best);
+    txt += `<br>` + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
     popupOpen = true; $('hint').style.top = low ? '66%' : ''; $('hint').innerHTML = txt; $('hint').style.display = 'block';
     if (pp && $('planetCv')) {
       refreshPlanet = () => { drawPlanetClose($('planetCv'), pp.v); if ($('moonCv')) drawPlanetView($('moonCv'), pp.v); };
@@ -1072,6 +1095,7 @@
       if (pp.v.name === 'Saturn') $('planetNote').innerHTML += '<br>Titan and Saturn\'s other moons are not shown.';
     }
     $('hintClose').onclick = () => { closePopup(); selected = null; dirty = true; };
+    if ($('wikiBtn')) $('wikiBtn').onclick = () => openWiki(wq, best.name);
     if ($('atBtn')) $('atBtn').onclick = () => {
       const obj = { name: best.name, v: Sky.mulMtV(M, best.v), maj: best.maj, min: best.min, pa: best.pa, type: best.type };
       tOffsetH = Math.round((vis.at - Date.now()) / 3600e3 * 4) / 4; recompute(true);
@@ -1149,7 +1173,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '13 (2 Dec 2026: real planet surfaces)';
+  const APP_VERSION = '14 (2 Dec 2026: Wikipedia button)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

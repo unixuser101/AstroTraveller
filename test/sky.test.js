@@ -112,7 +112,7 @@ ok('smart telescope fields of view match published figures', () => {
   chk('dwarf2', 3.2, 1.8); chk('dwarf3', 2.93, 1.65); chk('draco', 1.66, 1.24);
   const d = (id, w) => { const v = S.scopeFov(S.SCOPES.find((s) => s.id === id), w); return 2 * Math.atan(Math.hypot(Math.tan(v.long * S.D2R / 2), Math.tan(v.short * S.D2R / 2))) * S.R2D; };
   near(d('s30plus'), 3.0, 0.01, 'S30 Plus diagonal'); near(d('draco', 'wide'), 85.7, 0.01, 'Draco wide diagonal');
-  near(d('s50pro', 'wide'), 61, 2.5, 'S50 Pro wide ~63 deg'); near(d('dwarf3', 'wide'), 51, 1, 'DWARF 3 wide');
+  near(d('s50pro', 'wide'), 61, 2.5, 'S50 Pro wide ~63 deg'); near(d('dwarfmini', 'wide'), 50.59, 0.01, 'DWARF mini wide'); near(d('dwarfmini'), 2.45, 0.02, 'DWARF mini tele diagonal'); near(d('dwarf3', 'wide'), 51, 1, 'DWARF 3 wide');
   assert.deepStrictEqual(S.scopeFov(S.SCOPES.find((s) => s.id === 's50'), 'wide'), S.scopeFov(S.SCOPES.find((s) => s.id === 's50')), 'no wide camera falls back to tele');
 });
 

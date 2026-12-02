@@ -28,12 +28,12 @@ Open **https://unixuser101.github.io/MySkyView/** in Chrome on Android and choos
 | Seestar S50 Pro | 2.5° × 1.4° (260 mm, 2.9 µm 4K) | 54° × 32° (6 mm, IMX586) |
 | DWARF II | 3.2° × 1.8° (100 mm, IMX415) | 45° × 26° (6.7 mm, IMX307) |
 | DWARF 3 | 2.9° × 1.7° (150 mm, IMX678) | 45° × 26° (6.7 mm, IMX307) |
-| DWARF mini | 2.1° × 1.2° (150 mm, IMX462) | – |
+| DWARF mini | 2.1° × 1.2° (150 mm, IMX662) | 45° × 26° (6.7 mm, OS02K10, 50.6° diagonal) |
 | DWARF Draco | 1.7° × 1.2° (340 mm, OV50Q40, 4:3) | 78° × 49° (85.7° diagonal) |
 
 Pick **Camera → Wide-angle** for models that have one, to frame Milky Way shots.
 
-Fields of view are worked out from focal length and sensor size where those are published, otherwise split from the published diagonal assuming a 16:9 frame (S30 Plus, Draco wide). They agree with the makers' figures to within about 0.05° for the telephoto cameras; the wide-angle figures are less certain (a few degrees). Single frame, no mosaic.
+Fields of view are worked out from focal length and sensor size where those are published, otherwise split from the published diagonal assuming a 16:9 frame (S30 Plus, DWARF mini wide, Draco wide). They agree with the makers' figures to within about 0.05° for the telephoto cameras; the wide-angle figures are less certain (a few degrees). Single frame, no mosaic.
 
 Planets are drawn in gold, the Moon with its real phase, and showpieces (M31, Pleiades, Orion Nebula, Double Cluster and so on) as green ovals: solid if your sky should show them, dashed if they need darker skies.
 

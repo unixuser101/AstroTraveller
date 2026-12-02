@@ -267,6 +267,40 @@ ok('plan ahead: shooting schedule for San Blas, Panama, from a Spanish home', ()
   assert(r.slots.some((x) => x.filter === 'Duo-Band') && r.slots.some((x) => x.filter === 'Astro'), 'filters suggested');
   assert(Math.abs(S.maxAltFrom(-59.9, 37.2)) < 1e-9 + 90 && S.maxAltFrom(-59.9, 37.2) < 0, 'Carina never rises from 37N');
 });
+ok('plan ahead: trips from a calendar file (.ics)', () => {
+  const fs = require('fs');
+  const ex = S.parseIcs(fs.readFileSync(path.join(__dirname, 'trip-example.ics'), 'utf8'), '2026-12-02');
+  assert.deepStrictEqual(ex.map((t) => [t.location, t.from, t.nights]), [
+    ['Hampton by Hilton Gatwick, London', '2027-03-13', 1], ['NORN Riverside, Bangkok', '2027-03-15', 4],
+    ['Elegant Boutique Hotel, Luang Prabang', '2027-03-19', 2], ['Maya Central Hotel & Spa, Hanoi', '2027-03-21', 2]]);
+  assert.strictEqual(ex[1].title, 'Thailand, Laos & Vietnam: Bangkok');
+  const ics = ['BEGIN:VCALENDAR',
+    'BEGIN:VEVENT', 'SUMMARY:Old trip', 'LOCATION:Madrid', 'DTSTART;VALUE=DATE:20260101', 'DTEND;VALUE=DATE:20260105', 'END:VEVENT',
+    'BEGIN:VEVENT', 'SUMMARY:Hotel in Boq', ' uete', 'LOCATION:Valle Escondido\\, Boquete\\, Panama', 'GEO:8.78;-82.43',
+    'DTSTART;TZID=America/Panama:20261214T150000', 'DTEND;TZID=America/Panama:20261218T110000', 'END:VEVENT',
+    'BEGIN:VEVENT', 'SUMMARY:No place', 'DTSTART:20261220T100000Z', 'END:VEVENT',
+    'BEGIN:VEVENT', 'SUMMARY:San Blas', 'LOCATION:San Blas Islands', 'DTSTART;VALUE=DATE:20261201', 'DURATION:P3D', 'END:VEVENT',
+    'END:VCALENDAR'].join('\r\n');
+  const r = S.parseIcs(ics, '2026-12-02');
+  assert.deepStrictEqual(r.map((t) => t.title), ['San Blas', 'Hotel in Boquete'], 'past and place-less events dropped, ongoing kept');
+  assert.strictEqual(r[0].nights, 3);
+  assert.deepStrictEqual([r[1].lat, r[1].lon, r[1].from, r[1].nights, r[1].location], [8.78, -82.43, '2026-12-14', 4, 'Valle Escondido, Boquete, Panama']);
+  assert.deepStrictEqual(S.placeQueries('NORN Riverside, 1 Soi Ratchawong, Bangkok 10100, Thailand'), ['Bangkok', 'Thailand', 'NORN Riverside', 'NORN Riverside, 1 Soi Ratchawong, Bangkok 10100, Thailand']);
+  assert.deepStrictEqual(S.placeQueries('Valle Escondido, Boquete, Panama').slice(0, 3), ['Boquete', 'Panama', 'Valle Escondido']);
+  assert.deepStrictEqual(S.placeQueries('NORN Riverside, Bangkok').slice(0, 2), ['NORN Riverside', 'Bangkok']);
+});
+ok('plan ahead: example trip (San Blas shooting list) matches the sky', () => {
+  const E = require(path.join(__dirname, '..', 'example-trip.js'));
+  assert.strictEqual(Object.keys(E.list).length, E.nights);
+  for (const [ymd, night] of Object.entries(E.list)) for (const x of night.slots) {
+    const o = E.objects[x[2]]; assert(o, x[2] + ' has coordinates');
+    const [h, m] = x[0].split(':').map(Number), [y, mo, d] = ymd.split('-').map(Number);
+    const t = new Date(Date.UTC(y, mo - 1, d + (h < 12 ? 1 : 0), h - E.place.utcOffset, m));
+    const alt = S.enuToAzAlt(S.mulMV(S.eqjToEnu(t, E.place.lat, E.place.lon, 0), S.raDecToVec(o[0], o[1]))).alt;
+    near(alt, parseFloat(x[6]), 1.5, `${ymd} ${x[0]} ${x[3]} start altitude`);
+  }
+  for (const b of E.backups) assert(E.objects[b[2]], b[2] + ' has coordinates');
+});
 ok('coordinate systems and formats', () => {
   const d = new Date(Date.UTC(2026, 11, 2, 22));
   // Sirius J2000 101.2872, -16.7161; galactic l 227.23, b -8.89

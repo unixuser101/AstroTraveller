@@ -1025,12 +1025,61 @@
     return `RA ${String(hh).padStart(2, '0')}h${mm.toFixed(1).padStart(4, '0')}m  Dec ${sg}${D}°${String(Mn).padStart(2, '0')}′`;
   }
 
+
+  // ---------- trips from a calendar file (.ics) ----------
+  // Reads VEVENTs and returns upcoming trips: { title, location, lat, lon, from: 'YYYY-MM-DD', nights }.
+  // Dates are taken as written (the trip's own local date); all-day DTEND is exclusive, so 10–17 Jan = 7 nights.
+  const ymdOf = (v) => { const m = /^(\d{4})(\d{2})(\d{2})/.exec(v || ''); return m ? `${m[1]}-${m[2]}-${m[3]}` : null; };
+  const dayNum = (ymd) => Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10)) / 864e5;
+  function parseIcs(text, today) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
+    const unesc = (v) => v.replace(/\\([\;,nN])/g, (_, c) => (c === 'n' || c === 'N' ? ' ' : c)).replace(/\s+/g, ' ').trim();
+    const out = [], seen = new Set();
+    let ev = null;
+    for (const line of lines) {
+      if (/^BEGIN:VEVENT/i.test(line)) { ev = {}; continue; }
+      if (/^END:VEVENT/i.test(line)) {
+        if (ev) {
+          const from = ymdOf(ev.DTSTART);
+          const to = ymdOf(ev.DTEND);
+          const dur = /P(?:(\d+)W)?(?:(\d+)D)?/.exec(ev.DURATION || '');
+          let nights = to && from ? dayNum(to) - dayNum(from) : dur ? 7 * (+dur[1] || 0) + (+dur[2] || 0) : 1;
+          nights = Math.max(1, Math.min(60, nights || 1));
+          const geo = /^\s*(-?[\d.]+)\s*[;,]\s*(-?[\d.]+)/.exec(ev.GEO || '');
+          const lat = geo ? +geo[1] : NaN, lon = geo ? +geo[2] : NaN;
+          const location = unesc(ev.LOCATION || ''), title = unesc(ev.SUMMARY || '') || location;
+          const hasGeo = isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+          const lastNight = from ? new Date((dayNum(from) + nights - 1) * 864e5).toISOString().slice(0, 10) : null;
+          const key = [location, lat, lon, from, nights].join('|');
+          if (from && (location || hasGeo) && !seen.has(key) && (!today || lastNight >= today)) {
+            seen.add(key);
+            out.push({ title, location, lat: hasGeo ? lat : null, lon: hasGeo ? lon : null, from, nights });
+          }
+        }
+        ev = null; continue;
+      }
+      if (!ev) continue;
+      const m = /^([A-Za-z-]+)(?:;[^:]*)?:(.*)$/.exec(line);
+      if (m && !(m[1].toUpperCase() in ev)) ev[m[1].toUpperCase()] = m[2];
+    }
+    return out.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+  }
+  // Names to try with a place search, most likely first. "Hotel, Town, Country" and "Town, Country" put the town
+  // second to last, so that goes first, then the last part, then the rest. Street numbers and postcodes are dropped.
+  function placeQueries(location) {
+    const whole = String(location || '').replace(/\s+/g, ' ').trim();
+    const parts = whole.split(/\s*,\s*/).filter((x) => x && !/^\d/.test(x)).map((x) => x.replace(/\s*\b[A-Z]{0,2}\d[\dA-Z -]*$/, '').trim()).filter(Boolean);
+    const n = parts.length, q = n > 1 ? [parts[n - 2], parts[n - 1], ...parts.slice(0, n - 2).reverse()] : parts.slice();
+    if (whole && !q.includes(whole)) q.push(whole);
+    return [...new Set(q)].slice(0, 5);
+  }
+
   const api = {
     D2R, R2D, wrap360, clamp, dot, cross, norm, raDecToVec, azAltToEnu, enuToAzAlt,
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, planSchedule, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, planSchedule, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

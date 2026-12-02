@@ -703,7 +703,7 @@
   }
   function openPlan() {
     if (!$('planDate').value) $('planDate').value = (S.plan && S.plan.date && S.plan.date >= ymdLocal(new Date())) ? S.plan.date : ymdLocal(new Date());
-    if (S.plan && S.plan.nights) $('planNights').value = S.plan.nights;
+    if (S.plan && +S.plan.nights) setPlanNights(+S.plan.nights);
     if (S.plan && S.plan.minAlt) $('planMinAlt').value = S.plan.minAlt;
     $('planAway').checked = !!(S.plan && S.plan.away);
     $('planPlace').textContent = planPlace ? planPlace.name : '–';
@@ -727,6 +727,89 @@
     } catch (e) { ul.innerHTML = '<li class="small">Place search needs an internet connection. You can type the latitude and longitude below instead.</li>'; }
   }
   $('planGo').onclick = searchPlace;
+  // Import a trip from a calendar file (.ics) exported by a travel app or calendar
+  const fmtYmd = (ymd, opt) => new Date(ymd + 'T12:00:00Z').toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short', timeZone: 'UTC' }, opt));
+  async function geocodeTrip(loc) {
+    const lower = loc.toLowerCase();
+    let fallback = null;
+    for (const q of Sky.placeQueries(loc)) {
+      const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=en&format=json&name=' + encodeURIComponent(q));
+      const res = ((await r.json()).results || []).filter((p) => !/^(PCL|ADM|CONT)/.test(p.feature_code || ''));
+      const hit = res.find((p) => p.country && lower.includes(p.country.toLowerCase()));
+      if (hit) return hit;
+      if (!fallback && res.length) fallback = res[0];
+    }
+    return fallback;
+  }
+  function setPlanNights(n) {
+    const sel = $('planNights'), v = String(n);
+    if (![...sel.options].some((o) => o.value === v)) {
+      const o = document.createElement('option'); o.textContent = v;
+      sel.insertBefore(o, [...sel.options].find((x) => +x.value > n) || null);
+    }
+    sel.value = v;
+  }
+  async function useTrip(t) {
+    const ul = $('planTrips');
+    $('planDate').value = t.from; setPlanNights(t.nights);
+    const go = () => { ul.innerHTML = ''; $('planRun').onclick(); };
+    if (t.lat !== null) { setPlanPlace({ name: t.location || t.title, lat: t.lat, lon: t.lon, tz: lonTz(t.lon) }); return go(); }
+    ul.innerHTML = `<li class="small">Finding ${esc(t.location)}…</li>`;
+    try {
+      const p = await geocodeTrip(t.location);
+      if (!p) { savePlan(); ul.innerHTML = `<li class="small">Couldn't find "${esc(t.location)}". The dates are set: search for the place above, or type its latitude and longitude.</li>`; return; }
+      setPlanPlace({ name: [p.name, p.country].filter(Boolean).join(', '), lat: p.latitude, lon: p.longitude, tz: p.timezone || lonTz(p.longitude) });
+      go();
+    } catch (e) { savePlan(); ul.innerHTML = '<li class="small">Finding the place needs an internet connection. The dates are set: type the latitude and longitude below.</li>'; }
+  }
+  // Built-in example trip (switch it on in Plan ahead): David's San Blas, Panama shooting list
+  const EX = typeof EXAMPLE_TRIP !== 'undefined' ? EXAMPLE_TRIP : null;
+  $('planExampleOn').checked = !!S.showExample;
+  $('planExample').hidden = !EX || !S.showExample;
+  $('planExampleOn').onchange = () => { S.showExample = $('planExampleOn').checked; save(); $('planExample').hidden = !EX || !S.showExample; };
+  $('planExample').onclick = () => {
+    $('planTrips').innerHTML = '';
+    setPlanPlace(Object.assign({ example: true }, EX.place));
+    $('planDate').value = EX.from; setPlanNights(EX.nights); $('planMinAlt').value = String(EX.minAlt); $('planAway').checked = true;
+    planSel = 0; $('planRun').onclick();
+  };
+  const desig = (s) => [...String(s).matchAll(/\b(M|NGC|IC|RCW) ?(\d+)/g)].map((m) => m[1] + m[2]);
+  function exampleTarget(id, name) {
+    const k = desig(id)[0], base = name.replace(/\s*\(.*$/, '').replace(/,.*$/, '');
+    const t = (k && targets.find((x) => desig(x.name).includes(k))) || targets.find((x) => x.name === base);
+    if (t) return t;
+    const o = EX.objects[id] || [0, 0, 10, 10]; // sizes in arcminutes; the app uses degrees
+    return { name: `${base} (${id})`, type: 'deep-sky object', ra: o[0], dec: o[1], maj: o[2] / 60, min: o[3] / 60, pa: 0, v: Sky.raDecToVec(o[0], o[1]) };
+  }
+  function exampleTime(ymd, hm) { // evening date + local clock time; times before noon are the next morning
+    const [h, m] = hm.split(':').map(Number), [y, mo, d] = ymd.split('-').map(Number);
+    return new Date(Date.UTC(y, mo - 1, d + (h < 12 ? 1 : 0), h - EX.place.utcOffset, m));
+  }
+  function exampleListHtml(ymd, T) {
+    const night = EX.list[ymd]; if (!night) return { html: '', rows: [] };
+    const rows = [];
+    const row = (x, kind) => { rows.push(x.concat(ymd)); const i = rows.length - 1;
+      return `<tr data-e="${i}"><td>${T(exampleTime(ymd, x[0]))}–<br>${T(exampleTime(ymd, x[1]))}</td><td><b>${esc(x[3])}</b><br><span class="small">${esc(x[2])} · <span class="${/Duo/.test(x[4]) ? 'bad' : 'good'}">${esc(x[4])}</span> · ${esc(x[7])}</span></td><td>${kind === 'b' ? esc(x[6]) : esc(x[6]).replace(' → ', '→<br>')}</td><td>${esc(x[5])}</td></tr>`; };
+    let h = `<h3>Example shooting list</h3><p class="small">${esc(EX.source)}: ${esc(EX.optics)}. ${esc(night.note)}. ${esc(EX.intro)} Tap a row to see it in that night's sky.</p>`;
+    h += '<table class="plan"><tr><th>Time</th><th>Target</th><th>Alt</th><th>Spain</th></tr>' + night.slots.map((x) => row(x, 's')).join('') + '</table>';
+    h += '<p class="small">Backups from the list, if palms, cabins or hills block the south:</p><table class="plan"><tr><th>Window</th><th>Target</th><th>Dir.</th><th>Spain</th></tr>' + EX.backups.map((x) => row(x, 'b')).join('') + '</table>';
+    return { html: h, rows };
+  }
+  $('planImport').onclick = () => { $('planFile').value = ''; $('planFile').click(); };
+  $('planFile').onchange = async () => {
+    const f = $('planFile').files[0], ul = $('planTrips'); if (!f) return;
+    let text = '';
+    try { text = await f.text(); } catch (e) { /* unreadable */ }
+    if (!/BEGIN:VCALENDAR/i.test(text)) { ul.innerHTML = '<li class="small">That isn\'t a calendar file. Export the trip from your travel app or calendar as .ics and try again.</li>'; return; }
+    const trips = Sky.parseIcs(text, ymdLocal(new Date()));
+    if (!trips.length) { ul.innerHTML = '<li class="small">No upcoming events with a place in that file.</li>'; return; }
+    ul.innerHTML = '<li class="small" style="cursor:default">Tap a stop to plan its nights:</li>' + trips.map((t, i) => {
+      const last = new Date(Date.UTC(+t.from.slice(0, 4), +t.from.slice(5, 7) - 1, +t.from.slice(8, 10) + t.nights - 1)).toISOString().slice(0, 10);
+      const when = t.nights > 1 ? `${fmtYmd(t.from)} – ${fmtYmd(last, { year: 'numeric' })}` : fmtYmd(t.from, { weekday: 'short', year: 'numeric' });
+      return `<li data-t="${i}"><b>${esc(t.title)}</b><br><span class="small">${t.location && t.location !== t.title ? esc(t.location) + ' · ' : ''}${when} · ${t.nights} night${t.nights > 1 ? 's' : ''}</span></li>`;
+    }).join('');
+    ul.querySelectorAll('li[data-t]').forEach((li) => { li.onclick = () => useTrip(trips[+li.dataset.t]); });
+  };
   $('planQ').onkeydown = (e) => { if (e.key === 'Enter') searchPlace(); };
   for (const id of ['planLat', 'planLon']) $(id).onchange = () => {
     const la = parseFloat($('planLat').value), lo = parseFloat($('planLon').value);
@@ -783,6 +866,8 @@
     const at = n.darkStart || n.sunset || n.noon;
     h += `<button id="planShow" style="width:100%;padding:12px;margin:6px 0">Show this sky (${T(at)})</button>`;
     if (n.core.hours) h += `<button id="planShowCore" style="width:100%;padding:12px;margin:0 0 6px">Show the Milky Way core (${T(n.core.best)})</button>`;
+    const exList = EX && p.example ? exampleListHtml(n.ymd, T) : { html: '', rows: [] };
+    h += exList.html;
     // shooting schedule for this night, then backups
     let sch = { slots: [], backups: [] };
     const minAlt = +$('planMinAlt').value || 20, home = homeLoc(), away = $('planAway').checked && home;
@@ -792,7 +877,7 @@
     } catch (e) { /* leave empty */ }
     const homeTxt = (x) => (x === null || x === undefined ? '' : x < 0 ? 'Never' : Math.round(x) + '°');
     if (sch.slots.length) {
-      h += `<h3>Shooting schedule</h3><p class="small">${currentScope() ? scopeTitle(currentScope()) + ', ' : ''}${minAlt}° minimum altitude${away ? ', only targets that stay low (under 20°) or never rise at home' : ''}. Altitude is at the start → end of the slot. Duo-Band = dual narrowband filter (emission nebulae, good against moonlight); Astro = no filter / broadband.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
+      h += `<h3>${exList.html ? "MySkyView's own schedule" : 'Shooting schedule'}</h3><p class="small">${currentScope() ? scopeTitle(currentScope()) + ', ' : ''}${minAlt}° minimum altitude${away ? ', only targets that stay low (under 20°) or never rise at home' : ''}. Altitude is at the start → end of the slot. Duo-Band = dual narrowband filter (emission nebulae, good against moonlight); Astro = no filter / broadband.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
       h += `<table class="plan"><tr><th>Time</th><th>Target</th><th>Alt</th>${home ? '<th>Home</th>' : ''}</tr>` + sch.slots.map((x, i) => x.t
         ? `<tr data-s="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · <span class="${x.filter === 'Duo-Band' ? 'bad' : 'good'}">${x.filter}</span>${x.moonUp ? ' · Moon up' : ''}${fitShort(x.t)}</span></td><td>${Math.round(x.altFrom)}°→${Math.round(x.altTo)}°<br><span class="small">${compass(x.az)}</span></td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`
         : `<tr><td>${T(x.from)}–<br>${T(x.to)}</td><td colspan="${home ? 3 : 2}" class="small">Nothing suitable above ${minAlt}°</td></tr>`).join('') + '</table>';
@@ -802,6 +887,7 @@
     $('planNight').innerHTML = h;
     $('planShow').onclick = () => enterPlanView(at);
     if ($('planShowCore')) $('planShowCore').onclick = () => { enterPlanView(n.core.best); const v = Sky.raDecToVec(Sky.MW_CORE.ra, Sky.MW_CORE.dec); goTo({ name: 'Galactic Center (Milky Way core)', type: 'centre of our galaxy', maj: 20, min: 10, v }); };
+    $('planNight').querySelectorAll('tr[data-e]').forEach((tr) => { tr.onclick = () => { const x = exList.rows[+tr.dataset.e]; enterPlanView(exampleTime(x[8], x[0])); goTo(exampleTarget(x[2], x[3])); }; });
     $('planNight').querySelectorAll('tr[data-s]').forEach((tr) => { tr.onclick = () => { const x = sch.slots[+tr.dataset.s]; enterPlanView(x.from); goTo(Object.assign({}, x.t, { v: x.t.v || Sky.raDecToVec(x.t.ra, x.t.dec) })); }; });
     $('planNight').querySelectorAll('li[data-pb]').forEach((li) => { li.onclick = () => { const x = best[+li.dataset.pb]; enterPlanView(x.from); goTo(Object.assign({}, x.t, { v: x.t.v || Sky.raDecToVec(x.t.ra, x.t.dec) })); }; });
     $('planNight').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1442,7 +1528,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.6 (2 Dec 2026: tappable moons of the planets)';
+  const APP_VERSION = '2.7 (2 Dec 2026: import trips from calendar files, example trip)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build the MySkyView Android APK: copies the web app into a Capacitor Android project and builds it.
-# Needs Node 20+, JDK 21 and the Android SDK (ANDROID_HOME). Output: tools/android/MySkyView.apk
+# Build the Astro Traveller Android APK: copies the web app into a Capacitor Android project and builds it.
+# Needs Node 20+, JDK 21 and the Android SDK (ANDROID_HOME). Output: tools/android/AstroTraveller.apk
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/../.." && pwd)"
 cd "$here"
@@ -36,7 +36,7 @@ perl -pi -e "s/versionCode \d+/versionCode $code/; s/versionName \"[^\"]*\"/vers
 (cd android && ./gradlew --no-daemon assembleRelease)
 bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 "$bt/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-"$bt/apksigner" sign --ks myskyview.keystore --ks-pass pass:myskyview --key-pass pass:myskyview --ks-key-alias myskyview --out MySkyView.apk aligned.apk
-"$bt/apksigner" verify MySkyView.apk
+"$bt/apksigner" sign --ks myskyview.keystore --ks-pass pass:myskyview --key-pass pass:myskyview --ks-key-alias myskyview --out AstroTraveller.apk aligned.apk
+"$bt/apksigner" verify AstroTraveller.apk
 rm -f aligned.apk
-echo "Built $here/MySkyView.apk"
+echo "Built $here/AstroTraveller.apk"

@@ -1,5 +1,6 @@
 # Builds the Android APK on every push to main (and on demand) and publishes it as a GitHub release.
-# Download: https://github.com/unixuser101/MySkyView/releases/latest/download/MySkyView.apk
+# Download: https://github.com/unixuser101/MySkyView/releases/latest/download/AstroTraveller.apk
+# (MySkyView.apk is the same file under the app's old name, so old download links keep working)
 name: Android APK
 on:
   push:
@@ -33,8 +34,8 @@ jobs:
           tools/android/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: MySkyView-apk
-          path: tools/android/MySkyView.apk
+          name: AstroTraveller-apk
+          path: tools/android/AstroTraveller.apk
       - name: Publish release
         if: github.event_name != 'pull_request'
         env:
@@ -42,6 +43,7 @@ jobs:
         run: |
           read major base < tools/android/version.txt
           v="$major.$(( $(git rev-list --count HEAD) - base ))"
-          gh release create "v$v" tools/android/MySkyView.apk \
-            --title "MySkyView $v" --latest \
-            --notes "Android app built from ${GITHUB_SHA::7}. On your phone, download MySkyView.apk below and open it to install (allow installs from your browser if asked)."
+          cp tools/android/AstroTraveller.apk tools/android/MySkyView.apk
+          gh release create "v$v" tools/android/AstroTraveller.apk tools/android/MySkyView.apk \
+            --title "Astro Traveller $v" --latest \
+            --notes "Android app built from ${GITHUB_SHA::7}. On your phone, download AstroTraveller.apk below and open it to install (allow installs from your browser if asked)."

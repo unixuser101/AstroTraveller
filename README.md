@@ -1,4 +1,6 @@
-# MySkyView
+# Astro Traveller
+
+(Formerly MySkyView. The repository and web address keep the old name so installed apps keep updating.)
 
 A deliberately simple night sky app for Android phones, built as an installable, offline Progressive Web App. It shows the planets, the Moon and the Milky Way, and tells you what your sky's darkness (Bortle class) lets you see. It is meant for standing under a dark sky, not for studying a star atlas.
 
@@ -49,7 +51,7 @@ Planets are drawn in gold, the Moon with its real phase, and showpieces (M31, Pl
 
 ## How the Bortle estimate works
 
-With no internet, MySkyView estimates light pollution from about 5,500 towns and cities (Natural Earth populated places, population ≥ 20,000) using **Walker's law**: a town of population *P* brightens the sky at distance *d* km by about 0.01 × *P* × *d*<sup>−2.5</sup> of the natural sky brightness (measured 45° up towards the town; the app takes a third of that for the zenith). It adds up every town within 350 km, turns the total into a zenith sky brightness in mag/arcsec² (natural dark sky ≈ 22.0) and maps that onto the Bortle scale using the usual SQM boundaries.
+With no internet, Astro Traveller estimates light pollution from about 5,500 towns and cities (Natural Earth populated places, population ≥ 20,000) using **Walker's law**: a town of population *P* brightens the sky at distance *d* km by about 0.01 × *P* × *d*<sup>−2.5</sup> of the natural sky brightness (measured 45° up towards the town; the app takes a third of that for the zenith). It adds up every town within 350 km, turns the total into a zenith sky brightness in mag/arcsec² (natural dark sky ≈ 22.0) and maps that onto the Bortle scale using the usual SQM boundaries.
 
 It ignores small villages, isolated bright sites, terrain and weather, so treat it as about ±1 class. Spot checks: central London → Bortle 9, Galloway Forest Dark Sky Park → Bortle 3 (21.84), Exmoor → Bortle 4, mid-Pacific → Bortle 1. If you know your site's class, set it by hand.
 
@@ -65,7 +67,7 @@ Plain HTML/JS, no build step. `npm test` runs the maths tests (`node test/sky.te
 
 ## Android app (APK)
 
-Every push to `main` builds an Android app with GitHub Actions (`.github/workflows/android.yml`, using `tools/android/build.sh`) and publishes it as a release. On the phone, download **[MySkyView.apk](https://github.com/unixuser101/MySkyView/releases/latest/download/MySkyView.apk)** and open it to install (Android will ask you to allow installs from your browser). It is the same app wrapped in an Android WebView (Capacitor), so it runs fully offline once installed; the first time, allow location access. The app opens the live web app from GitHub Pages, so changes merged here reach the phone by themselves (close and reopen the app while online); you only need a new APK if the Android wrapper itself changes. Once opened online it keeps working offline from its cache, and if it is ever started with no connection and no cache it falls back to a copy built into the APK. New APKs install over the old one. The signing key in `tools/android` is deliberately public so that every build can update the app; only install MySkyView APKs from this repository's releases.
+Every push to `main` builds an Android app with GitHub Actions (`.github/workflows/android.yml`, using `tools/android/build.sh`) and publishes it as a release. On the phone, download **[AstroTraveller.apk](https://github.com/unixuser101/MySkyView/releases/latest/download/AstroTraveller.apk)** and open it to install (Android will ask you to allow installs from your browser). It is the same app wrapped in an Android WebView (Capacitor), so it runs fully offline once installed; the first time, allow location access. The app opens the live web app from GitHub Pages, so changes merged here reach the phone by themselves (close and reopen the app while online); you only need a new APK if the Android wrapper itself changes. Once opened online it keeps working offline from its cache, and if it is ever started with no connection and no cache it falls back to a copy built into the APK. New APKs install over the old one. The signing key in `tools/android` is deliberately public so that every build can update the app; only install Astro Traveller APKs from this repository's releases.
 
 ## Credits and licences
 

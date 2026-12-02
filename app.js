@@ -634,6 +634,10 @@
     dirty = true;
   }
   $('nightBtn').onclick = () => { S.night = !S.night; save(); applyNight(); };
+  // Hide every button and the status text so the whole screen is sky; the same button brings them back.
+  function applyClean() { document.body.classList.toggle('clean', !!S.clean); $('uiBtn').textContent = S.clean ? 'Show' : 'Hide'; }
+  $('uiBtn').onclick = () => { S.clean = !S.clean; save(); applyClean(); dirty = true; };
+  applyClean();
 
   // sheets
   const sheets = ['layersSheet', 'infoSheet', 'bortleSheet', 'findSheet'];

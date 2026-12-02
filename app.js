@@ -229,12 +229,19 @@
         const v = enu([starVec[i * 3], starVec[i * 3 + 1], starVec[i * 3 + 2]]);
         if (v[2] < -0.005) continue;
         const p = P(v); if (!onScreen(p, 10)) continue;
-        const r = clamp(0.55 + (limit - m) * 0.5, 0.5, 4.2) * DPR * (S.fov < 60 ? 1.2 : 1);
-        const a = clamp(0.35 + (limit - m) * 0.35, 0.35, 1);
+        const named = starName.has(i); // named stars stay easy to see and tap even near the sky's limit
+        const r = clamp(0.55 + (limit - m) * 0.5, named ? 1.3 : 0.5, 4.2) * DPR * (S.fov < 60 ? 1.2 : 1);
+        const a = clamp(0.35 + (limit - m) * 0.35, named ? 0.7 : 0.35, 1);
         ctx.fillStyle = `rgba(${starCol[i]},${a})`;
         ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 2 * Math.PI); ctx.fill();
-        if (m < 2.6) hits.push({ x: p.x, y: p.y, r: 22 * DPR, kind: 'star', name: starName.get(i) || 'Star', mag: m, v });
-        if (S.layers.starNames && starName.has(i) && m < (S.fov > 100 ? 1.6 : 2.4)) softLabel(starName.get(i), p.x + r + 4 * DPR, p.y - r - 2 * DPR, 'rgba(200,210,230,0.75)', fs(11), 5 - m);
+        if (m < 2.6 || starName.has(i)) hits.push({ x: p.x, y: p.y, r: 32 * DPR, kind: 'star', name: starName.get(i) || 'Star', mag: m, v });
+        if (S.layers.starNames && named && m < (S.fov > 100 ? 1.6 : S.fov > 50 ? 2.4 : 9)) {
+          const nm = starName.get(i), lx = p.x + r + 4 * DPR, ly = p.y - r - 2 * DPR;
+          softLabel(nm, lx, ly, 'rgba(200,210,230,0.75)', fs(11), 5 - m);
+          // tapping the name works too
+          const w = nm.length * 6.5 * DPR;
+          hits.push({ x: lx + w / 2, y: ly - 5 * DPR, r: Math.max(w / 2 + 4 * DPR, 18 * DPR), kind: 'star', name: nm, mag: m, v });
+        }
       }
     }
 
@@ -1062,7 +1069,8 @@
 
   function tap(x, y) {
     let best = null, bd = 1e9;
-    for (const h of hits) { const d = Math.hypot(h.x - x, h.y - y); if (d < h.r && d < bd) { bd = d; best = h; } }
+    // Stars, planets and the Moon are points, so they win over a big deep-sky circle when the tap is close to them.
+    for (const h of hits) { const d = Math.hypot(h.x - x, h.y - y), sc = h.kind === 'dso' ? d * 1.6 : d; if (d < h.r && sc < bd) { bd = sc; best = h; } }
     if (!best) { closePopup(); selected = null; dirty = true; return; }
     showInfo(best);
   }
@@ -1173,7 +1181,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '14 (2 Dec 2026: Wikipedia button)';
+  const APP_VERSION = '15 (2 Dec 2026: tappable stars)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

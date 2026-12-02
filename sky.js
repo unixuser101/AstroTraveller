@@ -680,6 +680,57 @@
     return kept.map((k) => k.x);
   }
 
+  // ---------- plan ahead ----------
+  // Milky Way core (Sgr A*) direction, J2000.
+  const MW_CORE = { ra: 266.42, dec: -29.01 };
+  // Local noon (approximate, from longitude) of a calendar day given as 'YYYY-MM-DD'.
+  function localNoon(ymd, lon) {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d, 12) - (lon / 15) * 3600e3);
+  }
+  // One night's observing summary, for the night that starts on the evening of `noon`.
+  // Samples every `stepMin` minutes from noon to the next noon.
+  function planNight(noon, lat, lon, height, stepMin = 10) {
+    const obs = new A.Observer(lat, lon, height || 0), stepH = stepMin / 60;
+    const tn = tonight(noon, lat, lon, height);
+    const core = raDecToVec(MW_CORE.ra, MW_CORE.dec);
+    const planets = {};
+    for (const n of PLANETS) planets[n] = { name: n, maxAlt: -90, at: null, from: null, to: null };
+    let darkH = 0, moonFreeH = 0, coreH = 0, coreFreeH = 0, coreBest = null, coreBestAlt = -90, coreFrom = null, coreTo = null;
+    let moonUpDark = false;
+    for (let m = 0; m <= 24 * 60; m += stepMin) {
+      const d = new Date(noon.getTime() + m * 60e3);
+      const sun = bodyPosition('Sun', d, obs).alt;
+      if (sun > -6) continue;
+      // planets: count when the sky is at least in nautical twilight and the planet is 10 deg up
+      const planetStep = m % 20 === 0;
+      if (planetStep) for (const n of PLANETS) {
+        const a = bodyPosition(n, d, obs).alt, P = planets[n];
+        if (a > P.maxAlt) { P.maxAlt = a; P.at = d; }
+        if (a >= 10) { if (!P.from) P.from = d; P.to = d; }
+      }
+      if (sun > -18) continue;
+      const moonAlt = bodyPosition('Moon', d, obs).alt;
+      darkH += stepH;
+      if (moonAlt < 0) moonFreeH += stepH; else moonUpDark = true;
+      const e = mulMV(eqjToEnu(d, lat, lon, height), core), ca = Math.asin(clamp(e[2], -1, 1)) * R2D;
+      if (ca >= 15) {
+        coreH += stepH; if (moonAlt < 0) coreFreeH += stepH;
+        if (!coreFrom) coreFrom = d; coreTo = d;
+        if (ca > coreBestAlt) { coreBestAlt = ca; coreBest = d; }
+      }
+    }
+    const mid = tn.darkStart && tn.darkEnd ? new Date((tn.darkStart.getTime() + tn.darkEnd.getTime()) / 2) : new Date(noon.getTime() + 12 * 3600e3);
+    const ph = A.MoonPhase(mid), frac = A.Illumination('Moon', mid).phase_fraction;
+    const vis = Object.values(planets).filter((p) => p.from).map((p) => ({ name: p.name, from: p.from, to: p.to, maxAlt: p.maxAlt, at: p.at }));
+    return {
+      noon, darkStart: tn.darkStart, darkEnd: tn.darkEnd, sunset: tn.sunset, sunrise: tn.sunrise,
+      moonrise: tn.moonrise, moonset: tn.moonset, moonPhase: moonPhaseName(ph), moonAngle: ph, moonFrac: frac, moonUpDark,
+      darkH, moonFreeH, core: { hours: coreH, moonFree: coreFreeH, from: coreFrom, to: coreTo, best: coreBest, bestAlt: coreBestAlt },
+      planets: vis,
+    };
+  }
+
   // ---------- mosaics ----------
   // Angle (deg, clockwise) of an object's major axis from the frame's unrotated "up", given the object's
   // north and east unit vectors in the same frame as up/right.
@@ -737,7 +788,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, normName, nightSamples, bestTonight, typeGroup, targetImage, fmtRaDec,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, typeGroup, targetImage, fmtRaDec,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

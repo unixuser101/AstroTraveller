@@ -1047,6 +1047,14 @@
     c.drawImage(g.cv, -g.half, -g.half); c.restore();
     c.fillStyle = 'rgba(200,200,215,0.6)'; c.font = `${Math.round(Wc / 30)}px system-ui, sans-serif`; c.fillText('N ↑   E ←', 8, Hc - 8);
   }
+  // Galilean moons: facts for the tap box.
+  const MOON_FACTS = {
+    Io: '3,643 km across, orbits in 1.8 days. The most volcanic world in the Solar System.',
+    Europa: '3,122 km across, orbits in 3.6 days. An icy shell over a salty ocean.',
+    Ganymede: '5,268 km across, orbits in 7.2 days. The largest moon in the Solar System, bigger than Mercury.',
+    Callisto: '4,821 km across, orbits in 16.7 days. One of the most heavily cratered surfaces known.',
+  };
+  let pickedMoon = null;
   // Wide view: the planet and its moons at their positions now.
   function drawPlanetView(cv, v) {
     const c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, cx = Wc / 2, cy = Hc / 2;
@@ -1058,14 +1066,17 @@
     c.save(); c.translate(cx, cy); c.rotate(-v.polePA * D2R); c.drawImage(g.cv, -g.half, -g.half); c.restore();
     c.save(); c.translate(cx, cy);
     c.font = `${Math.round(Wc / 24)}px system-ui, sans-serif`; c.textAlign = 'center';
-    const notes = [];
+    const notes = []; cv._moons = [];
     v.moons.forEach((m, idx) => {
       const x = -m.dx * s, y = -m.dy * s, onDisc = Math.hypot(x, y) < R;
       if (onDisc && m.behind) { notes.push(`${m.name} is behind ${v.name}`); return; }
+      const ly = y + (Wc / 20) * (idx % 2 === 0 ? -0.65 : 1.2);
+      cv._moons.push({ name: m.name, x: x + cx, y: y + cy, ly: ly + cy, dist: Math.hypot(m.dx, m.dy), rj: Math.hypot(m.dx, m.dy) / (v.diam / 2) });
+      if (pickedMoon === m.name) { c.strokeStyle = '#ffe066'; c.lineWidth = 3; c.beginPath(); c.arc(x, y, Wc / 28, 0, 2 * Math.PI); c.stroke(); }
       c.fillStyle = onDisc ? '#2a2418' : '#fffbe8'; c.shadowColor = '#fff8d0'; c.shadowBlur = onDisc ? 0 : 6;
       c.beginPath(); c.arc(x, y, Math.max(3, Wc / 120), 0, 2 * Math.PI); c.fill(); c.shadowBlur = 0;
       const tw = c.measureText(m.name).width / 2 + 4;
-      c.fillStyle = 'rgba(235,235,245,0.95)'; c.fillText(m.name, clamp(x, tw - cx, cx - tw), y + (Wc / 20) * (idx % 2 === 0 ? -0.65 : 1.2));
+      c.fillStyle = 'rgba(235,235,245,0.95)'; c.fillStyle = pickedMoon === m.name ? '#ffe066' : 'rgba(235,235,245,0.95)'; c.fillText(m.name, clamp(x, tw - cx, cx - tw), ly);
       if (onDisc) notes.push(`${m.name} is crossing in front of ${v.name}`);
     });
     c.restore();
@@ -1079,10 +1090,10 @@
     const extra = [];
     extra.push(`${v.diam >= 10 ? Math.round(v.diam) : v.diam.toFixed(1)}″ across${pct < 98 ? `, ${pct}% lit` : ''}`);
     if (v.name === 'Saturn') extra.push(`rings tilted ${Math.abs(v.ringTilt).toFixed(0)}°`);
-    if (v.name === 'Jupiter') extra.push('below: its four big moons where they are now');
+    if (v.name === 'Jupiter') extra.push('below: its four big moons where they are now. Tap a moon');
     const st = 'width:260px;border-radius:10px;margin-top:8px;display:block;margin-left:auto;margin-right:auto';
     return { v, html: `<canvas id="planetCv" width="520" height="${v.name === 'Saturn' ? 300 : 400}" style="${st};height:${v.name === 'Saturn' ? 150 : 200}px"></canvas>` +
-      (v.moons.length ? `<canvas id="moonCv" width="520" height="240" style="${st};height:120px"></canvas>` : '') + `<div class="small" id="planetNote">${extra.join(' · ')}</div>` };
+      (v.moons.length ? `<canvas id="moonCv" width="520" height="240" style="${st};height:120px;cursor:pointer"></canvas><div id="moonInfo" class="small"></div>` : '') + `<div class="small" id="planetNote">${extra.join(' · ')}</div>` };
   }
 
   // ---------- find: search and tonight's best targets ----------
@@ -1310,6 +1321,18 @@
       const notes = $('moonCv') ? drawPlanetView($('moonCv'), pp.v) : [];
       if (notes.length) $('planetNote').innerHTML += '<br>' + notes.join('. ') + '.';
       if (pp.v.name === 'Saturn') $('planetNote').innerHTML += '<br>Titan and Saturn\'s other moons are not shown.';
+      if ($('moonCv')) {
+        pickedMoon = null;
+        $('moonCv').onclick = (ev) => {
+          const cv = $('moonCv'), r = cv.getBoundingClientRect(), k = cv.width / r.width;
+          const x = (ev.clientX - r.left) * k, y = (ev.clientY - r.top) * k;
+          let hit = null, hd = 40 * k; // generous: the dot or its name
+          for (const m of cv._moons || []) { const d = Math.min(Math.hypot(m.x - x, m.y - y), Math.hypot(m.x - x, (m.ly - 8) - y)); if (d < hd) { hd = d; hit = m; } }
+          pickedMoon = hit ? hit.name : null; drawPlanetView(cv, pp.v);
+          $('moonInfo').innerHTML = hit ? `<div style="margin-top:6px"><b style="color:var(--fg)">${hit.name}</b>, moon of ${pp.v.name}<br>${MOON_FACTS[hit.name] || ''}<br>Now ${Math.round(hit.dist)}″ from ${pp.v.name} (${hit.rj.toFixed(1)} ${pp.v.name} radii) in the eyepiece.<br><button id="moonWiki" style="margin-top:6px;padding:6px 14px">${hit.name} on Wikipedia</button></div>` : '';
+          if (hit) $('moonWiki').onclick = () => openWiki(hit.name + ' (moon)', hit.name);
+        };
+      }
     }
     $('hintClose').onclick = () => { closePopup(); selected = null; dirty = true; };
     if ($('wikiBtn')) $('wikiBtn').onclick = () => openWiki(wq, best.name);
@@ -1390,7 +1413,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.4 (2 Dec 2026: coordinate options)';
+  const APP_VERSION = '2.6 (2 Dec 2026: tappable Jupiter moons)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

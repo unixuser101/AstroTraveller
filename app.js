@@ -43,7 +43,7 @@
   }
   const constLines = Object.values(SKYDATA.lines).map((segs) => segs.map((seg) => seg.map(([ra, dec]) => Sky.raDecToVec(ra, dec))));
   const constNames = SKYDATA.constNames.map(([name, ra, dec, rank]) => ({ name, rank, v: Sky.raDecToVec(ra, dec) }));
-  const targets = Sky.TARGETS.map(([name, ra, dec, maj, min, pa]) => ({ name, ra, dec, maj, min, pa, v: Sky.raDecToVec(ra, dec) }));
+  const targets = Sky.allTargets(SKYDATA.messier).map((t) => Object.assign(t, { v: Sky.raDecToVec(t.ra, t.dec) }));
   const dsos = Sky.DSO.map(([name, raH, dec, need, maj, min, pa]) => ({ name, need, maj, min, pa, v: Sky.raDecToVec(raH * 15, dec) }));
 
   // Milky Way 0.5 deg grid of levels 0..5
@@ -362,8 +362,9 @@
         ctx.beginPath(); ctx.ellipse(p.x, p.y, rpx, Math.max(t.min / 2 * D2R * k, 2), paAngle(ax, t.pa), 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
       }
       const dup = S.layers.dso && dsos.some((o) => Sky.dot(o.v, t.v) > Math.cos(0.3 * D2R));
-      if (!dup || rpx > 6 * DPR) softLabel(t.name, p.x + Math.max(rpx * 0.7, 8 * DPR), p.y - Math.max(rpx * 0.7, 8 * DPR), 'rgba(170,190,255,0.85)', fs(11), 4);
-      hits.push({ x: p.x, y: p.y, r: Math.max(24 * DPR, Math.min(rpx, 80 * DPR)), kind: 'dso', target: true, name: t.name, maj: t.maj, min: t.min, v });
+      if (!dup && (t.maj >= 0.4 || S.fov <= 20)) softLabel(t.name, p.x + Math.max(rpx * 0.7, 8 * DPR), p.y - Math.max(rpx * 0.7, 8 * DPR), 'rgba(170,190,255,0.85)', fs(11), 3 + Math.min(t.maj, 3));
+      if (rpx <= 6 * DPR) { ctx.strokeStyle = 'rgba(170,190,255,0.55)'; ctx.lineWidth = 1.1 * DPR; ctx.beginPath(); ctx.arc(p.x, p.y, 3 * DPR, 0, 2 * Math.PI); ctx.stroke(); }
+      hits.push({ x: p.x, y: p.y, r: Math.max(24 * DPR, Math.min(rpx, 80 * DPR)), kind: 'dso', target: true, name: t.name, type: t.type, maj: t.maj, min: t.min, v });
     }
   }
 
@@ -429,12 +430,13 @@
     save(); dirty = true;
   }
   // How a deep-sky object fits the frame
+  const fmtSize = (d) => (d >= 1 ? d.toFixed(1) + '°' : Math.round(d * 60) + '′');
   function fitText(o) {
     const sc = currentScope(); if (!sc || !o.maj) return '';
     const f = Sky.scopeFov(sc, camWhich(sc)), nm = scopeTitle(sc);
-    if (o.maj <= f.long * 0.9 && o.min <= f.short * 0.9) return `<br>Fits in one ${nm} frame (${o.maj}°×${o.min}° vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°)`;
+    if (o.maj <= f.long * 0.9 && o.min <= f.short * 0.9) return `<br>Fits in one ${nm} frame (${fmtSize(o.maj)}×${fmtSize(o.min)} vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°)`;
     const nx = Math.ceil(o.maj / (f.long * 0.85)), ny = Math.ceil(o.min / (f.short * 0.85));
-    return `<br>Bigger than one ${nm} frame (${o.maj}°×${o.min}° vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°): about a ${nx}×${ny} mosaic`;
+    return `<br>Bigger than one ${nm} frame (${fmtSize(o.maj)}×${fmtSize(o.min)} vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°): about a ${nx}×${ny} mosaic`;
   }
 
   function polyline(vs, cam, k, skipBelow) {
@@ -695,7 +697,7 @@
     let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az)}° (${compass(a.az)})`;
     if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
     if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
-    if (best.kind === 'dso') txt += (best.target ? `<br>Size about ${best.maj}°×${best.min}°` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
+    if (best.kind === 'dso') txt += (best.target ? `<br>${best.type ? best.type[0].toUpperCase() + best.type.slice(1) + ', s' : 'S'}ize about ${fmtSize(best.maj)} × ${fmtSize(best.min)}` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
     if (currentScope()) txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>`;
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     txt += `<br><button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;

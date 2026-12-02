@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.unixuser101.myskyview",
+  "appName": "MySkyView",
+  "webDir": "www",
+  "android": { "backgroundColor": "#000000" }
+}

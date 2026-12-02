@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Build the MySkyView Android APK: copies the web app into a Capacitor Android project and builds it.
+# Needs Node 20+, JDK 21 and the Android SDK (ANDROID_HOME). Output: tools/android/MySkyView.apk
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/../.." && pwd)"
+cd "$here"
+
+# 1. The web app, as served on GitHub Pages
+rm -rf www && mkdir www
+cp -r "$root"/{index.html,app.js,sky.js,data.js,wmm.js,sw.js,manifest.webmanifest,icons,vendor} www/
+
+# 2. A fresh Android project
+npm ci --no-audit --no-fund
+rm -rf android
+npx cap add android
+npx cap sync android
+
+# 3. Location permission (GPS), keep the screen on, app icon
+man=android/app/src/main/AndroidManifest.xml
+perl -0pi -e 's#(<manifest[^>]*>)#$1\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />#' "$man"
+perl -0pi -e 's#android:name=".MainActivity"#android:name=".MainActivity"\n            android:screenOrientation="portrait"#' "$man"
+res=android/app/src/main/res
+# plain black launch screen instead of the Capacitor logo
+perl -pi -e 's#\@drawable/splash#\@android:color/black#' "$res/values/styles.xml"
+rm -rf "$res"/mipmap-anydpi-v26
+for d in "$res"/mipmap-*; do
+  cp "$root/icons/icon-192.png" "$d/ic_launcher.png"
+  cp "$root/icons/icon-192.png" "$d/ic_launcher_round.png"
+  rm -f "$d/ic_launcher_foreground.png" "$d/ic_launcher_background.png"
+done
+
+# 4. Version from the git commit count, so each build installs over the last one
+code=$(git -C "$root" rev-list --count HEAD 2>/dev/null || echo 1)
+perl -pi -e "s/versionCode \d+/versionCode $code/; s/versionName \"[^\"]*\"/versionName \"1.$code\"/" android/app/build.gradle
+
+# 5. Build and sign. The signing key is kept in this folder so every build can update the installed app.
+(cd android && ./gradlew --no-daemon assembleRelease)
+bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+"$bt/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+"$bt/apksigner" sign --ks myskyview.keystore --ks-pass pass:myskyview --key-pass pass:myskyview --ks-key-alias myskyview --out MySkyView.apk aligned.apk
+"$bt/apksigner" verify MySkyView.apk
+rm -f aligned.apk
+echo "Built $here/MySkyView.apk"

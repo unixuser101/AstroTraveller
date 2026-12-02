@@ -731,6 +731,74 @@
     };
   }
 
+  // ---------- shooting schedule ----------
+  // Highest altitude an object of declination `dec` reaches from latitude `lat` (deg; negative = never rises).
+  const maxAltFrom = (dec, lat) => 90 - Math.abs(lat - dec);
+  const decOf = (t) => (t.dec !== undefined ? t.dec : Math.asin(clamp((t.v || [0, 0, 0])[2], -1, 1)) * R2D);
+  const filterFor = (g) => (g === 'emission' ? 'Duo-Band' : 'Astro');
+  // Fill a night with back-to-back imaging slots. night: nightSamples(...) (dark samples, even steps).
+  // opts: {minAlt, bortle, frame, slotH, homeLat, homeLimit, onlyAway}. Each target is used once per night.
+  function planSchedule(targets, night, opts = {}) {
+    const { samples, moonFrac } = night;
+    const minAlt = opts.minAlt ?? 20, sinMin = Math.sin(minAlt * D2R), bortle = opts.bortle || 4, slotH = opts.slotH || 1.5;
+    if (samples.length < 2) return { slots: [], backups: [] };
+    const stepH = (samples[1].t - samples[0].t) / 3600e3, per = Math.max(1, Math.round(slotH / stepH));
+    // candidates with their altitude (sin) at every sample
+    const cands = [];
+    for (const t of targets) {
+      const dec = decOf(t), home = opts.homeLat !== undefined && opts.homeLat !== null ? maxAltFrom(dec, opts.homeLat) : null;
+      if (opts.onlyAway && home !== null && home >= (opts.homeLimit ?? 20)) continue;
+      const v = t.v || raDecToVec(t.ra, t.dec);
+      const z = samples.map((s) => mulMV(s.M, v)), up = z.filter((e) => e[2] >= sinMin).length;
+      if (!up) continue;
+      const g = typeGroup(t.type), mag = t.mag ?? 8, maj = Math.max((t.maj || 0.1) * 60, 1);
+      let q = mag - 2 * Math.log10(maj);
+      const sens = g === 'galaxy' || g === 'nebula' ? 1 : g === 'emission' ? 0.35 : 0.15;
+      q += sens * 0.5 * Math.max(0, bortle - 3);
+      if (/open cluster|star cloud/.test(t.type || '')) q += 1;
+      if (opts.frame) { const f = Math.min(opts.frame.w, opts.frame.h); if (t.maj < 0.1 * f) q += 2; else if (t.maj < 0.25 * f) q += 0.8; }
+      cands.push({ t, v, z, up, g, q, sens, home });
+    }
+    const used = new Set(), slots = [];
+    for (let i0 = 0; i0 < samples.length - 1; i0 += per) {
+      let i1 = Math.min(i0 + per, samples.length - 1);
+      if (samples.length - 1 - i1 < per / 2) i1 = samples.length - 1; // fold a short tail into this slot
+      let best = null, bs = Infinity;
+      for (const c of cands) {
+        if (used.has(c)) continue;
+        let ok = true, sumZ = 0, moon = 0;
+        for (let i = i0; i <= i1; i++) {
+          const e = c.z[i]; if (e[2] < sinMin) { ok = false; break; }
+          sumZ += e[2]; const s = samples[i];
+          if (s.moonAlt > 0) { const sep = Math.acos(clamp(dot(e, s.moonV), -1, 1)) * R2D; moon += sep < 30 ? 1.5 : sep < 60 ? 1 : 0.6; }
+        }
+        if (!ok) continue;
+        const n = i1 - i0 + 1;
+        // higher is better; a target that is up only briefly tonight gets priority while it is
+        const score = c.q - 2.5 * (sumZ / n - sinMin) + c.sens * 2.5 * moonFrac * moon / n - 1.2 * (n / c.up);
+        if (score < bs) { bs = score; best = c; }
+      }
+      const a = samples[i0], b = samples[i1];
+      if (best) {
+        used.add(best);
+        const za = best.z[i0], zb = best.z[i1], mid = best.z[Math.round((i0 + i1) / 2)];
+        const moonUp = samples.slice(i0, i1 + 1).some((s) => s.moonAlt > 0);
+        slots.push({ from: a.t, to: b.t, t: best.t, group: best.g, filter: filterFor(best.g), home: best.home, moonUp,
+          altFrom: Math.asin(clamp(za[2], -1, 1)) * R2D, altTo: Math.asin(clamp(zb[2], -1, 1)) * R2D, az: enuToAzAlt(mid).az });
+      } else slots.push({ from: a.t, to: b.t, t: null });
+      if (i1 === samples.length - 1) break;
+    }
+    // backups: the best unused targets, with when they are above the minimum altitude
+    const backups = cands.filter((c) => !used.has(c)).map((c) => {
+      let maxZ = -2, at = 0, from = null, to = null;
+      c.z.forEach((e, i) => { if (e[2] > maxZ) { maxZ = e[2]; at = i; } if (e[2] >= sinMin) { if (from === null) from = i; to = i; } });
+      const hours = c.up * stepH;
+      return { t: c.t, group: c.g, filter: filterFor(c.g), home: c.home, from: samples[from].t, to: samples[to].t, maxAlt: Math.asin(clamp(maxZ, -1, 1)) * R2D,
+        az: enuToAzAlt(c.z[at]).az, hours, score: c.q - 2 * (maxZ - sinMin) - 0.4 * Math.min(hours, 5) };
+    }).filter((b) => b.hours >= 1).sort((x, y) => x.score - y.score).slice(0, 8);
+    return { slots, backups };
+  }
+
   // ---------- mosaics ----------
   // Angle (deg, clockwise) of an object's major axis from the frame's unrotated "up", given the object's
   // north and east unit vectors in the same frame as up/right.
@@ -788,7 +856,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, typeGroup, targetImage, fmtRaDec,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, planSchedule, maxAltFrom, typeGroup, targetImage, fmtRaDec,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

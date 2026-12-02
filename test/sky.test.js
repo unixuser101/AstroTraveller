@@ -252,4 +252,19 @@ ok('plan ahead: a night in Panama', () => {
   const f = S.planNight(S.localNoon('2027-03-22', -82.43), 8.78, -82.43, 0);
   assert(f.moonFrac > 0.95 && f.moonFreeH < 1, 'full Moon night');
 });
+ok('plan ahead: shooting schedule for San Blas, Panama, from a Spanish home', () => {
+  const T = S.allTargets(DATA.messier, DATA.catalog).map((t) => Object.assign(t, { v: S.raDecToVec(t.ra, t.dec) }));
+  const night = S.nightSamples(S.localNoon('2026-12-17', -78.9), 9.5, -78.9, 0, 10);
+  const r = S.planSchedule(T, night, { minAlt: 12, bortle: 2, frame: { w: 2.1, h: 1.2 }, homeLat: 37.2, onlyAway: true });
+  assert(r.slots.length >= 6, 'slots fill the night');
+  const names = r.slots.filter((x) => x.t).map((x) => x.t.name);
+  assert.strictEqual(new Set(names).size, names.length, 'no target twice in a night');
+  for (const x of r.slots) if (x.t) {
+    assert(x.altFrom >= 12 - 0.5 && x.altTo >= 12 - 0.5, x.t.name + ' above the minimum altitude');
+    assert(x.home < 20, x.t.name + ' is hard from home');
+  }
+  assert(names.some((n) => /Carina Nebula/.test(n)), 'Carina Nebula is scheduled');
+  assert(r.slots.some((x) => x.filter === 'Duo-Band') && r.slots.some((x) => x.filter === 'Astro'), 'filters suggested');
+  assert(Math.abs(S.maxAltFrom(-59.9, 37.2)) < 1e-9 + 90 && S.maxAltFrom(-59.9, 37.2) < 0, 'Carina never rises from 37N');
+});
 console.log(`\n${n} tests passed`);

@@ -82,6 +82,10 @@
   const now = () => new Date(Date.now() + tOffsetH * 3600e3);
   function loc() {
     if (planView) return { lat: planView.lat, lon: planView.lon, alt: 0, src: 'plan' };
+    return homeLoc();
+  }
+  // where the phone is (or the location typed in), ignoring any planned place
+  function homeLoc() {
     if (S.locManual && isFinite(S.mLat) && isFinite(S.mLon) && S.mLat !== null && S.mLon !== null) return { lat: S.mLat, lon: S.mLon, alt: 0, src: 'manual' };
     if (fix) return { lat: fix.lat, lon: fix.lon, alt: fix.alt || 0, src: Date.now() - fix.t < 10 * 60e3 ? 'gps' : 'last' };
     return null;
@@ -685,10 +689,10 @@
   const lonTz = (lon) => { const o = Math.round(lon / 15); return o === 0 ? 'Etc/GMT' : 'Etc/GMT' + (o < 0 ? '+' + -o : '-' + o); };
   const ymdLocal = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const addDays = (ymd, n) => { const [y, m, d] = ymd.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return t.toISOString().slice(0, 10); };
-  const fmtTz = (d, tz) => d ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: tz }) : '–';
+  const fmtTz = (d, tz) => d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz }) : '–';
   const hrs = (h) => (h < 0.05 ? '0 h' : h.toFixed(1) + ' h');
-  let planPlace = S.plan && isFinite(S.plan.lat) ? S.plan : null, planNights = [], planSel = -1;
-  function savePlan() { S.plan = Object.assign({}, planPlace || {}, { date: $('planDate').value, nights: $('planNights').value }); save(); }
+  let planPlace = S.plan && isFinite(S.plan.lat) ? S.plan : null, planNights = [], planSel = -1, planEst = null;
+  function savePlan() { S.plan = Object.assign({}, planPlace || {}, { date: $('planDate').value, nights: $('planNights').value, minAlt: $('planMinAlt').value, away: $('planAway').checked }); save(); }
   function setPlanPlace(p) {
     planPlace = p;
     $('planPlace').textContent = p ? p.name : '–';
@@ -698,6 +702,8 @@
   function openPlan() {
     if (!$('planDate').value) $('planDate').value = (S.plan && S.plan.date && S.plan.date >= ymdLocal(new Date())) ? S.plan.date : ymdLocal(new Date());
     if (S.plan && S.plan.nights) $('planNights').value = S.plan.nights;
+    if (S.plan && S.plan.minAlt) $('planMinAlt').value = S.plan.minAlt;
+    $('planAway').checked = !!(S.plan && S.plan.away);
     $('planPlace').textContent = planPlace ? planPlace.name : '–';
     if (planPlace) { $('planLat').value = planPlace.lat.toFixed(2); $('planLon').value = planPlace.lon.toFixed(2); }
     openSheet('planSheet');
@@ -725,6 +731,7 @@
     if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90) setPlanPlace({ name: `${la.toFixed(2)}°, ${lo.toFixed(2)}°`, lat: la, lon: lo, tz: lonTz(lo) });
   };
   $('planDate').onchange = $('planNights').onchange = savePlan;
+  $('planMinAlt').onchange = $('planAway').onchange = () => { savePlan(); if (planSel >= 0 && planNights.length) showPlanNight(planEst); };
   $('planRun').onclick = () => {
     if (!planPlace) { $('planBody').innerHTML = '<p class="warn">Choose a place first: search for it, or type its latitude and longitude.</p>'; return; }
     savePlan();
@@ -742,7 +749,7 @@
       const ymd = addDays(first, i);
       try { planNights.push(Object.assign({ ymd }, Sky.planNight(Sky.localNoon(ymd, p.lon), p.lat, p.lon, 0))); } catch (e) { /* skip */ }
     }
-    const est = Sky.estimateBortle(p.lat, p.lon, SKYDATA.cities);
+    const est = planEst = Sky.estimateBortle(p.lat, p.lon, SKYDATA.cities);
     // best nights: most Moon-free darkness, then most Milky Way core time
     const ranked = planNights.map((n, i) => ({ i, k: n.moonFreeH + 0.3 * n.core.moonFree })).sort((a, b) => b.k - a.k);
     const bestK = ranked.length ? ranked[0].k : 0;
@@ -774,17 +781,27 @@
     const at = n.darkStart || n.sunset || n.noon;
     h += `<button id="planShow" style="width:100%;padding:12px;margin:6px 0">Show this sky (${T(at)})</button>`;
     if (n.core.hours) h += `<button id="planShowCore" style="width:100%;padding:12px;margin:0 0 6px">Show the Milky Way core (${T(n.core.best)})</button>`;
-    // best targets for this night
-    let best = [];
+    // shooting schedule for this night, then backups
+    let sch = { slots: [], backups: [] };
+    const minAlt = +$('planMinAlt').value || 20, home = homeLoc(), away = $('planAway').checked && home;
     try {
-      const sc = currentScope(), night = Sky.nightSamples(n.noon, p.lat, p.lon, 0);
-      best = Sky.bestTonight(targets, night, { bortle: est.bortle, frame: sc ? scopeDims(sc) : null }).slice(0, 12);
-    } catch (e) { best = []; }
-    if (best.length) h += `<p class="small">Best targets this night${currentScope() ? ' for ' + scopeTitle(currentScope()) : ''}. Tap one to see it in that night's sky.</p><ol class="best">` + best.map((x, i) => `<li data-pb="${i}"><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · highest ${T(x.bestTime)} at ${Math.round(x.maxAlt)}° · ${x.hours.toFixed(1)} h above 30°</span></li>`).join('') + '</ol>';
+      const sc = currentScope(), night = Sky.nightSamples(n.noon, p.lat, p.lon, 0, 10);
+      sch = Sky.planSchedule(targets, night, { minAlt, bortle: est.bortle, frame: sc ? scopeDims(sc) : null, homeLat: home ? home.lat : null, onlyAway: !!away, homeLimit: 20 });
+    } catch (e) { /* leave empty */ }
+    const homeTxt = (x) => (x === null || x === undefined ? '' : x < 0 ? 'Never' : Math.round(x) + '°');
+    if (sch.slots.length) {
+      h += `<h3>Shooting schedule</h3><p class="small">${currentScope() ? scopeTitle(currentScope()) + ', ' : ''}${minAlt}° minimum altitude${away ? ', only targets that stay low (under 20°) or never rise at home' : ''}. Altitude is at the start → end of the slot. Duo-Band = dual narrowband filter (emission nebulae, good against moonlight); Astro = no filter / broadband.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
+      h += `<table class="plan"><tr><th>Time</th><th>Target</th><th>Alt</th>${home ? '<th>Home</th>' : ''}</tr>` + sch.slots.map((x, i) => x.t
+        ? `<tr data-s="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · <span class="${x.filter === 'Duo-Band' ? 'bad' : 'good'}">${x.filter}</span>${x.moonUp ? ' · Moon up' : ''}${fitShort(x.t)}</span></td><td>${Math.round(x.altFrom)}°→${Math.round(x.altTo)}°<br><span class="small">${compass(x.az)}</span></td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`
+        : `<tr><td>${T(x.from)}–<br>${T(x.to)}</td><td colspan="${home ? 3 : 2}" class="small">Nothing suitable above ${minAlt}°</td></tr>`).join('') + '</table>';
+    } else h += `<p class="small">No targets clear ${minAlt}° in darkness this night.</p>`;
+    if (sch.backups.length) h += `<h3>Backup targets</h3><p class="small">If trees, buildings or hills block part of the sky.</p><ol class="best">` + sch.backups.map((x, i) => `<li data-pb="${i}"><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${x.filter} · above ${minAlt}° ${T(x.from)}–${T(x.to)}, highest ${Math.round(x.maxAlt)}° in the ${compass(x.az)}${home ? ` · home ${homeTxt(x.home)}` : ''}</span></li>`).join('') + '</ol>';
+    const best = sch.backups;
     $('planNight').innerHTML = h;
     $('planShow').onclick = () => enterPlanView(at);
     if ($('planShowCore')) $('planShowCore').onclick = () => { enterPlanView(n.core.best); const v = Sky.raDecToVec(Sky.MW_CORE.ra, Sky.MW_CORE.dec); goTo({ name: 'Galactic Center (Milky Way core)', type: 'centre of our galaxy', maj: 20, min: 10, v }); };
-    $('planNight').querySelectorAll('li[data-pb]').forEach((li) => { li.onclick = () => { const x = best[+li.dataset.pb]; enterPlanView(x.bestTime); goTo(Object.assign({}, x.t, { v: x.t.v || Sky.raDecToVec(x.t.ra, x.t.dec) })); }; });
+    $('planNight').querySelectorAll('tr[data-s]').forEach((tr) => { tr.onclick = () => { const x = sch.slots[+tr.dataset.s]; enterPlanView(x.from); goTo(Object.assign({}, x.t, { v: x.t.v || Sky.raDecToVec(x.t.ra, x.t.dec) })); }; });
+    $('planNight').querySelectorAll('li[data-pb]').forEach((li) => { li.onclick = () => { const x = best[+li.dataset.pb]; enterPlanView(x.from); goTo(Object.assign({}, x.t, { v: x.t.v || Sky.raDecToVec(x.t.ra, x.t.dec) })); }; });
     $('planNight').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   function enterPlanView(at) {
@@ -1352,7 +1369,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.1 (2 Dec 2026: plan ahead)';
+  const APP_VERSION = '2.2 (2 Dec 2026: shooting schedule)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

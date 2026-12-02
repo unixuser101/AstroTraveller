@@ -12,6 +12,7 @@
 <style>
   :root { --fg: #d8dde8; --dim: #8a93a6; --accent: #ffcf6e; --panel: rgba(12, 14, 22, 0.94); --line: #2a3042; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; background: #000; color: var(--fg); overflow: hidden;
     font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
   #sky { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
@@ -35,8 +36,10 @@
   #timeBar button { padding: 8px 10px; min-width: 40px; }
   #timeLbl { font-size: 13px; color: var(--accent); background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 8px; }
   #scopeBar { position: fixed; left: 10px; bottom: calc(env(safe-area-inset-bottom) + 122px); display: flex; gap: 6px; align-items: center;
-    max-width: calc(100vw - 120px); flex-wrap: wrap; }
+    max-width: calc(100vw - 112px); flex-wrap: wrap; }
   #scopeBar button { padding: 6px 10px; min-width: 0; font-size: 13px; }
+  #scopeCoord { flex-basis: 100%; font-size: 12px; color: #ffb3b3; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+  #scopeCoord:empty { display: none; }
   #scopeLbl { font-size: 13px; color: #ff9c9c; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 8px; }
   #hint { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--panel);
     padding: 14px 18px; border-radius: 14px; max-width: 86vw; text-align: center; display: none; }
@@ -83,6 +86,9 @@
 
 <div id="scopeBar" hidden>
   <span id="scopeLbl"></span>
+  <span id="scopeCoord"></span>
+  <button id="rotL" title="Rotate frame anticlockwise 15°">⟲</button>
+  <button id="rotR" title="Rotate frame clockwise 15°">⟳</button>
   <button id="scopeZoom">Zoom</button>
   <button id="scopeFree" hidden>Unpin</button>
 </div>
@@ -113,7 +119,14 @@
   <div class="row" id="scopeCamRow" hidden><span>Camera</span><select id="scopeCam" style="width:auto;max-width:60%"></select></div>
   <div class="row"><span>Frame orientation</span><select id="scopeOrient" style="width:auto">
     <option value="auto">As the scope shoots</option><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select></div>
-  <p class="small">Draws the telescope's camera frame (main telephoto camera) on the sky, lined up with the horizon as an alt-az smart telescope sees it. It sits in the middle of the screen; tap an object and choose “Put … frame here” to pin it there. Seestars shoot portrait frames, DWARFs landscape. Models with a second, wide-angle camera can show that instead: handy for framing Milky Way shots.</p>
+  <div class="row"><span>Mount mode</span><select id="scopeMount" style="width:auto">
+    <option value="altaz">Alt-az (frame level with horizon)</option><option value="eq">Equatorial (frame up = celestial pole)</option></select></div>
+  <div class="row"><span>Frame rotation</span><span id="scopeRotLbl">0°</span></div>
+  <input type="range" id="scopeRot" min="-180" max="180" step="1">
+  <h3>Imaging target pictures</h3>
+  <p class="small">With “Target pictures” on (above), about 20 big targets (M31, Heart, Veil, North America, Orion…) show a real survey photo at true size when you zoom in, so you can see at a glance whether one frame covers it or you need a mosaic. Pictures come from the Digitized Sky Survey via CDS (Strasbourg) and need a connection the first time.</p>
+  <div class="row"><span id="picsStatus">Save them for offline use</span><button id="picsDl" style="padding:6px 12px">Download</button></div>
+  <p class="small">Draws the telescope's camera frame (main telephoto camera) on the sky, lined up with the horizon as an alt-az smart telescope sees it. It sits in the middle of the screen (its RA/Dec and Alt/Az are shown under its name); turn it with ⟲ ⟳. Tap an object and choose “Put … frame here” to pin it there. Seestars shoot portrait frames, DWARFs landscape. Models with a second, wide-angle camera can show that instead: handy for framing Milky Way shots.</p>
 </section>
 
 <section class="sheet" id="infoSheet" aria-label="Tonight">

@@ -146,14 +146,39 @@ ok('RA/Dec formatting and target pictures', () => {
   const im = S.targetImage({ ra: m31[1], dec: m31[2], maj: m31[3] });
   near(im.fov, 4.8, 1e-9, 'fov'); assert(im.url.includes('ra=10.685') && im.url.includes('fov=4.80'));
 });
-ok('imaging targets: all 110 Messier objects plus big southern targets, no duplicates', () => {
-  const all = S.allTargets(DATA.messier);
+ok('imaging targets: ~500 objects incl. all 110 Messier and big southern targets, no duplicates', () => {
+  const all = S.allTargets(DATA.messier, DATA.catalog);
   const ids = new Set();
-  for (const t of all) for (const m of t.name.matchAll(/M(\d+)/g)) ids.add(+m[1]);
+  for (const t of all) for (const m of t.name.matchAll(/\bM ?(\d+)/g)) ids.add(+m[1]);
   for (let i = 1; i <= 110; i++) assert(ids.has(i), 'missing M' + i);
-  assert.strictEqual(all.filter((t) => /^M31\b/.test(t.name)).length, 0, 'M31 only once (curated entry)');
+  assert.strictEqual(all.filter((t) => /\bM ?31\b/.test(t.name)).length, 1, 'M31 only once');
+  assert.strictEqual(all.filter((t) => /\bM ?42\b/.test(t.name)).length, 1, 'M42 only once');
+  const names = all.map((t) => t.name);
+  assert.strictEqual(new Set(names).size, names.length, 'unique names');
   assert(all.some((t) => t.name === 'Omega Centauri') && all.some((t) => t.name.startsWith('Tarantula')));
   for (const t of all) assert(t.maj > 0 && t.min > 0 && t.min <= t.maj + 1e-9 && Math.abs(t.dec) <= 90, t.name);
-  assert(all.length >= 140, 'count ' + all.length);
+  assert(all.length >= 480 && all.length <= 530, 'count ' + all.length);
+});
+ok('mosaic planning and best framing', () => {
+  // M31 3.2 x 1.0 deg in a Seestar S50 portrait frame (0.73 wide x 1.29 tall)
+  const w = 0.73, h = 1.29;
+  const flat = S.mosaicPlan(w, h, 3.2, 1.0, 90);   // galaxy lying across the frame
+  const along = S.mosaicPlan(w, h, 3.2, 1.0, 0);   // galaxy lined up with the frame's long side
+  assert.deepStrictEqual([along.nx, along.ny], [2, 4]); assert.deepStrictEqual([flat.nx, flat.ny], [6, 1]);
+  // best framing picks the cheaper of the two (here: galaxy across the narrow portrait frame, 6 panels)
+  const best = S.bestFraming(w, h, 3.2, 1.0, 20, true);
+  assert.strictEqual(best.plan.nx * best.plan.ny, 6); assert.strictEqual(best.rot, -70);
+  // an object that fits in one frame keeps the long-side alignment
+  assert.strictEqual(S.bestFraming(2.93, 1.65, 1.0, 0.6, 30, false).rot, -60);
+  assert.deepStrictEqual([S.mosaicPlan(2.93, 1.65, 1.0, 0.6, 30).nx, S.mosaicPlan(2.93, 1.65, 1.0, 0.6, 30).ny], [1, 1]);
+  // best rotation: portrait frame long side is 'up', so an axis 40 deg clockwise from up needs +40; landscape needs -50
+  assert.strictEqual(S.bestRotation(40, true), 40); assert.strictEqual(S.bestRotation(40, false), -50);
+  assert.strictEqual(S.bestRotation(170, true), -10);
+  // limits
+  const s50 = S.SCOPES.find((x) => x.id === 's50'), d3 = S.SCOPES.find((x) => x.id === 'dwarf3');
+  assert(!S.withinLimit(along, S.mosaicLimit(s50), w, h), 'M31 too big for a Seestar S50 mosaic');
+  assert(S.withinLimit(S.mosaicPlan(2.93, 1.65, 3.2, 1.0, 90), S.mosaicLimit(d3), 2.93, 1.65), 'M31 fine for DWARF 3');
+  // major axis angle: north = up, east = right in this toy frame, PA 30 -> 30 deg clockwise from up
+  near(S.majorAxisAngle({ up: [0, 1, 0], right: [1, 0, 0] }, [0, 1, 0], [1, 0, 0], 30), 30, 1e-9, 'axis angle');
 });
 console.log(`\n${n} tests passed`);

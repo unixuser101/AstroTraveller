@@ -39,7 +39,9 @@
     max-width: calc(100vw - 112px); flex-wrap: wrap; }
   #scopeBar button { padding: 6px 10px; min-width: 0; font-size: 13px; }
   #scopeCoord { flex-basis: 100%; font-size: 12px; color: #ffb3b3; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 8px; font-variant-numeric: tabular-nums; }
-  #scopeCoord:empty { display: none; }
+  #scopeCoord:empty, #scopeMosaic:empty { display: none; }
+  #scopeMosaic { flex-basis: 100%; font-size: 12px; color: #ffd0d0; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 8px; }
+  #scopeMosaic .warn, #hint .warn { color: #ffb347; }
   #scopeLbl { font-size: 13px; color: #ff9c9c; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 8px; }
   #hint { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--panel);
     padding: 14px 18px; border-radius: 14px; max-width: 86vw; text-align: center; display: none; }
@@ -87,8 +89,11 @@
 <div id="scopeBar" hidden>
   <span id="scopeLbl"></span>
   <span id="scopeCoord"></span>
+  <span id="scopeMosaic"></span>
   <button id="rotL" title="Rotate frame anticlockwise 15°">⟲</button>
   <button id="rotR" title="Rotate frame clockwise 15°">⟳</button>
+  <button id="scopeBest" hidden>Best framing</button>
+  <button id="scopeMos" hidden>Mosaic</button>
   <button id="scopeZoom">Zoom</button>
   <button id="scopeFree" hidden>Unpin</button>
 </div>
@@ -123,8 +128,12 @@
     <option value="altaz">Alt-az (frame level with horizon)</option><option value="eq">Equatorial (frame up = celestial pole)</option></select></div>
   <div class="row"><span>Frame rotation</span><span id="scopeRotLbl">0°</span></div>
   <input type="range" id="scopeRot" min="-180" max="180" step="1">
+  <div class="row"><span>Largest mosaic</span><select id="mosaicMax" style="width:auto">
+    <option value="auto">As the scope allows</option><option value="2">2×2 panels</option><option value="3">3×3 panels</option>
+    <option value="4">4×4 panels</option><option value="6">6×6 panels</option><option value="none">No limit</option></select></div>
+  <p class="small">“As the scope allows”: Seestar plans mosaics up to twice the single frame each way; DWARF up to 4×4 panels. Pin a target, then <b>Best framing</b> turns the frame to need the fewest panels and <b>Mosaic</b> shows the panel grid (15% overlap). It turns orange if the target is bigger than the scope's mosaic limit.</p>
   <h3>Imaging target pictures</h3>
-  <p class="small">With “Target pictures” on (above), about 20 big targets (M31, Heart, Veil, North America, Orion…) show a real survey photo at true size when you zoom in, so you can see at a glance whether one frame covers it or you need a mosaic. Pictures come from the Digitized Sky Survey via CDS (Strasbourg) and need a connection the first time.</p>
+  <p class="small">With “Target pictures” on (above), 500 targets (all Messier and Caldwell objects, the big northern and southern nebulae and the best NGC/IC galaxies, nebulae and clusters) show a real survey photo at true size when you zoom in, so you can see at a glance whether one frame covers it or you need a mosaic. Pictures come from the Digitized Sky Survey via CDS (Strasbourg) and need a connection the first time.</p>
   <div class="row"><span id="picsStatus">Save them for offline use</span><button id="picsDl" style="padding:6px 12px">Download</button></div>
   <p class="small">Draws the telescope's camera frame (main telephoto camera) on the sky, lined up with the horizon as an alt-az smart telescope sees it. It sits in the middle of the screen (its RA/Dec and Alt/Az are shown under its name); turn it with ⟲ ⟳. Tap an object and choose “Put … frame here” to pin it there. Seestars shoot portrait frames, DWARFs landscape. Models with a second, wide-angle camera can show that instead: handy for framing Milky Way shots.</p>
 </section>

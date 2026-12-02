@@ -1,0 +1,106 @@
+// Run: node test/sky.test.js
+const assert = require('assert');
+const path = require('path');
+global.Astronomy = require(path.join(__dirname, '..', 'vendor', 'astronomy.min.js'));
+const S = require(path.join(__dirname, '..', 'sky.js'));
+const DATA = require(path.join(__dirname, '..', 'data.js'));
+let n = 0; const ok = (name, fn) => { fn(); n++; console.log('ok -', name); };
+const near = (a, b, tol, msg) => assert(Math.abs(a - b) <= tol, `${msg}: ${a} vs ${b}`);
+const angSep = (a, b) => Math.acos(Math.min(1, S.dot(a, b))) * S.R2D;
+
+const date = new Date('2026-12-15T22:00:00Z'), lat = 51.48, lon = 0.0; // Greenwich
+
+ok('EQJ->ENU matrix: Polaris sits near the pole at altitude ~ latitude, azimuth ~ 0', () => {
+  const m = S.eqjToEnu(date, lat, lon, 0);
+  const p = S.enuToAzAlt(S.mulMV(m, S.raDecToVec(37.95, 89.264)));
+  near(p.alt, lat, 0.8, 'Polaris alt'); assert(p.az < 1.5 || p.az > 358.5, 'Polaris az ' + p.az);
+});
+
+ok('EQJ->ENU agrees with Astronomy.Horizon for Sirius', () => {
+  const m = S.eqjToEnu(date, lat, lon, 0);
+  const v = S.mulMV(m, S.raDecToVec(101.287, -16.716));
+  const obs = new Astronomy.Observer(lat, lon, 0);
+  const eq = Astronomy.Equator('Sun', date, obs, true, true); // just to touch the API
+  const st = Astronomy.DefineStar('Star1', 101.287 / 15, -16.716, 1000);
+  const e = Astronomy.Equator('Star1', date, obs, true, true);
+  const h = Astronomy.Horizon(date, obs, e.ra, e.dec, null);
+  const p = S.enuToAzAlt(v);
+  near(p.alt, h.altitude, 0.05, 'alt'); near(p.az, h.azimuth, 0.05, 'az');
+});
+
+ok('cameraLookAt: centre projects to 0,0; east is right of north view', () => {
+  const cam = S.cameraLookAt(0, 30);
+  const c = S.project(S.azAltToEnu(0, 30), cam); near(c.x, 0, 1e-9, 'x'); near(c.y, 0, 1e-9, 'y');
+  assert(S.project(S.azAltToEnu(20, 30), cam).x > 0, 'east should be right');
+  assert(S.project(S.azAltToEnu(0, 50), cam).y > 0, 'higher should be up');
+});
+
+ok('project/unproject round trip', () => {
+  const cam = S.cameraLookAt(123, 40);
+  for (const [az, alt] of [[100, 10], [150, 70], [123, 40], [60, 5]]) {
+    const v = S.azAltToEnu(az, alt), p = S.project(v, cam), w = S.unproject(p.x, p.y, cam);
+    near(angSep(v, w), 0, 1e-4, 'round trip');
+  }
+});
+
+ok('device orientation: phone upright facing north looks north at horizon', () => {
+  // beta=90: phone upright, screen facing the user, back camera facing north
+  const cam = S.cameraFromOrientation(0, 90, 0, 0);
+  const p = S.enuToAzAlt(cam.f); near(p.alt, 0, 1e-6, 'alt'); near(Math.min(p.az, 360 - p.az), 0, 1e-6, 'az');
+  near(cam.u[2], 1, 1e-6, 'top edge points up'); near(cam.r[0], 1, 1e-6, 'right edge points east');
+});
+
+ok('device orientation: alpha=90 (turned left) faces west; heading correction rotates clockwise', () => {
+  near(S.enuToAzAlt(S.cameraFromOrientation(90, 90, 0, 0).f).az, 270, 1e-6, 'west');
+  near(S.enuToAzAlt(S.cameraFromOrientation(0, 90, 0, 10).f).az, 10, 1e-6, 'corrected');
+  near(S.enuToAzAlt(S.cameraFromOrientation(0, 135, 0, 0).f).alt, 45, 1e-6, 'tilted back looks up');
+});
+
+ok('planets: Jupiter/Saturn have sensible magnitudes, Moon fraction in 0..1', () => {
+  const ss = S.solarSystem(date, lat, lon, 0);
+  const g = (n) => ss.find((b) => b.name === n);
+  assert(g('Jupiter').mag < -1.5 && g('Jupiter').mag > -3, 'Jupiter mag ' + g('Jupiter').mag);
+  assert(g('Saturn').mag < 1.5 && g('Saturn').mag > -0.6, 'Saturn mag ' + g('Saturn').mag);
+  assert(g('Moon').frac >= 0 && g('Moon').frac <= 1);
+  assert(g('Sun').alt < -30, 'Sun well down at 22:00 in December');
+});
+
+ok('tonight: dark window found for London in December, none at the North Cape in June', () => {
+  const t = S.tonight(new Date('2026-12-15T12:00:00Z'), lat, lon, 0);
+  assert(t.darkStart && t.darkEnd && t.darkEnd > t.darkStart, 'dark window');
+  const hrs = (t.darkEnd - t.darkStart) / 3600e3; assert(hrs > 11 && hrs < 14, 'dark hours ' + hrs);
+  const s = S.tonight(new Date('2026-06-21T12:00:00Z'), 71.17, 25.78, 0);
+  assert(s.noDark, 'midsummer at 71N has no astronomical darkness');
+});
+
+ok('Bortle scale helpers are consistent', () => {
+  for (let b = 1; b <= 9; b++) assert.strictEqual(S.sqmToBortle(S.bortleToSqm(b)), b, 'class ' + b);
+  assert(S.nelmFromSqm(22) > 7.5 && S.nelmFromSqm(18) < 4.8);
+});
+
+ok('Bortle estimate: central London bright, Galloway Forest / Exmoor dark, mid-Pacific pristine', () => {
+  const c = DATA.cities;
+  const ldn = S.estimateBortle(51.507, -0.128, c);
+  const gal = S.estimateBortle(55.1, -4.45, c);
+  const exm = S.estimateBortle(51.15, -3.65, c);
+  const pac = S.estimateBortle(-20, -140, c);
+  console.log('   London', ldn.bortle, ldn.sqm.toFixed(2), '| Galloway', gal.bortle, gal.sqm.toFixed(2),
+    '| Exmoor', exm.bortle, exm.sqm.toFixed(2), '| Pacific', pac.bortle);
+  assert(ldn.bortle >= 8, 'London'); assert(gal.bortle <= 3, 'Galloway'); assert(exm.bortle <= 4, 'Exmoor');
+  assert.strictEqual(pac.bortle, 1);
+});
+
+ok('effective sky: full Moon high turns a Bortle 2 site into roughly Bortle 6-7', () => {
+  const e = S.effectiveSky(21.94, -40, { alt: 50, frac: 1 });
+  assert(e.bortle >= 6 && e.bortle <= 7, 'bortle ' + e.bortle);
+  assert.strictEqual(S.effectiveSky(21.94, -40, { alt: -10, frac: 1 }).bortle, 2);
+  assert(S.effectiveSky(21.94, -9, null).bortle >= 6, 'nautical twilight is bright');
+});
+
+ok('Milky Way raster decodes and the galactic centre is brightest', () => {
+  const raw = Buffer.from(DATA.mw.rle, 'base64'); let total = 0; for (let i = 1; i < raw.length; i += 2) total += raw[i];
+  assert.strictEqual(total, DATA.mw.w * DATA.mw.h);
+  assert.strictEqual(S.milkyWayLevels(22).every((x) => x === 1), true);
+  assert.strictEqual(S.milkyWayLevels(18.5).every((x) => x === 0), true);
+});
+console.log(`\n${n} tests passed`);

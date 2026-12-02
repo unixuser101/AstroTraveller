@@ -1,0 +1,257 @@
+// MySkyView: sky maths. Pure functions, no DOM. Uses Astronomy Engine (global `Astronomy`).
+// Frames: ENU = East, North, Up unit vectors. EQJ = J2000 equatorial.
+(function (root) {
+  'use strict';
+  const A = root.Astronomy || (typeof require !== 'undefined' ? require('./vendor/astronomy.min.js') : null);
+  const D2R = Math.PI / 180, R2D = 180 / Math.PI;
+  const wrap360 = (a) => ((a % 360) + 360) % 360;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+  function raDecToVec(raDeg, decDeg) {
+    const r = raDeg * D2R, d = decDeg * D2R, c = Math.cos(d);
+    return [c * Math.cos(r), c * Math.sin(r), Math.sin(d)];
+  }
+  function azAltToEnu(az, alt) {
+    const a = az * D2R, h = alt * D2R, c = Math.cos(h);
+    return [c * Math.sin(a), c * Math.cos(a), Math.sin(h)];
+  }
+  function enuToAzAlt(v) {
+    return { az: wrap360(Math.atan2(v[0], v[1]) * R2D), alt: Math.asin(clamp(v[2], -1, 1)) * R2D };
+  }
+
+  // 3x3 matrix (row-major, flat Float64Array(9)) taking EQJ vectors to ENU for this place and time.
+  // Includes precession and nutation (via Astronomy Engine); no refraction.
+  function eqjToEnu(date, lat, lon, height) {
+    const obs = new A.Observer(lat, lon, height || 0);
+    const rot = A.Rotation_EQJ_HOR(date, obs).rot; // HOR: x=north, y=west, z=zenith; out_i = sum_j rot[j][i] in_j
+    const m = new Float64Array(9);
+    for (let j = 0; j < 3; j++) {
+      m[0 * 3 + j] = -rot[j][1]; // East = -West
+      m[1 * 3 + j] = rot[j][0];  // North
+      m[2 * 3 + j] = rot[j][2];  // Up
+    }
+    return m;
+  }
+  const mulMV = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+  const mulMtV = (m, v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
+
+  // ---------- cameras ----------
+  // A camera is {f, r, u}: forward, screen-right and screen-up unit vectors in ENU.
+  function cameraLookAt(az, alt) {
+    const f = azAltToEnu(az, alt);
+    const r = [Math.cos(az * D2R), -Math.sin(az * D2R), 0];
+    return { f, r, u: cross(r, f) };
+  }
+
+  // W3C DeviceOrientation (alpha, beta, gamma, deg) -> camera looking out of the phone's back,
+  // screen-up = top edge of the phone. headingCorr (deg, clockwise) turns the compass frame
+  // (magnetic north) into true north: pass declination + any user calibration.
+  function cameraFromOrientation(alpha, beta, gamma, headingCorr) {
+    const cA = Math.cos(alpha * D2R), sA = Math.sin(alpha * D2R);
+    const cB = Math.cos(beta * D2R), sB = Math.sin(beta * D2R);
+    const cG = Math.cos(gamma * D2R), sG = Math.sin(gamma * D2R);
+    const X = [cA * cG - sA * sB * sG, cG * sA + cA * sB * sG, -cB * sG]; // device x (right)
+    const Y = [-cB * sA, cA * cB, sB];                                     // device y (top)
+    const Z = [cG * sA * sB + cA * sG, sA * sG - cA * cG * sB, cB * cG];   // device z (out of screen)
+    const turn = (v) => {
+      const d = (headingCorr || 0) * D2R, c = Math.cos(d), s = Math.sin(d);
+      return [v[0] * c + v[1] * s, v[1] * c - v[0] * s, v[2]];
+    };
+    return { f: turn([-Z[0], -Z[1], -Z[2]]), r: turn(X), u: turn(Y) };
+  }
+
+  // Blend camera b into a (exponential smoothing), keeping it orthonormal.
+  function smoothCamera(a, b, k) {
+    if (!a) return b;
+    // Avoid averaging across a flip (e.g. after a big jump): snap instead.
+    if (dot(a.f, b.f) < 0.5) return b;
+    const f = norm(a.f.map((x, i) => x + (b.f[i] - x) * k));
+    let u = a.u.map((x, i) => x + (b.u[i] - x) * k);
+    u = norm(u.map((x, i) => x - dot(u, f) * f[i]));
+    return { f, r: cross(f, u), u };
+  }
+
+  // Stereographic projection centred on the camera. Returns screen units (1 unit = 2*tan(theta/2)).
+  function project(v, cam) {
+    const z = dot(v, cam.f);
+    if (z < -0.9) return null;
+    const k = 2 / (1 + z);
+    return { x: dot(v, cam.r) * k, y: dot(v, cam.u) * k, z };
+  }
+  function unproject(x, y, cam) {
+    const p2 = x * x + y * y, c = (4 - p2) / (4 + p2), s = (1 + c) / 2;
+    const a = x * s, b = y * s;
+    return [a * cam.r[0] + b * cam.u[0] + c * cam.f[0], a * cam.r[1] + b * cam.u[1] + c * cam.f[1], a * cam.r[2] + b * cam.u[2] + c * cam.f[2]];
+  }
+  // Screen units needed to span a field of view of fovDeg across.
+  const fovUnits = (fovDeg) => 4 * Math.tan(fovDeg * D2R / 4);
+
+  // ---------- Solar system ----------
+  const PLANETS = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus'];
+  function bodyPosition(name, date, obs) {
+    const eq = A.Equator(name, date, obs, true, true);
+    const hor = A.Horizon(date, obs, eq.ra, eq.dec, 'normal');
+    return { az: hor.azimuth, alt: hor.altitude };
+  }
+  function solarSystem(date, lat, lon, height) {
+    const obs = new A.Observer(lat, lon, height || 0);
+    const out = [];
+    for (const name of PLANETS) {
+      const p = bodyPosition(name, date, obs);
+      const ill = A.Illumination(name, date);
+      out.push({ name, kind: 'planet', az: p.az, alt: p.alt, mag: ill.mag });
+    }
+    const m = bodyPosition('Moon', date, obs), mi = A.Illumination('Moon', date);
+    const s = bodyPosition('Sun', date, obs);
+    // Position angle of the Moon's bright limb: direction towards the Sun, in the horizontal frame.
+    out.push({ name: 'Moon', kind: 'moon', az: m.az, alt: m.alt, mag: mi.mag, frac: mi.phase_fraction,
+      phaseAngle: A.MoonPhase(date), sunAz: s.az, sunAlt: s.alt });
+    out.push({ name: 'Sun', kind: 'sun', az: s.az, alt: s.alt, mag: -26.7 });
+    return out;
+  }
+
+  // Phase name from Moon ecliptic phase angle (0 new, 90 first quarter, 180 full, 270 last quarter).
+  function moonPhaseName(angle) {
+    const n = ['New Moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full Moon', 'Waning gibbous', 'Last quarter', 'Waning crescent'];
+    return n[Math.round(wrap360(angle) / 45) % 8];
+  }
+
+  // Tonight's dark window and Moon/planet rise-set, searched from `date` (local evening if daytime).
+  function tonight(date, lat, lon, height) {
+    const obs = new A.Observer(lat, lon, height || 0);
+    const t = (x) => (x ? x.date : null);
+    const sunNow = bodyPosition('Sun', date, obs).alt;
+    // Start from now if it's already dark-ish, else from now (next dusk will be found).
+    const start = sunNow < -18 ? new Date(date.getTime() - 14 * 3600e3) : date;
+    let darkStart = t(A.SearchAltitude('Sun', obs, -1, start, 1.5, -18));
+    let darkEnd = darkStart ? t(A.SearchAltitude('Sun', obs, +1, darkStart, 1.5, -18)) : null;
+    if (sunNow < -18 && darkEnd && darkStart && darkStart > date) { darkStart = null; }
+    const sunset = t(A.SearchRiseSet('Sun', obs, -1, sunNow < -0.8 ? new Date(date.getTime() - 16 * 3600e3) : date, 1.5));
+    const sunrise = t(A.SearchRiseSet('Sun', obs, +1, date, 1.5));
+    const moonrise = t(A.SearchRiseSet('Moon', obs, +1, date, 1.2));
+    const moonset = t(A.SearchRiseSet('Moon', obs, -1, date, 1.2));
+    // Polar night/day: no -18 crossing
+    const noDark = !darkStart && !darkEnd && sunNow > -18;
+    return { darkStart, darkEnd, sunset, sunrise, moonrise, moonset, noDark, sunAlt: sunNow };
+  }
+
+  // ---------- Sky brightness / Bortle ----------
+  // Bortle class boundaries in zenith SQM (mag/arcsec^2), after the commonly used table.
+  const BORTLE_SQM = [21.99, 21.89, 21.69, 20.49, 19.50, 18.94, 18.38, 17.80]; // lower edge of class 1..8
+  function sqmToBortle(sqm) {
+    for (let i = 0; i < BORTLE_SQM.length; i++) if (sqm >= BORTLE_SQM[i]) return i + 1;
+    return 9;
+  }
+  const BORTLE_MID_SQM = [22.0, 21.94, 21.79, 21.1, 20.0, 19.2, 18.66, 18.1, 17.5];
+  const bortleToSqm = (b) => BORTLE_MID_SQM[clamp(Math.round(b), 1, 9) - 1];
+
+  // Naked-eye limiting magnitude for a zenith SQM, interpolated on the Bortle scale's NELM column.
+  const NELM_TABLE = [[17.0, 3.8], [17.8, 4.2], [18.4, 4.6], [18.9, 5.1], [19.5, 5.6], [20.5, 6.1], [21.3, 6.5], [21.7, 6.9], [21.9, 7.3], [22.0, 7.7]];
+  function nelmFromSqm(sqm) {
+    const T = NELM_TABLE;
+    if (sqm <= T[0][0]) return T[0][1] - (T[0][0] - sqm) * 0.6;
+    for (let i = 1; i < T.length; i++) {
+      if (sqm <= T[i][0]) {
+        const k = (sqm - T[i - 1][0]) / (T[i][0] - T[i - 1][0]);
+        return T[i - 1][1] + k * (T[i][1] - T[i - 1][1]);
+      }
+    }
+    return T[T.length - 1][1];
+  }
+
+  const NATURAL_SQM = 22.0;
+  // Offline estimate of light pollution from nearby towns using Walker's law: a town of population P
+  // brightens the sky at distance d km by about 0.01 * P * d^-2.5 of the natural level (measured 45 deg up
+  // towards the town); we take a third of that for the zenith. cities = flat [lat, lon, pop, ...].
+  function estimateBortle(lat, lon, cities) {
+    let ratio = 0;
+    const contrib = [];
+    const p1 = lat * D2R;
+    for (let i = 0; i < cities.length; i += 3) {
+      const la = cities[i], lo = cities[i + 1], pop = cities[i + 2];
+      if (Math.abs(la - lat) > 4) continue;
+      const p2 = la * D2R, dl = (lo - lon) * D2R;
+      const c = Math.sin(p1) * Math.sin(p2) + Math.cos(p1) * Math.cos(p2) * Math.cos(dl);
+      const d = Math.acos(clamp(c, -1, 1)) * 6371;
+      if (d > 350) continue;
+      const r = 0.01 * pop * Math.pow(Math.max(d, 3), -2.5) / 3;
+      ratio += r;
+      if (r > 0.005) contrib.push({ i: i / 3, lat: la, lon: lo, pop, dist: d, ratio: r });
+    }
+    contrib.sort((a, b) => b.ratio - a.ratio);
+    const sqm = NATURAL_SQM - 2.5 * Math.log10(1 + ratio);
+    return { sqm, bortle: sqmToBortle(sqm), ratio, contrib: contrib.slice(0, 3) };
+  }
+
+  // Combine the site's light pollution with twilight and moonlight into an effective zenith SQM.
+  function effectiveSky(siteSqm, sunAlt, moon) {
+    const flux = (m) => Math.pow(10, -0.4 * m);
+    let f = flux(siteSqm), why = [];
+    if (sunAlt > -18) {
+      const h = sunAlt;
+      const tw = h <= -12 ? 22.5 - (h + 18) * 0.5 : h <= -6 ? 19.5 - (h + 12) * 0.75 : Math.max(8, 15 - (h + 6) * 0.5);
+      f += flux(tw);
+      why.push(h > -6 ? 'daylight/civil twilight' : h > -12 ? 'nautical twilight' : 'astronomical twilight');
+    }
+    if (moon && moon.alt > -1 && moon.frac > 0.02) {
+      // Full Moon well up gives roughly SQM 18.3 at a dark site.
+      const s = Math.pow(Math.max(Math.sin(Math.max(moon.alt, 0) * D2R), 0.05), 0.6);
+      f += flux(18.3) * Math.pow(moon.frac, 2) * s;
+      why.push(`Moon ${Math.round(moon.frac * 100)}% lit and up`);
+    }
+    const sqm = -2.5 * Math.log10(f);
+    return { sqm, bortle: sqmToBortle(sqm), nelm: nelmFromSqm(sqm), why };
+  }
+
+  // Milky Way: how strongly each brightness level (1 = faint outer glow .. 5 = brightest clouds) shows.
+  const MW_SQM = [21.5, 21.1, 20.6, 20.1, 19.6];
+  function milkyWayLevels(sqm) {
+    return MW_SQM.map((t) => clamp((sqm - t) / 0.6 + 0.25, 0, 1));
+  }
+  function milkyWayVerdict(sqm) {
+    if (sqm >= 21.6) return 'Spectacular: structure, dark lanes and the faint outer band';
+    if (sqm >= 21.1) return 'Obvious: the bright band with clear structure';
+    if (sqm >= 20.5) return 'Visible: the brighter parts as a faint band';
+    if (sqm >= 19.9) return 'Barely: only the brightest parts, high up, with averted vision';
+    return 'Not visible at this sky brightness';
+  }
+
+  const BORTLE_TEXT = [
+    'Excellent dark site. Zodiacal light, gegenschein and airglow visible; Milky Way casts shadows. M33 easy naked eye.',
+    'Typical truly dark site. Milky Way highly structured, summer Milky Way looks like veined marble. M33 visible.',
+    'Rural sky. Some glow on the horizon; Milky Way still complex. M31 and M13 easy naked eye.',
+    'Rural/suburban transition. Light domes over towns; Milky Way visible but lacks detail.',
+    'Suburban sky. Milky Way washed out near the horizon and weak overhead.',
+    'Bright suburban sky. Milky Way only near the zenith, if at all. M31 barely.',
+    'Suburban/urban transition. Milky Way invisible; sky grey-orange.',
+    'City sky. Only bright stars and constellations; planets fine.',
+    'Inner city. Only the Moon, planets and the brightest stars.',
+  ];
+
+  // Showpiece deep-sky objects for the naked eye: [name, RA h, Dec deg, best Bortle needed].
+  const DSO = [
+    ['Andromeda Galaxy M31', 0.712, 41.27, 5], ['Triangulum Galaxy M33', 1.564, 30.66, 2],
+    ['Pleiades M45', 3.79, 24.12, 8], ['Orion Nebula M42', 5.588, -5.39, 6],
+    ['Double Cluster', 2.33, 57.14, 5], ['Beehive M44', 8.673, 19.67, 5],
+    ['Hercules Cluster M13', 16.695, 36.46, 3], ['Lagoon Nebula M8', 18.06, -24.38, 4],
+    ['Ptolemy Cluster M7', 17.898, -34.79, 5], ['M22', 18.607, -23.9, 4],
+    ['Large Magellanic Cloud', 5.393, -69.76, 6], ['Small Magellanic Cloud', 0.879, -72.83, 5],
+    ['Omega Centauri', 13.446, -47.48, 5], ['47 Tucanae', 0.401, -72.08, 5],
+    ['Carina Nebula', 10.75, -59.87, 5], ['M35', 6.148, 24.33, 4], ['M37', 5.872, 32.55, 3],
+    ['Coathanger', 19.43, 20.18, 4], ['Hyades', 4.45, 15.87, 7],
+  ];
+
+  const api = {
+    D2R, R2D, wrap360, clamp, dot, cross, norm, raDecToVec, azAltToEnu, enuToAzAlt,
+    eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
+    PLANETS, solarSystem, moonPhaseName, tonight,
+    sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
+    BORTLE_TEXT, DSO, NATURAL_SQM,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.Sky = api;
+})(typeof window !== 'undefined' ? window : globalThis);

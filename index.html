@@ -228,6 +228,9 @@
   <p class="small">Plan nights at another place and date: darkness, Moon, Milky Way core, planets and the best targets. Times are the place's local time.</p>
   <div class="row"><input type="search" id="planQ" placeholder="Place: Boquete, Panama City, La Palma…" autocomplete="off" style="flex:1;min-width:0"><button id="planGo" style="padding:6px 12px">Search</button></div>
   <ul class="results" id="planPlaces"></ul>
+  <button id="planImport" style="width:100%;padding:10px;margin:4px 0">Import a trip from a calendar file (.ics)</button>
+  <input type="file" id="planFile" hidden>
+  <ul class="results" id="planTrips"></ul>
   <div class="row"><span>Place</span><b id="planPlace" style="text-align:right">–</b></div>
   <div class="row"><span>Latitude</span><input type="number" id="planLat" step="0.01" placeholder="8.78"></div>
   <div class="row"><span>Longitude (E +)</span><input type="number" id="planLon" step="0.01" placeholder="-82.43"></div>

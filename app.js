@@ -701,7 +701,7 @@
   }
   function openPlan() {
     if (!$('planDate').value) $('planDate').value = (S.plan && S.plan.date && S.plan.date >= ymdLocal(new Date())) ? S.plan.date : ymdLocal(new Date());
-    if (S.plan && S.plan.nights) $('planNights').value = S.plan.nights;
+    if (S.plan && +S.plan.nights) setPlanNights(+S.plan.nights);
     if (S.plan && S.plan.minAlt) $('planMinAlt').value = S.plan.minAlt;
     $('planAway').checked = !!(S.plan && S.plan.away);
     $('planPlace').textContent = planPlace ? planPlace.name : '–';
@@ -725,6 +725,56 @@
     } catch (e) { ul.innerHTML = '<li class="small">Place search needs an internet connection. You can type the latitude and longitude below instead.</li>'; }
   }
   $('planGo').onclick = searchPlace;
+  // Import a trip from a calendar file (.ics) exported by a travel app or calendar
+  const fmtYmd = (ymd, opt) => new Date(ymd + 'T12:00:00Z').toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short', timeZone: 'UTC' }, opt));
+  async function geocodeTrip(loc) {
+    const lower = loc.toLowerCase();
+    let fallback = null;
+    for (const q of Sky.placeQueries(loc)) {
+      const r = await fetch('https://geocoding-api.open-meteo.com/v1/search?count=5&language=en&format=json&name=' + encodeURIComponent(q));
+      const res = ((await r.json()).results || []).filter((p) => !/^(PCL|ADM|CONT)/.test(p.feature_code || ''));
+      const hit = res.find((p) => p.country && lower.includes(p.country.toLowerCase()));
+      if (hit) return hit;
+      if (!fallback && res.length) fallback = res[0];
+    }
+    return fallback;
+  }
+  function setPlanNights(n) {
+    const sel = $('planNights'), v = String(n);
+    if (![...sel.options].some((o) => o.value === v)) {
+      const o = document.createElement('option'); o.textContent = v;
+      sel.insertBefore(o, [...sel.options].find((x) => +x.value > n) || null);
+    }
+    sel.value = v;
+  }
+  async function useTrip(t) {
+    const ul = $('planTrips');
+    $('planDate').value = t.from; setPlanNights(t.nights);
+    const go = () => { ul.innerHTML = ''; $('planRun').onclick(); };
+    if (t.lat !== null) { setPlanPlace({ name: t.location || t.title, lat: t.lat, lon: t.lon, tz: lonTz(t.lon) }); return go(); }
+    ul.innerHTML = `<li class="small">Finding ${esc(t.location)}…</li>`;
+    try {
+      const p = await geocodeTrip(t.location);
+      if (!p) { savePlan(); ul.innerHTML = `<li class="small">Couldn't find "${esc(t.location)}". The dates are set: search for the place above, or type its latitude and longitude.</li>`; return; }
+      setPlanPlace({ name: [p.name, p.country].filter(Boolean).join(', '), lat: p.latitude, lon: p.longitude, tz: p.timezone || lonTz(p.longitude) });
+      go();
+    } catch (e) { savePlan(); ul.innerHTML = '<li class="small">Finding the place needs an internet connection. The dates are set: type the latitude and longitude below.</li>'; }
+  }
+  $('planImport').onclick = () => { $('planFile').value = ''; $('planFile').click(); };
+  $('planFile').onchange = async () => {
+    const f = $('planFile').files[0], ul = $('planTrips'); if (!f) return;
+    let text = '';
+    try { text = await f.text(); } catch (e) { /* unreadable */ }
+    if (!/BEGIN:VCALENDAR/i.test(text)) { ul.innerHTML = '<li class="small">That isn\'t a calendar file. Export the trip from your travel app or calendar as .ics and try again.</li>'; return; }
+    const trips = Sky.parseIcs(text, ymdLocal(new Date()));
+    if (!trips.length) { ul.innerHTML = '<li class="small">No upcoming events with a place in that file.</li>'; return; }
+    ul.innerHTML = '<li class="small" style="cursor:default">Tap a stop to plan its nights:</li>' + trips.map((t, i) => {
+      const last = new Date(Date.UTC(+t.from.slice(0, 4), +t.from.slice(5, 7) - 1, +t.from.slice(8, 10) + t.nights - 1)).toISOString().slice(0, 10);
+      const when = t.nights > 1 ? `${fmtYmd(t.from)} – ${fmtYmd(last, { year: 'numeric' })}` : fmtYmd(t.from, { weekday: 'short', year: 'numeric' });
+      return `<li data-t="${i}"><b>${esc(t.title)}</b><br><span class="small">${t.location && t.location !== t.title ? esc(t.location) + ' · ' : ''}${when} · ${t.nights} night${t.nights > 1 ? 's' : ''}</span></li>`;
+    }).join('');
+    ul.querySelectorAll('li[data-t]').forEach((li) => { li.onclick = () => useTrip(trips[+li.dataset.t]); });
+  };
   $('planQ').onkeydown = (e) => { if (e.key === 'Enter') searchPlace(); };
   for (const id of ['planLat', 'planLon']) $(id).onchange = () => {
     const la = parseFloat($('planLat').value), lo = parseFloat($('planLon').value);
@@ -1369,7 +1419,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.2 (2 Dec 2026: shooting schedule)';
+  const APP_VERSION = '2.3 (2 Dec 2026: import trips from calendar files)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

@@ -583,6 +583,37 @@
     return scored.slice(0, limit).map((x) => Object.assign({}, x.it, { hit: normName(x.it.name).includes(normName(x.hit)) ? null : x.hit }));
   }
 
+  // ---------- planets as seen in a telescope ----------
+  const PLANET_RADIUS_KM = { Mercury: 2440, Venus: 6052, Mars: 3396, Jupiter: 71492, Saturn: 60268, Uranus: 25559, Neptune: 24764, Moon: 1737.4 };
+  const KM_PER_AU = 149597870.7, ARCSEC = 180 / Math.PI * 3600;
+  // Everything needed to draw a planet "north up, east left" as in the sky: apparent diameter (arcsec), lit fraction,
+  // position angle (deg, N through E) of the bright limb and of the planet's north pole, Saturn's ring tilt, and
+  // moons as offsets in arcsec (dx east, dy north) with whether they are behind the planet.
+  function planetView(name, date) {
+    const g = A.GeoVector(name, date, true), r = [g.x, g.y, g.z], dist = Math.hypot(...r), los = r.map((x) => x / dist);
+    const east = norm(cross([0, 0, 1], los)), north = cross(los, east);
+    const pa = (v) => wrap360(Math.atan2(dot(v, east), dot(v, north)) * R2D);
+    const ill = A.Illumination(name, date);
+    const sun = A.GeoVector('Sun', date, true), toSun = [sun.x - g.x, sun.y - g.y, sun.z - g.z];
+    let pole = null;
+    try { const ax = A.RotationAxis(name, date).north; pole = [ax.x, ax.y, ax.z]; } catch (e) { /* Moon etc. */ }
+    const out = {
+      name, distAU: dist, diam: 2 * PLANET_RADIUS_KM[name] / (dist * KM_PER_AU) * ARCSEC, mag: ill.mag,
+      frac: ill.phase_fraction, phaseAngle: ill.phase_angle, limbPA: pa(toSun),
+      polePA: pole ? pa(pole) : 0, poleTilt: pole ? Math.asin(clamp(-dot(pole, los), -1, 1)) * R2D : 0,
+      ringTilt: name === 'Saturn' ? ill.ring_tilt : null, moons: [],
+    };
+    const addMoon = (mname, v) => {
+      // v: moon position relative to the planet (AU, EQJ)
+      out.moons.push({ name: mname, dx: dot(v, east) / dist * ARCSEC, dy: dot(v, north) / dist * ARCSEC, behind: dot(v, los) > 0 });
+    };
+    if (name === 'Jupiter') {
+      const jm = A.JupiterMoons(date);
+      for (const [k, nm] of [['io', 'Io'], ['europa', 'Europa'], ['ganymede', 'Ganymede'], ['callisto', 'Callisto']]) addMoon(nm, [jm[k].x, jm[k].y, jm[k].z]);
+    }
+    return out;
+  }
+
   // ---------- best targets tonight ----------
   // Sky snapshots across the coming night (every 20 min while the Sun is below -15 deg; -8 deg if it never gets that dark).
   function nightSamples(date, lat, lon, height, stepMin = 20) {
@@ -698,7 +729,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, normName, nightSamples, bestTonight, typeGroup, targetImage, fmtRaDec,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, normName, nightSamples, bestTonight, typeGroup, targetImage, fmtRaDec,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

@@ -224,4 +224,18 @@ ok('best targets tonight: from a dark December site, well-placed winter showpiec
   const moonList = S.bestTonight(T, moonNight, { bortle: 6 });
   assert(rank(moonList, 'Triangulum Galaxy (M 33)') > rank(list, 'Triangulum Galaxy (M 33)'), 'M33 drops with Moon and light pollution');
 });
+ok('planet telescope views: sizes, phases and Jupiter moons', () => {
+  const d = new Date('2026-12-15T22:00:00Z');
+  const j = S.planetView('Jupiter', d), v = S.planetView('Venus', d), sa = S.planetView('Saturn', d);
+  assert(j.diam > 30 && j.diam < 50, 'Jupiter 30-50 arcsec: ' + j.diam);
+  assert(sa.diam > 14 && sa.diam < 21 && Math.abs(sa.ringTilt) < 30, 'Saturn size / ring tilt');
+  assert(v.frac > 0 && v.frac < 1, 'Venus shows a phase');
+  assert.deepStrictEqual(j.moons.map((m) => m.name), ['Io', 'Europa', 'Ganymede', 'Callisto']);
+  // the moons lie close to Jupiter's equator line (perpendicular to its pole on the sky) and within ~30 Jupiter radii
+  for (const m of j.moons) {
+    const r = Math.hypot(m.dx, m.dy), along = Math.abs(m.dx * Math.cos(j.polePA * S.D2R) - m.dy * Math.sin(j.polePA * S.D2R));
+    assert(r < 30 * j.diam / 2, m.name + ' distance');
+    assert(Math.abs(m.dx * Math.sin(j.polePA * S.D2R) + m.dy * Math.cos(j.polePA * S.D2R)) < 0.15 * r + 2, m.name + ' near the equator line');
+  }
+});
 console.log(`\n${n} tests passed`);

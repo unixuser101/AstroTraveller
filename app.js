@@ -732,6 +732,93 @@
     return parts.join(' ');
   }
 
+  // ---------- planets in a telescope ----------
+  // Draw the planet (and its moons) north up, east left, scaled to fit the canvas.
+  function drawPlanetView(cv, v) {
+    const c = cv.getContext('2d'), Wc = cv.width, Hc = cv.height, cx = Wc / 2, cy = Hc / 2;
+    c.fillStyle = '#05060b'; c.fillRect(0, 0, Wc, Hc);
+    const ringOuter = v.name === 'Saturn' ? 2.27 : 1;
+    // arcsec from centre that must fit across and up/down: the planet (and rings), and every moon
+    let rx = v.diam / 2 * ringOuter * 1.3, ry = v.diam / 2 * ringOuter * 1.3;
+    for (const m of v.moons) { rx = Math.max(rx, Math.abs(m.dx) * 1.12); ry = Math.max(ry, Math.abs(m.dy) * 1.25); }
+    const s = Math.min((Wc / 2) / rx, (Hc / 2) / ry); // px per arcsec
+    const R = Math.max(v.diam / 2 * s, 3);
+    const rot = (paDeg) => -paDeg * D2R; // canvas rotation that turns "up" into that position angle
+    c.save(); c.translate(cx, cy);
+    // Saturn's rings: back half first
+    const ring = (front) => {
+      if (v.name !== 'Saturn') return;
+      const b = Math.abs(Math.sin(v.ringTilt * D2R));
+      c.save(); c.rotate(rot(v.polePA));
+      c.beginPath(); c.rect(-Wc, front === (v.ringTilt > 0) ? 0 : -Hc, 2 * Wc, Hc); c.clip();
+      c.beginPath(); c.ellipse(0, 0, 2.27 * R, 2.27 * R * b, 0, 0, 2 * Math.PI); c.ellipse(0, 0, 1.53 * R, 1.53 * R * b, 0, 0, 2 * Math.PI);
+      c.fillStyle = 'rgba(222,205,165,0.92)'; c.fill('evenodd');
+      c.strokeStyle = 'rgba(5,6,11,0.8)'; c.lineWidth = Math.max(1, R * 0.06);
+      c.beginPath(); c.ellipse(0, 0, 2.0 * R, 2.0 * R * b, 0, 0, 2 * Math.PI); c.stroke(); // Cassini division
+      c.restore();
+    };
+    ring(false);
+    // the lit part of the disc
+    c.save();
+    const phi = Math.atan2(-Math.cos(v.limbPA * D2R), -Math.sin(v.limbPA * D2R));
+    c.rotate(phi);
+    const k = v.frac, a = R * Math.abs(2 * k - 1);
+    c.beginPath(); c.arc(0, 0, R, -Math.PI / 2, Math.PI / 2, false);
+    if (k < 0.995) c.ellipse(0, 0, Math.max(a, 0.01), R, 0, Math.PI / 2, -Math.PI / 2, k < 0.5); else c.arc(0, 0, R, Math.PI / 2, -Math.PI / 2, false);
+    c.closePath(); c.clip();
+    c.rotate(-phi + rot(v.polePA)); // pole up
+    const flat = v.name === 'Jupiter' ? 0.935 : v.name === 'Saturn' ? 0.902 : 1;
+    const base = { Mercury: '#b9b2a8', Venus: '#f3ecd6', Mars: '#d9774a', Jupiter: '#e8d7b8', Saturn: '#e6d29e', Uranus: '#a9dde3', Neptune: '#6f8fe8' }[v.name] || '#ddd';
+    const g = c.createRadialGradient(-R * 0.25, -R * 0.25, R * 0.1, 0, 0, R * 1.05);
+    g.addColorStop(0, base); g.addColorStop(1, 'rgba(60,50,40,1)');
+    c.beginPath(); c.ellipse(0, 0, R, R * flat, 0, 0, 2 * Math.PI); c.fillStyle = base; c.fill();
+    c.save(); c.clip();
+    if (v.name === 'Jupiter' || v.name === 'Saturn') {
+      // cloud belts
+      const belts = v.name === 'Jupiter' ? [[-0.5, 0.1, '#b08a64'], [-0.28, 0.13, '#9c7452'], [0.12, 0.14, '#9c7452'], [0.4, 0.08, '#b5967a'], [-0.75, 0.06, '#b8a58c'], [0.7, 0.06, '#b8a58c']]
+        : [[-0.35, 0.1, '#c9b07a'], [0.25, 0.08, '#cdb684'], [-0.75, 0.18, '#b8a77d']];
+      for (const [y, h, col] of belts) { c.fillStyle = col; c.fillRect(-R, (y - h / 2) * R * flat, 2 * R, h * R * flat); }
+      if (v.name === 'Jupiter') { c.fillStyle = '#c0705a'; c.beginPath(); c.ellipse(R * 0.3, 0.22 * R * flat, R * 0.12, R * 0.07, 0, 0, 2 * Math.PI); c.fill(); }
+    }
+    if (v.name === 'Mars') {
+      c.fillStyle = 'rgba(120,60,40,0.55)';
+      for (const [x, y, rx, ry] of [[-0.3, 0.1, 0.35, 0.15], [0.25, -0.1, 0.25, 0.12], [0.1, 0.35, 0.3, 0.1]]) { c.beginPath(); c.ellipse(x * R, y * R, rx * R, ry * R, 0, 0, 2 * Math.PI); c.fill(); }
+      c.fillStyle = '#f4f1ea'; c.beginPath(); c.ellipse(0, (v.poleTilt >= 0 ? -1 : 1) * R * 0.88, R * 0.32, R * 0.14, 0, 0, 2 * Math.PI); c.fill();
+    }
+    // limb darkening
+    c.fillStyle = g; c.globalCompositeOperation = 'multiply'; c.fillRect(-R, -R, 2 * R, 2 * R);
+    c.restore(); c.restore();
+    // faint night side (so you can see the full disc outline for Venus and Mercury)
+    if (v.frac < 0.98) { c.strokeStyle = 'rgba(200,200,220,0.18)'; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, R, 0, 2 * Math.PI); c.stroke(); }
+    ring(true);
+    // moons
+    c.font = `${Math.round(Wc / 26)}px system-ui, sans-serif`; c.textAlign = 'center';
+    const notes = [];
+    for (const m of v.moons) {
+      const x = -m.dx * s, y = -m.dy * s, onDisc = Math.hypot(x, y) < R;
+      if (onDisc && m.behind) { notes.push(`${m.name} is behind ${v.name}`); continue; }
+      c.fillStyle = onDisc ? '#3a3020' : '#f5f0e0';
+      c.beginPath(); c.arc(x, y, Math.max(2, Wc / 170), 0, 2 * Math.PI); c.fill();
+      // labels alternate above and below so close pairs don't overlap; kept inside the picture
+      const above = v.moons.indexOf(m) % 2 === 0, tw = c.measureText(m.name).width / 2 + 4;
+      c.fillStyle = 'rgba(220,220,235,0.85)'; c.fillText(m.name, clamp(x, tw - cx, cx - tw), y + (Wc / 22) * (above ? -0.6 : 1.1));
+      if (onDisc) notes.push(`${m.name} is crossing in front of ${v.name}`);
+    }
+    c.restore();
+    c.fillStyle = 'rgba(200,200,215,0.6)'; c.textAlign = 'left'; c.font = `${Math.round(Wc / 30)}px system-ui, sans-serif`;
+    c.fillText('N ↑   E ←', 8, Hc - 8);
+    return notes;
+  }
+  function planetPanel(name) {
+    let v; try { v = Sky.planetView(name, now()); } catch (e) { return ''; }
+    const pct = Math.round(v.frac * 100);
+    const extra = [];
+    extra.push(`${v.diam >= 10 ? Math.round(v.diam) : v.diam.toFixed(1)}″ across${pct < 98 ? `, ${pct}% lit` : ''}`);
+    if (v.name === 'Saturn') extra.push(`rings tilted ${Math.abs(v.ringTilt).toFixed(0)}°`);
+    if (v.name === 'Jupiter') extra.push('Galilean moons at their real positions now');
+    return { v, html: `<canvas id="planetCv" width="520" height="300" style="width:260px;height:150px;border-radius:10px;margin-top:8px;display:block;margin-left:auto;margin-right:auto"></canvas><div class="small" id="planetNote">${extra.join(' · ')}</div>` };
+  }
+
   // ---------- find: search and tonight's best targets ----------
   const searchList = Sky.buildSearch(targets, SKYDATA.search);
   let selected = null; // {name, v (J2000 unit vector)} picked from search or the best-targets list
@@ -931,6 +1018,8 @@
     const a = Sky.enuToAzAlt(best.v);
     let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az)}° (${compass(a.az)})`;
     if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
+    const pp = best.kind === 'planet' ? planetPanel(best.name) : null;
+    if (pp) txt += pp.html;
     if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
     if (best.kind === 'dso' || best.kind === 'star') {
       // which constellation it's in
@@ -944,6 +1033,11 @@
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     txt += `<br><button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
     popupOpen = true; $('hint').style.top = low ? '66%' : ''; $('hint').innerHTML = txt; $('hint').style.display = 'block';
+    if (pp && $('planetCv')) {
+      const notes = drawPlanetView($('planetCv'), pp.v);
+      if (notes.length) $('planetNote').innerHTML += '<br>' + notes.join('. ') + '.';
+      if (pp.v.name === 'Saturn') $('planetNote').innerHTML += '<br>Titan and Saturn\'s other moons are not shown.';
+    }
     $('hintClose').onclick = () => { closePopup(); selected = null; dirty = true; };
     if ($('atBtn')) $('atBtn').onclick = () => {
       const obj = { name: best.name, v: Sky.mulMtV(M, best.v), maj: best.maj, min: best.min, pa: best.pa, type: best.type };

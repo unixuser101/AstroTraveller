@@ -247,21 +247,39 @@
     ['Coathanger', 19.43, 20.18, 4, 1.5, 0.5, 90], ['Hyades', 4.45, 15.87, 7, 5.5, 5.5],
   ];
 
-  // Smart telescopes: main (telephoto) camera. Field of view = 2*atan(sensor size / (2*focal length)).
-  // Sensor sizes are pixel count x pixel pitch. portrait: the long side of the frame points up/down in
-  // alt-az mode (Seestar shoots 1080x1920 portrait frames; Dwarf shoots landscape).
+  // Smart telescopes. Each camera is either computed from focal length and sensor size
+  // (FOV = 2*atan(sensor / (2*focal length)), sensor = pixels x pixel pitch) or, where only a diagonal
+  // FOV is published, split from that diagonal using the frame's aspect ratio.
+  // portrait: the long side of the frame points up/down in alt-az mode (Seestar shoots portrait frames;
+  // DWARF shoots landscape).
+  const lens = (fl, px, py, pitchMm, note) => ({ fl, w: px * pitchMm, h: py * pitchMm, note });
+  const diag = (diagDeg, aw, ah, note) => {
+    const t = Math.tan(diagDeg * D2R / 2), d = Math.hypot(aw, ah);
+    return { long: 2 * Math.atan(t * aw / d) * R2D, short: 2 * Math.atan(t * ah / d) * R2D, note };
+  };
   const SCOPES = [
-    { id: 's30', name: 'Seestar S30', fl: 150, w: 1920 * 0.0029, h: 1080 * 0.0029, sensor: 'IMX662', portrait: true },
-    { id: 's30pro', name: 'Seestar S30 Pro', fl: 160, w: 3840 * 0.0029, h: 2160 * 0.0029, sensor: 'IMX585', portrait: true },
-    { id: 's50', name: 'Seestar S50', fl: 250, w: 1920 * 0.0029, h: 1080 * 0.0029, sensor: 'IMX462', portrait: true },
-    { id: 's50pro', name: 'Seestar S50 Pro', fl: 260, w: 3840 * 0.0029, h: 2160 * 0.0029, sensor: 'IMX585', portrait: true },
-    { id: 'dwarf2', name: 'DWARF II', fl: 100, w: 3840 * 0.00145, h: 2160 * 0.00145, sensor: 'IMX415', portrait: false },
-    { id: 'dwarf3', name: 'DWARF 3', fl: 150, w: 3840 * 0.002, h: 2160 * 0.002, sensor: 'IMX678', portrait: false },
-    { id: 'dwarfmini', name: 'DWARF mini', fl: 150, w: 1920 * 0.0029, h: 1080 * 0.0029, sensor: 'IMX462', portrait: false },
+    { id: 's30', name: 'Seestar S30', portrait: true, tele: lens(150, 1920, 1080, 0.0029, '150 mm, IMX662') },
+    { id: 's30plus', name: 'Seestar S30 Plus', portrait: true, tele: diag(3.0, 16, 9, '160 mm, 1/1.8", 3° diagonal'),
+      wide: diag(43.5, 16, 9, '6 mm, 43.5° diagonal (cropped)') },
+    { id: 's30pro', name: 'Seestar S30 Pro', portrait: true, tele: lens(160, 3840, 2160, 0.0029, '160 mm, IMX585'),
+      wide: lens(6, 3840, 2160, 0.0016, '6 mm, IMX586') },
+    { id: 's50', name: 'Seestar S50', portrait: true, tele: lens(250, 1920, 1080, 0.0029, '250 mm, IMX462') },
+    { id: 's50pro', name: 'Seestar S50 Pro', portrait: true, tele: lens(260, 3840, 2160, 0.0029, '260 mm, OS08B10'),
+      wide: lens(6, 3840, 2160, 0.0016, '6 mm, IMX586') },
+    { id: 'dwarf2', name: 'DWARF II', portrait: false, tele: lens(100, 3840, 2160, 0.00145, '100 mm, IMX415'),
+      wide: lens(6.7, 1920, 1080, 0.0029, '6.7 mm, IMX307') },
+    { id: 'dwarf3', name: 'DWARF 3', portrait: false, tele: lens(150, 3840, 2160, 0.002, '150 mm, IMX678'),
+      wide: lens(6.7, 1920, 1080, 0.0029, '6.7 mm, IMX307') },
+    { id: 'dwarfmini', name: 'DWARF mini', portrait: false, tele: lens(150, 1920, 1080, 0.0029, '150 mm, IMX462') },
+    { id: 'draco', name: 'DWARF Draco', portrait: false, tele: lens(340, 8192, 6144, 0.0012, '340 mm f/3.8, OV50Q40 4:3'),
+      wide: diag(85.7, 16, 9, '85.7° diagonal') },
   ];
-  function scopeFov(sc) {
-    const f = (mm) => 2 * Math.atan(mm / (2 * sc.fl)) * R2D;
-    return { long: f(sc.w), short: f(sc.h) };
+  // Field of view {long, short} in degrees for camera 'tele' or 'wide' (falls back to tele).
+  function scopeFov(sc, which) {
+    const c = (which === 'wide' && sc.wide) || sc.tele;
+    if (c.long) return { long: c.long, short: c.short };
+    const f = (mm) => 2 * Math.atan(mm / (2 * c.fl)) * R2D;
+    return { long: f(c.w), short: f(c.h) };
   }
   // Outline of a rectangular field (widthDeg across, heightDeg up/down along the local vertical) centred on
   // ENU unit vector t. Returns closed list of ENU vectors, with n points per side.

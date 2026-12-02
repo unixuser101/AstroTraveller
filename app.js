@@ -16,7 +16,7 @@
     layers: { milkyway: true, moon: true, planets: true, stars: true, starNames: true, constLines: true,
       constNames: false, dso: true, horizon: true, grid: false },
     bortleManual: false, bortleValue: 3, locManual: false, mLat: null, mLon: null, corr: 0, lastFix: null,
-    scope: '', scopeOrient: 'auto', frameLock: null,
+    scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null,
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
   S.layers = Object.assign({}, DEFAULTS.layers, S.layers);
@@ -326,8 +326,10 @@
 
   // ---------- smart telescope frame ----------
   const currentScope = () => Sky.SCOPES.find((x) => x.id === S.scope) || null;
+  const camWhich = (sc) => (S.scopeCam === 'wide' && sc.wide ? 'wide' : 'tele');
+  const scopeTitle = (sc) => sc.name + (camWhich(sc) === 'wide' ? ' wide' : '');
   function scopeDims(sc) {
-    const f = Sky.scopeFov(sc);
+    const f = Sky.scopeFov(sc, camWhich(sc));
     const portrait = S.scopeOrient === 'auto' ? sc.portrait : S.scopeOrient === 'portrait';
     return portrait ? { w: f.short, h: f.long } : { w: f.long, h: f.short };
   }
@@ -344,7 +346,7 @@
     const top = Sky.project(Sky.frameOutline(t, d.w, d.h, 2)[1], cam);
     if (top) {
       ctx.textAlign = 'center';
-      label(`${sc.name}${S.frameLock ? ' · ' + S.frameLock.name : ''}`, cx + top.x * k, cy - top.y * k - 6 * DPR, 'rgba(255,140,140,0.95)', 'bold ' + Math.round(12 * DPR) + 'px system-ui, sans-serif');
+      label(`${scopeTitle(sc)}${S.frameLock ? ' · ' + S.frameLock.name : ''}`, cx + top.x * k, cy - top.y * k - 6 * DPR, 'rgba(255,140,140,0.95)', 'bold ' + Math.round(12 * DPR) + 'px system-ui, sans-serif');
       ctx.textAlign = 'left';
     }
   }
@@ -353,7 +355,7 @@
     $('scopeBar').hidden = !sc;
     if (!sc) return;
     const d = scopeDims(sc);
-    $('scopeLbl').textContent = `${sc.name} ${d.w.toFixed(1)}°×${d.h.toFixed(1)}°` + (S.frameLock ? ` on ${S.frameLock.name}` : '');
+    $('scopeLbl').textContent = `${scopeTitle(sc)} ${d.w.toFixed(1)}°×${d.h.toFixed(1)}°` + (S.frameLock ? ` on ${S.frameLock.name}` : '');
     $('scopeFree').hidden = !S.frameLock;
   }
   function zoomToFrame() {
@@ -371,10 +373,10 @@
   // How a deep-sky object fits the frame
   function fitText(o) {
     const sc = currentScope(); if (!sc || !o.maj) return '';
-    const f = Sky.scopeFov(sc);
-    if (o.maj <= f.long * 0.9 && o.min <= f.short * 0.9) return `<br>Fits in one ${sc.name} frame (${o.maj}°×${o.min}° vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°)`;
+    const f = Sky.scopeFov(sc, camWhich(sc)), nm = scopeTitle(sc);
+    if (o.maj <= f.long * 0.9 && o.min <= f.short * 0.9) return `<br>Fits in one ${nm} frame (${o.maj}°×${o.min}° vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°)`;
     const nx = Math.ceil(o.maj / (f.long * 0.85)), ny = Math.ceil(o.min / (f.short * 0.85));
-    return `<br>Bigger than one ${sc.name} frame (${o.maj}°×${o.min}° vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°): about a ${nx}×${ny} mosaic`;
+    return `<br>Bigger than one ${nm} frame (${o.maj}°×${o.min}° vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°): about a ${nx}×${ny} mosaic`;
   }
 
   function polyline(vs, cam, k, skipBelow) {
@@ -636,7 +638,7 @@
     if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
     if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
     if (best.kind === 'dso') txt += `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}` + fitText(best);
-    if (currentScope()) txt += `<br><br><button id="frameBtn">Put ${currentScope().name} frame here</button>`;
+    if (currentScope()) txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>`;
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     txt += `<br><button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
     $('hint').innerHTML = txt; $('hint').style.display = 'block';
@@ -659,15 +661,25 @@
 
   // smart telescope controls
   $('scopeSel').innerHTML = '<option value="">None</option>' + Sky.SCOPES.map((x) => {
-    const f = Sky.scopeFov(x);
-    return `<option value="${x.id}">${x.name} (${f.long.toFixed(1)}°×${f.short.toFixed(1)}°)</option>`;
+    const f = Sky.scopeFov(x, 'tele');
+    return `<option value="${x.id}">${x.name} (${f.long.toFixed(1)}°×${f.short.toFixed(1)}°${x.wide ? ', + wide' : ''})</option>`;
   }).join('');
+  function renderCamSel() {
+    const sc = currentScope();
+    $('scopeCamRow').hidden = !(sc && sc.wide);
+    if (sc && sc.wide) {
+      const t = Sky.scopeFov(sc, 'tele'), w = Sky.scopeFov(sc, 'wide');
+      $('scopeCam').innerHTML = `<option value="tele">Telephoto ${t.long.toFixed(1)}°×${t.short.toFixed(1)}°</option><option value="wide">Wide-angle ${Math.round(w.long)}°×${Math.round(w.short)}°</option>`;
+      $('scopeCam').value = camWhich(sc);
+    }
+  }
+  $('scopeCam').onchange = () => { S.scopeCam = $('scopeCam').value; save(); renderScopeBar(); dirty = true; };
   $('scopeSel').value = S.scope || ''; $('scopeOrient').value = S.scopeOrient || 'auto';
-  $('scopeSel').onchange = () => { S.scope = $('scopeSel').value; if (!S.scope) S.frameLock = null; save(); renderScopeBar(); dirty = true; };
+  $('scopeSel').onchange = () => { S.scope = $('scopeSel').value; if (!S.scope) S.frameLock = null; save(); renderCamSel(); renderScopeBar(); dirty = true; };
   $('scopeOrient').onchange = () => { S.scopeOrient = $('scopeOrient').value; save(); renderScopeBar(); dirty = true; };
   $('scopeZoom').onclick = zoomToFrame;
   $('scopeFree').onclick = () => { S.frameLock = null; save(); renderScopeBar(); dirty = true; };
-  renderScopeBar();
+  renderCamSel(); renderScopeBar();
 
   // ---------- go ----------
   applyNight(); setView(S.view); recompute(true); keepAwake();

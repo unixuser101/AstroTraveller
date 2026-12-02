@@ -91,7 +91,7 @@
   const fovUnits = (fovDeg) => 4 * Math.tan(fovDeg * D2R / 4);
 
   // ---------- Solar system ----------
-  const PLANETS = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus'];
+  const PLANETS = ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune'];
   function bodyPosition(name, date, obs) {
     const eq = A.Equator(name, date, obs, true, true);
     const hor = A.Horizon(date, obs, eq.ra, eq.dec, 'normal');
@@ -619,6 +619,152 @@
       const jm = A.JupiterMoons(date);
       for (const [k, nm] of [['io', 'Io'], ['europa', 'Europa'], ['ganymede', 'Ganymede'], ['callisto', 'Callisto']]) addMoon(nm, [jm[k].x, jm[k].y, jm[k].z]);
     }
+    if (name === 'Saturn') {
+      // Meeus X is + west along Saturn's equator, Y + towards its north pole: turn by the pole's position angle
+      const P = out.polePA * D2R, Rarc = out.diam / 2;
+      for (const m of saturnMoons(date)) {
+        out.moons.push({ name: m.name, dx: (-m.X * Math.cos(P) + m.Y * Math.sin(P)) * Rarc, dy: (m.X * Math.sin(P) + m.Y * Math.cos(P)) * Rarc, behind: m.Z > 0 });
+      }
+    }
+    return out;
+  }
+
+  // ---------- Saturn's moons ----------
+  // Meeus, Astronomical Algorithms (2nd ed.), chapter 46: positions of Mimas, Enceladus, Tethys, Dione, Rhea, Titan,
+  // Hyperion and Iapetus. Transcribed with reference to the MIT-licensed astronomia port (Sonia Keys, commenthol).
+  // Saturn's geocentric direction comes from Astronomy Engine instead of VSOP87. Returns X (Saturn radii, + towards
+  // the west along Saturn's equator), Y (+ towards Saturn's north pole) and Z (+ = farther than Saturn).
+  const SAT_NAMES = ['Mimas', 'Enceladus', 'Tethys', 'Dione', 'Rhea', 'Titan', 'Hyperion', 'Iapetus'];
+  function precessToB1950(v) {
+    const t = (2433282.4235 - 2451545.0) / 36525, as = D2R / 3600;
+    const zeta = (2306.2181 * t + 0.30188 * t * t + 0.017998 * t ** 3) * as, z = (2306.2181 * t + 1.09468 * t * t + 0.018203 * t ** 3) * as;
+    const th = (2004.3109 * t - 0.42665 * t * t - 0.041833 * t ** 3) * as;
+    const [cz, sz, cZ, sZ, ct, st] = [Math.cos(zeta), Math.sin(zeta), Math.cos(z), Math.sin(z), Math.cos(th), Math.sin(th)];
+    const P = [[cz * ct * cZ - sz * sZ, -sz * ct * cZ - cz * sZ, -st * cZ], [cz * ct * sZ + sz * cZ, -sz * ct * sZ + cz * cZ, -st * sZ], [cz * st, -sz * st, ct]];
+    return P.map((row) => row[0] * v[0] + row[1] * v[1] + row[2] * v[2]);
+  }
+  function saturnMoons(date) {
+    const d = D2R, sc = (x) => [Math.sin(x), Math.cos(x)];
+    const g = A.GeoVector('Saturn', date, false), delta = Math.hypot(g.x, g.y, g.z);
+    const b = precessToB1950([g.x, g.y, g.z]), eps = 23.4457889 * d;
+    const ex = b[0], ey = b[1] * Math.cos(eps) + b[2] * Math.sin(eps), ez = -b[1] * Math.sin(eps) + b[2] * Math.cos(eps);
+    const lam0 = Math.atan2(ey, ex), bet0 = Math.atan2(ez, Math.hypot(ex, ey));
+    const jde = A.MakeTime(date).tt + 2451545.0 - 0.0057755183 * delta;
+    const t1 = jde - 2411093, t2 = t1 / 365.25, t3 = (jde - 2433282.423) / 365.25 + 1950, t4 = jde - 2411368, t5 = t4 / 365.25;
+    const t6 = jde - 2415020, t7 = t6 / 36525, t8 = t6 / 365.25, t9 = (jde - 2442000.5) / 365.25, t10 = jde - 2409786, t11 = t10 / 36525;
+    const W0 = 5.095 * d * (t3 - 1866.39), W1 = 74.4 * d + 32.39 * d * t2, W2 = 134.3 * d + 92.62 * d * t2;
+    const W3 = 42 * d - 0.5118 * d * t5, W4 = 276.59 * d + 0.5118 * d * t5, W5 = 267.2635 * d + 1222.1136 * d * t7;
+    const W6 = 175.4762 * d + 1221.5515 * d * t7, W7 = 2.4891 * d + 0.002435 * d * t7, W8 = 113.35 * d - 0.2597 * d * t7;
+    const s1 = Math.sin(28.0817 * d), c1 = Math.cos(28.0817 * d), s2 = Math.sin(168.8112 * d), c2 = Math.cos(168.8112 * d);
+    const e1 = 0.05589 - 0.000346 * t7;
+    const subr = (lp, p, e, a, Om, i) => {
+      const M = lp - p, e2 = e * e, e3 = e2 * e, e4 = e2 * e2, e5 = e3 * e2;
+      const C = (2 * e - 0.25 * e3 + 0.0520833333 * e5) * Math.sin(M) + (1.25 * e2 - 0.458333333 * e4) * Math.sin(2 * M) +
+        (1.083333333 * e3 - 0.671875 * e5) * Math.sin(3 * M) + 1.072917 * e4 * Math.sin(4 * M) + 1.142708 * e5 * Math.sin(5 * M);
+      const r = a * (1 - e2) / (1 + e * Math.cos(M + C)), gg = Om - 168.8112 * d;
+      const [si, ci] = sc(i), [sg, cg] = sc(gg), a1 = si * sg, a2 = c1 * si * cg - s1 * ci;
+      const gam = Math.asin(Math.hypot(a1, a2)), u = Math.atan2(a1, a2), h = c1 * si - s1 * ci * cg, psi = Math.atan2(s1 * sg, h);
+      return { lam: lp + C + u - gg - psi, r, gam, Om: 168.8112 * d + u };
+    };
+    const el = [];
+    { // Mimas
+      const L = 127.64 * d + 381.994497 * d * t1 - 43.57 * d * Math.sin(W0) - 0.72 * d * Math.sin(3 * W0) - 0.02144 * d * Math.sin(5 * W0);
+      const p = 106.1 * d + 365.549 * d * t2, M = L - p, C = 2.18287 * d * Math.sin(M) + 0.025988 * d * Math.sin(2 * M) + 0.00043 * d * Math.sin(3 * M);
+      el.push({ lam: L + C, r: 3.06879 / (1 + 0.01905 * Math.cos(M + C)), gam: 1.563 * d, Om: 54.5 * d - 365.072 * d * t2 });
+    }
+    { // Enceladus
+      const L = 200.317 * d + 262.7319002 * d * t1 + 0.25667 * d * Math.sin(W1) + 0.20883 * d * Math.sin(W2);
+      const p = 309.107 * d + 123.44121 * d * t2, M = L - p, C = 0.55577 * d * Math.sin(M) + 0.00168 * d * Math.sin(2 * M);
+      el.push({ lam: L + C, r: 3.94118 / (1 + 0.00485 * Math.cos(M + C)), gam: 0.0262 * d, Om: 348 * d - 151.95 * d * t2 });
+    }
+    // Tethys
+    el.push({ lam: 285.306 * d + 190.69791226 * d * t1 + 2.063 * d * Math.sin(W0) + 0.03409 * d * Math.sin(3 * W0) + 0.001015 * d * Math.sin(5 * W0),
+      r: 4.880998, gam: 1.0976 * d, Om: 111.33 * d - 72.2441 * d * t2 });
+    { // Dione
+      const L = 254.712 * d + 131.53493193 * d * t1 - 0.0215 * d * Math.sin(W1) - 0.01733 * d * Math.sin(W2);
+      const p = 174.8 * d + 30.82 * d * t2, M = L - p, C = 0.24717 * d * Math.sin(M) + 0.00033 * d * Math.sin(2 * M);
+      el.push({ lam: L + C, r: 6.24871 / (1 + 0.002157 * Math.cos(M + C)), gam: 0.0139 * d, Om: 232 * d - 30.27 * d * t2 });
+    }
+    { // Rhea
+      const pp = 342.7 * d + 10.057 * d * t2, a1 = 0.000265 * Math.sin(pp) + 0.001 * Math.sin(W4), a2 = 0.000265 * Math.cos(pp) + 0.001 * Math.cos(W4);
+      const e = Math.hypot(a1, a2), p = Math.atan2(a1, a2), N = 345 * d - 10.057 * d * t2;
+      const lp = 359.244 * d + 79.6900472 * d * t1 + 0.086754 * d * Math.sin(N);
+      const i = 28.0362 * d + 0.346898 * d * Math.cos(N) + 0.0193 * d * Math.cos(W3), Om = 168.8034 * d + 0.736936 * d * Math.sin(N) + 0.041 * d * Math.sin(W3);
+      el.push(subr(lp, p, e, 8.725924, Om, i));
+    }
+    { // Titan
+      const L = 261.1582 * d + 22.57697855 * d * t4 + 0.074025 * d * Math.sin(W3);
+      const ip = 27.45141 * d + 0.295999 * d * Math.cos(W3), Op = 168.66925 * d + 0.628808 * d * Math.sin(W3);
+      const [sip, cip] = sc(ip), [sOW, cOW] = sc(Op - W8);
+      const a1 = Math.sin(W7) * sOW, a2 = Math.cos(W7) * sip - Math.sin(W7) * cip * cOW, g0 = 102.8623 * d;
+      const psi = Math.atan2(a1, a2), s = Math.hypot(a1, a2);
+      let gg = W4 - Op - psi, w = 0;
+      for (let k = 0; k < 3; k++) { w = W4 + 0.37515 * d * (Math.sin(2 * gg) - Math.sin(2 * g0)); gg = w - Op - psi; }
+      const ep = 0.029092 + 0.00019048 * (Math.cos(2 * gg) - Math.cos(2 * g0)), qq = 2 * (W5 - w);
+      const b1 = sip * sOW, b2 = Math.cos(W7) * sip * cOW - Math.sin(W7) * cip, th = Math.atan2(b1, b2) + W8;
+      const e = ep + 0.002778797 * ep * Math.cos(qq), p = w + 0.159215 * d * Math.sin(qq), u = 2 * W5 - 2 * th + psi;
+      const h = 0.9375 * ep * ep * Math.sin(qq) + 0.1875 * s * s * Math.sin(2 * (W5 - th));
+      const lp = L - 0.254744 * d * (e1 * Math.sin(W6) + 0.75 * e1 * e1 * Math.sin(2 * W6) + h);
+      el.push(subr(lp, p, e, 20.216193, Op + 0.031843 * d * s * Math.sin(u) / sip, ip + 0.031843 * d * s * Math.cos(u)));
+    }
+    { // Hyperion
+      const eta = 92.39 * d + 0.5621071 * d * t6, ze = 148.19 * d - 19.18 * d * t8, th = 184.8 * d - 35.41 * d * t9, thp = th - 7.5 * d;
+      const as_ = 176 * d + 12.22 * d * t8, bs = 8 * d + 24.44 * d * t8, cs = bs + 5 * d, w = 69.898 * d - 18.67088 * d * t8;
+      const phi = 2 * (w - W5), chi = 94.9 * d - 2.292 * d * t8;
+      const a = 24.50601 - 0.08686 * Math.cos(eta) - 0.00166 * Math.cos(ze + eta) + 0.00175 * Math.cos(ze - eta);
+      const e = 0.103458 - 0.004099 * Math.cos(eta) - 0.000167 * Math.cos(ze + eta) + 0.000235 * Math.cos(ze - eta) + 0.02303 * Math.cos(ze) -
+        0.00212 * Math.cos(2 * ze) + 0.000151 * Math.cos(3 * ze) + 0.00013 * Math.cos(phi);
+      const p = w + 0.15648 * d * Math.sin(chi) - 0.4457 * d * Math.sin(eta) - 0.2657 * d * Math.sin(ze + eta) - 0.3573 * d * Math.sin(ze - eta) -
+        12.872 * d * Math.sin(ze) + 1.668 * d * Math.sin(2 * ze) - 0.2419 * d * Math.sin(3 * ze) - 0.07 * d * Math.sin(phi);
+      const lp = 177.047 * d + 16.91993829 * d * t6 + 0.15648 * d * Math.sin(chi) + 9.142 * d * Math.sin(eta) + 0.007 * d * Math.sin(2 * eta) -
+        0.014 * d * Math.sin(3 * eta) + 0.2275 * d * Math.sin(ze + eta) + 0.2112 * d * Math.sin(ze - eta) - 0.26 * d * Math.sin(ze) -
+        0.0098 * d * Math.sin(2 * ze) - 0.013 * d * Math.sin(as_) + 0.017 * d * Math.sin(bs) - 0.0303 * d * Math.sin(phi);
+      const i = 27.3347 * d + 0.6434886 * d * Math.cos(chi) + 0.315 * d * Math.cos(W3) + 0.018 * d * Math.cos(th) - 0.018 * d * Math.cos(cs);
+      const Om = 168.6812 * d + 1.40136 * d * Math.cos(chi) + 0.68599 * d * Math.sin(W3) - 0.0392 * d * Math.sin(cs) + 0.0366 * d * Math.sin(thp);
+      el.push(subr(lp, p, e, a, Om, i));
+    }
+    { // Iapetus
+      const L = 261.1582 * d + 22.57697855 * d * t4, wp = 91.796 * d + 0.562 * d * t7, psi = 4.367 * d - 0.195 * d * t7;
+      const th = 146.819 * d - 3.198 * d * t7, phi = 60.47 * d + 1.521 * d * t7, PHI = 205.055 * d - 2.091 * d * t7;
+      const ep = 0.028298 + 0.001156 * t11, w0 = 352.91 * d + 11.71 * d * t11, mu = 76.3852 * d + 4.53795125 * d * t10;
+      const ip = (18.4602 + t11 * (-0.9518 + t11 * (-0.072 + t11 * 0.0054))) * d, Op = (143.198 + t11 * (-3.919 + t11 * (0.116 + t11 * 0.008))) * d;
+      const l = mu - w0, gg = w0 - Op - psi, g1 = w0 - Op - phi, ls = W5 - wp, gs = wp - th, lT = L - W4, gT = W4 - PHI;
+      const u1 = 2 * (l + gg - ls - gs), u2 = l + g1 - lT - gT, u3 = l + 2 * (gg - ls - gs), u4 = lT + gT - g1, u5 = 2 * (ls + gs);
+      const a = 58.935028 + 0.004638 * Math.cos(u1) + 0.058222 * Math.cos(u2);
+      const e = ep - 0.0014097 * Math.cos(g1 - gT) + 0.0003733 * Math.cos(u5 - 2 * gg) + 0.000118 * Math.cos(u3) + 0.0002408 * Math.cos(l) +
+        0.0002849 * Math.cos(l + u2) + 0.000619 * Math.cos(u4);
+      const w = 0.08077 * d * Math.sin(g1 - gT) + 0.02139 * d * Math.sin(u5 - 2 * gg) - 0.00676 * d * Math.sin(u3) + 0.0138 * d * Math.sin(l) +
+        0.01632 * d * Math.sin(l + u2) + 0.03547 * d * Math.sin(u4);
+      const lp = mu - 0.04299 * d * Math.sin(u2) - 0.00789 * d * Math.sin(u1) - 0.06312 * d * Math.sin(ls) - 0.00295 * d * Math.sin(2 * ls) -
+        0.02231 * d * Math.sin(u5) + 0.0065 * d * Math.sin(u5 + psi);
+      const i = ip + 0.04204 * d * Math.cos(u5 + psi) + 0.00235 * d * Math.cos(l + g1 + lT + gT + phi) + 0.0036 * d * Math.cos(u2 + phi);
+      const wp2 = 0.04204 * d * Math.sin(u5 + psi) + 0.00235 * d * Math.sin(l + g1 + lT + gT + phi) + 0.00358 * d * Math.sin(u2 + phi);
+      el.push(subr(lp, w0 + w / ep, e, a, Op + wp2 / Math.sin(ip), i));
+    }
+    // rectangular coordinates, then turn to the view from Earth (Meeus 46)
+    const X = [0], Y = [0], Z = [1];
+    for (const s of el) {
+      const u = s.lam - s.Om, w = s.Om - 168.8112 * d;
+      X.push(s.r * (Math.cos(u) * Math.cos(w) - Math.sin(u) * Math.cos(s.gam) * Math.sin(w)));
+      Y.push(s.r * (Math.sin(u) * Math.cos(w) * Math.cos(s.gam) + Math.cos(u) * Math.sin(w)));
+      Z.push(s.r * Math.sin(u) * Math.sin(s.gam));
+    }
+    X[0] = 0; Y[0] = 0;
+    const [sl0, cl0] = sc(lam0), [sb0, cb0] = sc(bet0), A_ = [], B_ = [], C_ = [];
+    for (let j = 0; j <= 8; j++) {
+      let a = X[j], bb = c1 * Y[j] - s1 * Z[j]; const c = s1 * Y[j] + c1 * Z[j];
+      const a0 = c2 * a - s2 * bb; bb = s2 * a + c2 * bb; a = a0;
+      A_.push(a * sl0 - bb * cl0); bb = a * cl0 + bb * sl0;
+      B_.push(bb * cb0 + c * sb0); C_.push(c * cb0 - bb * sb0);
+    }
+    const D = Math.atan2(A_[0], C_[0]), [sD, cD] = sc(D), K = [0, 20947, 23715, 26382, 29876, 35313, 53800, 59222, 91820];
+    const out = [];
+    for (let j = 1; j <= 8; j++) {
+      let x = A_[j] * cD - C_[j] * sD; const y = A_[j] * sD + C_[j] * cD, z = B_[j];
+      const q = x / el[j - 1].r; x += Math.abs(z) / K[j] * Math.sqrt(Math.max(0, 1 - q * q));
+      const Wf = delta / (delta + z / 2475);
+      out.push({ name: SAT_NAMES[j - 1], X: x * Wf, Y: y * Wf, Z: z });
+    }
     return out;
   }
 
@@ -933,7 +1079,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, planSchedule, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, planSchedule, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

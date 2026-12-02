@@ -1,6 +1,6 @@
 {
   "appId": "io.github.unixuser101.myskyview",
-  "appName": "MySkyView",
+  "appName": "Astro Traveller",
   "webDir": "www",
   "server": {
     "url": "https://unixuser101.github.io/MySkyView/",

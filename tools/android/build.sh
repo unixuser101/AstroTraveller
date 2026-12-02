@@ -27,7 +27,10 @@ cp -r "$here"/res/mipmap-* "$res"/
 
 # 4. Version from the git commit count, so each build installs over the last one
 code=$(git -C "$root" rev-list --count HEAD 2>/dev/null || echo 1)
-perl -pi -e "s/versionCode \d+/versionCode $code/; s/versionName \"[^\"]*\"/versionName \"1.$code\"/" android/app/build.gradle
+# version.txt holds "MAJOR BASE": the name is MAJOR.(commit count - BASE), e.g. 2.0 for the first 2.x build
+read major base < "$here/version.txt"
+name="$major.$((code - base))"
+perl -pi -e "s/versionCode \d+/versionCode $code/; s/versionName \"[^\"]*\"/versionName \"$name\"/" android/app/build.gradle
 
 # 5. Build and sign. The signing key is kept in this folder so every build can update the installed app.
 (cd android && ./gradlew --no-daemon assembleRelease)

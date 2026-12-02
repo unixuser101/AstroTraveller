@@ -40,7 +40,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          n=$(git rev-list --count HEAD)
-          gh release create "v1.$n" tools/android/MySkyView.apk \
-            --title "MySkyView 1.$n" --latest \
+          read major base < tools/android/version.txt
+          v="$major.$(( $(git rev-list --count HEAD) - base ))"
+          gh release create "v$v" tools/android/MySkyView.apk \
+            --title "MySkyView $v" --latest \
             --notes "Android app built from ${GITHUB_SHA::7}. On your phone, download MySkyView.apk below and open it to install (allow installs from your browser if asked)."

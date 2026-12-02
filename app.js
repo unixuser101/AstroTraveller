@@ -245,6 +245,24 @@
       }
     }
 
+    // celestial poles: the points the sky turns around. In east-north-up they sit due north/south at the latitude's height.
+    const Lp = loc();
+    if (S.layers.stars && Lp) {
+      const cl = Math.cos(Lp.lat * D2R), sl = Math.sin(Lp.lat * D2R);
+      for (const [v, nm, short] of [[[0, cl, sl], 'North celestial pole', 'NCP'], [[0, -cl, -sl], 'South celestial pole', 'SCP']]) {
+        if (v[2] < -0.005) continue;
+        const p = P(v); if (!onScreen(p, 10)) continue;
+        const s = 7 * DPR;
+        ctx.strokeStyle = 'rgba(150,190,255,0.7)'; ctx.lineWidth = 1.2 * DPR;
+        ctx.beginPath(); ctx.moveTo(p.x - s, p.y); ctx.lineTo(p.x + s, p.y); ctx.moveTo(p.x, p.y - s); ctx.lineTo(p.x, p.y + s); ctx.stroke();
+        ctx.beginPath(); ctx.arc(p.x, p.y, s * 0.6, 0, 2 * Math.PI); ctx.stroke();
+        softLabel(short, p.x + s + 3 * DPR, p.y + s + 8 * DPR, 'rgba(150,190,255,0.8)', fs(10), 4);
+        hits.push({ x: p.x, y: p.y, r: 30 * DPR, kind: 'pole', name: nm, v });
+        // its label sits below-right, away from Polaris's name, so tapping "NCP" always gets the pole
+        hits.push({ x: p.x + s + 13 * DPR, y: p.y + s + 4 * DPR, r: 16 * DPR, kind: 'pole', name: nm, v, exact: true });
+      }
+    }
+
     // constellation names
     if (S.layers.constNames) {
       for (const c of constNames) {
@@ -741,10 +759,33 @@
 
   // ---------- Wikipedia ----------
   // The article title to look up: Messier / NGC / IC / Caldwell numbers are reliable article names; otherwise the name.
+  // Right ascension / declination (J2000, as in star charts) plus altitude/azimuth, for the info box.
+  function coordText(b) {
+    if (b.kind === 'pole') return `Dec ${b.name.startsWith('North') ? '+' : '−'}90° · Alt ${Sky.enuToAzAlt(b.v).alt.toFixed(1)}° Az ${Sky.enuToAzAlt(b.v).az.toFixed(1)}°`;
+    const q = Sky.mulMtV(M, b.v), ra = ((Math.atan2(q[1], q[0]) * R2D + 360) % 360) / 15, dec = Math.asin(clamp(q[2], -1, 1)) * R2D;
+    let h = Math.floor(ra), mi = Math.round((ra - h) * 600) / 10; if (mi >= 60) { mi = 0; h = (h + 1) % 24; }
+    const ad = Math.abs(dec); let dd = Math.floor(ad), dm = Math.round((ad - dd) * 60); if (dm >= 60) { dm = 0; dd++; }
+    const a = Sky.enuToAzAlt(b.v);
+    return `RA ${h}h ${mi.toFixed(1)}m · Dec ${dec < 0 ? '−' : '+'}${dd}° ${String(dm).padStart(2, '0')}′ (J2000)<br>Alt ${a.alt.toFixed(1)}° · Az ${a.az.toFixed(1)}°`;
+  }
+  function poleText(b) {
+    const north = b.name.startsWith('North');
+    let t = `<br>The whole sky turns around this point once a day. Its height above the horizon equals your latitude.`;
+    const want = north ? 'Polaris' : 'Sigma Octantis';
+    for (const [i, n] of starName) if (n === want) {
+      const sv = Sky.mulMV(M, [starVec[i * 3], starVec[i * 3 + 1], starVec[i * 3 + 2]]);
+      const d = Math.acos(clamp(sv[0] * b.v[0] + sv[1] * b.v[1] + sv[2] * b.v[2], -1, 1)) * R2D;
+      t += `<br>${want} is ${d.toFixed(2)}° from it.`;
+    }
+    if (north) t += `<br>Line an equatorial mount's polar axis up here.`;
+    else t += `<br>No bright star marks it: Sigma Octantis (mag 5.4) is the nearest faint one.`;
+    return t;
+  }
   function wikiQuery(b) {
     const n = b.name || '';
     if (b.kind === 'planet' || b.kind === 'star') return n === 'Star' ? null : n === 'Mercury' ? 'Mercury (planet)' : n;
     if (b.kind === 'moon') return 'Moon';
+    if (b.kind === 'pole') return 'Celestial pole';
     if (b.kind === 'con') return n + ' (constellation)';
     let m = n.match(/\bM ?(\d+)\b/); if (m) return 'Messier ' + m[1];
     m = n.match(/\b(NGC|IC) ?(\d+)\b/); if (m) return m[1] + ' ' + m[2];
@@ -1070,7 +1111,7 @@
   function tap(x, y) {
     let best = null, bd = 1e9;
     // Stars, planets and the Moon are points, so they win over a big deep-sky circle when the tap is close to them.
-    for (const h of hits) { const d = Math.hypot(h.x - x, h.y - y), sc = h.kind === 'dso' ? d * 1.6 : d; if (d < h.r && sc < bd) { bd = sc; best = h; } }
+    for (const h of hits) { const d = Math.hypot(h.x - x, h.y - y), sc = h.kind === 'dso' ? d * 1.6 : h.exact ? d * 0.3 : d; if (d < h.r && sc < bd) { bd = sc; best = h; } }
     if (!best) { closePopup(); selected = null; dirty = true; return; }
     showInfo(best);
   }
@@ -1082,6 +1123,8 @@
     const pp = best.kind === 'planet' ? planetPanel(best.name) : null;
     if (pp) txt += pp.html;
     if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
+    if (best.kind === 'pole') txt += poleText(best);
+    if (best.kind !== 'con') txt += `<br><span class="small">${coordText(best)}</span>`;
     if (best.kind === 'dso' || best.kind === 'star') {
       // which constellation it's in
       const q = Sky.mulMtV(M, best.v), raH = ((Math.atan2(q[1], q[0]) * R2D + 360) % 360) / 15, dec = Math.asin(clamp(q[2], -1, 1)) * R2D;
@@ -1181,7 +1224,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '15 (2 Dec 2026: tappable stars)';
+  const APP_VERSION = '2.0 (2 Dec 2026: celestial poles, coordinates)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

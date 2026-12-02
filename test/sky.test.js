@@ -289,4 +289,16 @@ ok('plan ahead: trips from a calendar file (.ics)', () => {
   assert.deepStrictEqual(S.placeQueries('Valle Escondido, Boquete, Panama').slice(0, 3), ['Boquete', 'Panama', 'Valle Escondido']);
   assert.deepStrictEqual(S.placeQueries('NORN Riverside, Bangkok').slice(0, 2), ['NORN Riverside', 'Bangkok']);
 });
+ok('plan ahead: example trip (San Blas shooting list) matches the sky', () => {
+  const E = require(path.join(__dirname, '..', 'example-trip.js'));
+  assert.strictEqual(Object.keys(E.list).length, E.nights);
+  for (const [ymd, night] of Object.entries(E.list)) for (const x of night.slots) {
+    const o = E.objects[x[2]]; assert(o, x[2] + ' has coordinates');
+    const [h, m] = x[0].split(':').map(Number), [y, mo, d] = ymd.split('-').map(Number);
+    const t = new Date(Date.UTC(y, mo - 1, d + (h < 12 ? 1 : 0), h - E.place.utcOffset, m));
+    const alt = S.enuToAzAlt(S.mulMV(S.eqjToEnu(t, E.place.lat, E.place.lon, 0), S.raDecToVec(o[0], o[1]))).alt;
+    near(alt, parseFloat(x[6]), 1.5, `${ymd} ${x[0]} ${x[3]} start altitude`);
+  }
+  for (const b of E.backups) assert(E.objects[b[2]], b[2] + ' has coordinates');
+});
 console.log(`\n${n} tests passed`);

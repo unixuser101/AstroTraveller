@@ -96,7 +96,7 @@
   table.plan { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
   table.plan th { text-align: left; color: var(--dim); font-weight: 500; padding: 4px 3px; border-bottom: 1px solid var(--line); }
   table.plan td { padding: 7px 3px; border-bottom: 1px solid var(--line); vertical-align: top; }
-  table.plan tr[data-n] { cursor: pointer; }
+  table.plan tr[data-n], table.plan tr[data-e] { cursor: pointer; }
   table.plan tr.top td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   table.plan tr.sel td { background: rgba(255,207,110,.08); }
   .good { color: #8fe39a; } .meh { color: #ffcf6e; } .bad { color: #ff9c8c; }
@@ -231,6 +231,8 @@
   <button id="planImport" style="width:100%;padding:10px;margin:4px 0">Import a trip from a calendar file (.ics)</button>
   <input type="file" id="planFile" hidden>
   <ul class="results" id="planTrips"></ul>
+  <div class="row"><span>Show the example trip (San Blas, Panama shooting list)</span><input type="checkbox" id="planExampleOn"></div>
+  <button id="planExample" hidden style="width:100%;padding:10px;margin:4px 0">Load example trip: San Blas Islands, Panama, 17–21 Dec 2026</button>
   <div class="row"><span>Place</span><b id="planPlace" style="text-align:right">–</b></div>
   <div class="row"><span>Latitude</span><input type="number" id="planLat" step="0.01" placeholder="8.78"></div>
   <div class="row"><span>Longitude (E +)</span><input type="number" id="planLon" step="0.01" placeholder="-82.43"></div>
@@ -258,6 +260,7 @@
 <script src="data.js"></script>
 <script src="wmm.js"></script>
 <script src="sky.js"></script>
+<script src="example-trip.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

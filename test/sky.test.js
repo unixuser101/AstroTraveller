@@ -126,4 +126,24 @@ ok('telescope frame outline is centred on the target with the right size', () =>
   near(angSep(o[4], o[20]), 2, 0.02, 'top to bottom 2 deg');
   near(angSep(o[12], o[28]), 4, 0.02, 'right to left 4 deg');
 });
+ok('frame rotation and equatorial alignment', () => {
+  const t = S.azAltToEnu(150, 40);
+  const a = S.frameOutline(t, 4, 2, 8), b = S.frameOutline(t, 4, 2, 8, null, 90);
+  // rotating 90 deg clockwise: the frame's top edge now faces right (higher azimuth), its right edge faces down
+  near(angSep(b[4], b[20]), 2, 0.02, 'size kept');
+  const top = S.enuToAzAlt(b[4]), rightMid = S.enuToAzAlt(b[12]);
+  near(top.alt, 40, 0.1, 'top edge now level with centre'); assert(top.az > 150, 'top edge now to the right');
+  assert(rightMid.alt < 39, 'right edge now below'); assert(S.enuToAzAlt(a[4]).alt > 40.9, 'unrotated top is above');
+  // equatorial: top-middle of the frame lies towards the celestial pole
+  const pole = S.raDecToVec(0, 90), tv = S.raDecToVec(83.8, -5.4), f = S.frameOutline(tv, 2, 1, 8, pole);
+  assert(S.dot(f[4], pole) > S.dot(f[20], pole), 'top is nearer the pole');
+});
+
+ok('RA/Dec formatting and target pictures', () => {
+  assert.strictEqual(S.fmtRaDec(10.685, 41.269), 'RA 00h42.7m  Dec +41°16′');
+  assert.strictEqual(S.fmtRaDec(83.82, -5.39), 'RA 05h35.3m  Dec −5°23′');
+  const m31 = S.TARGETS.find((x) => x[0].startsWith('Andromeda'));
+  const im = S.targetImage({ ra: m31[1], dec: m31[2], maj: m31[3] });
+  near(im.fov, 4.8, 1e-9, 'fov'); assert(im.url.includes('ra=10.685') && im.url.includes('fov=4.80'));
+});
 console.log(`\n${n} tests passed`);

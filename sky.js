@@ -284,11 +284,19 @@
   }
   // Outline of a rectangular field (widthDeg across, heightDeg up/down along the local vertical) centred on
   // ENU unit vector t. Returns closed list of ENU vectors, with n points per side.
-  function frameOutline(t, widthDeg, heightDeg, n) {
-    let up = [-t[2] * t[0], -t[2] * t[1], 1 - t[2] * t[2]];
-    if (Math.hypot(up[0], up[1], up[2]) < 1e-6) up = [0, 1, 0];
+  // upHint: the direction that is "up" for the frame before rotation (default the zenith [0,0,1] for an
+  // alt-az mount; pass the celestial pole for an equatorial mount). rotDeg turns the frame clockwise.
+  function frameOutline(t, widthDeg, heightDeg, n, upHint, rotDeg) {
+    const z = upHint || [0, 0, 1], k = dot(z, t);
+    let up = [z[0] - k * t[0], z[1] - k * t[1], z[2] - k * t[2]];
+    if (Math.hypot(up[0], up[1], up[2]) < 1e-6) up = Math.abs(t[1]) < 0.9 ? [-t[1] * t[0], 1 - t[1] * t[1], -t[1] * t[2]] : [1 - t[0] * t[0], -t[0] * t[1], -t[0] * t[2]];
     up = norm(up);
-    const right = cross(t, up);
+    let right = cross(t, up);
+    if (rotDeg) {
+      const c = Math.cos(rotDeg * D2R), sn = Math.sin(rotDeg * D2R);
+      const u2 = up.map((x, i) => x * c + right[i] * sn);
+      right = right.map((x, i) => x * c - up[i] * sn); up = u2;
+    }
     const tw = Math.tan(widthDeg * D2R / 2), th = Math.tan(heightDeg * D2R / 2);
     const pt = (a, b) => norm([t[0] + a * tw * right[0] + b * th * up[0], t[1] + a * tw * right[1] + b * th * up[1], t[2] + a * tw * right[2] + b * th * up[2]]);
     const out = [];
@@ -299,12 +307,38 @@
   }
 
 
+  // Large imaging targets for smart telescopes: [name, RA deg, Dec deg (J2000), major x minor (deg), PA (deg N->E)]
+  const TARGETS = [
+    ['Andromeda Galaxy M31', 10.685, 41.269, 3.2, 1.0, 35], ['Triangulum Galaxy M33', 23.462, 30.660, 1.2, 0.7, 23],
+    ['Pleiades M45', 56.75, 24.12, 2.0, 2.0, 0], ['Heart Nebula IC 1805', 38.2, 61.45, 2.5, 2.0, 0],
+    ['Soul Nebula IC 1848', 42.8, 60.4, 2.5, 1.7, 90], ['Double Cluster', 34.75, 57.14, 1.0, 0.5, 70],
+    ['California Nebula', 60.15, 36.37, 2.5, 0.7, 125], ['Orion Nebula M42', 83.82, -5.39, 1.1, 1.0, 0],
+    ['Horsehead & Flame', 85.33, -2.15, 1.5, 1.0, 0], ['Rosette Nebula', 97.98, 4.95, 1.3, 1.3, 0],
+    ['M81 & M82', 148.95, 69.37, 1.0, 0.5, 0], ['Leo Triplet', 169.9, 13.25, 0.8, 0.6, 0],
+    ['Carina Nebula', 161.26, -59.87, 2.0, 2.0, 0], ['Lagoon & Trifid M8/M20', 270.8, -23.7, 1.9, 0.9, 20],
+    ['Eagle Nebula M16', 274.7, -13.8, 0.6, 0.5, 0], ['Omega Nebula M17', 275.2, -16.18, 0.5, 0.4, 0],
+    ['Veil Nebula', 312.75, 30.67, 3.0, 3.0, 0], ['North America & Pelican', 314.2, 44.3, 3.0, 2.0, 90],
+    ["Elephant's Trunk IC 1396", 324.75, 57.5, 3.0, 2.5, 0], ['Large Magellanic Cloud', 80.89, -69.76, 10.8, 9.2, 170],
+    ['Small Magellanic Cloud', 13.19, -72.83, 5.3, 3.4, 45],
+  ];
+  // Survey picture of a target (DSS2 colour, via CDS hips2fits), north up and east left, square.
+  function targetImage(t) {
+    const fov = Math.max(t.maj * 1.5, 0.6);
+    return { fov, url: `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&width=512&height=512&projection=TAN&fov=${fov.toFixed(2)}&ra=${t.ra}&dec=${t.dec}&format=jpg` };
+  }
+  function fmtRaDec(raDeg, decDeg) {
+    const h = wrap360(raDeg) / 15, hh = Math.floor(h), mm = (h - hh) * 60;
+    const sg = decDeg < 0 ? '−' : '+', d = Math.abs(decDeg), dd = Math.floor(d), dm = Math.round((d - dd) * 60);
+    const [D, Mn] = dm === 60 ? [dd + 1, 0] : [dd, dm];
+    return `RA ${String(hh).padStart(2, '0')}h${mm.toFixed(1).padStart(4, '0')}m  Dec ${sg}${D}°${String(Mn).padStart(2, '0')}′`;
+  }
+
   const api = {
     D2R, R2D, wrap360, clamp, dot, cross, norm, raDecToVec, azAltToEnu, enuToAzAlt,
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, TARGETS, targetImage, fmtRaDec,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

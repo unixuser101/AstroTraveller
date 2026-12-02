@@ -9,14 +9,14 @@
   const LAYERS = [
     ['milkyway', 'Milky Way'], ['moon', 'Moon'], ['planets', 'Planets'], ['stars', 'Stars'],
     ['starNames', 'Star names'], ['constLines', 'Constellation lines'], ['constNames', 'Constellation names'],
-    ['dso', 'Showpiece objects'], ['horizon', 'Compass points'], ['grid', 'Altitude grid'],
+    ['dso', 'Showpiece objects'], ['targets', 'Imaging targets'], ['pictures', 'Target pictures'], ['horizon', 'Compass points'], ['grid', 'Altitude grid'],
   ];
   const DEFAULTS = {
     view: 'S', fov: 90, night: false, limitStars: true,
     layers: { milkyway: true, moon: true, planets: true, stars: true, starNames: true, constLines: true,
-      constNames: false, dso: true, horizon: true, grid: false },
+      constNames: false, dso: true, targets: true, pictures: true, horizon: true, grid: false },
     bortleManual: false, bortleValue: 3, locManual: false, mLat: null, mLon: null, corr: 0, lastFix: null,
-    scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null,
+    scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz',
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
   S.layers = Object.assign({}, DEFAULTS.layers, S.layers);
@@ -43,6 +43,7 @@
   }
   const constLines = Object.values(SKYDATA.lines).map((segs) => segs.map((seg) => seg.map(([ra, dec]) => Sky.raDecToVec(ra, dec))));
   const constNames = SKYDATA.constNames.map(([name, ra, dec, rank]) => ({ name, rank, v: Sky.raDecToVec(ra, dec) }));
+  const targets = Sky.TARGETS.map(([name, ra, dec, maj, min, pa]) => ({ name, ra, dec, maj, min, pa, v: Sky.raDecToVec(ra, dec) }));
   const dsos = Sky.DSO.map(([name, raH, dec, need, maj, min, pa]) => ({ name, need, maj, min, pa, v: Sky.raDecToVec(raH * 15, dec) }));
 
   // Milky Way 0.5 deg grid of levels 0..5
@@ -257,21 +258,17 @@
         // True apparent size and position angle once zoomed in far enough, else a small marker
         const rx = o.maj / 2 * D2R * k, ry = o.min / 2 * D2R * k;
         let rot = 0.5, ex = 7 * DPR, ey = 4.5 * DPR;
-        if (rx > ex) {
-          const e = Sky.mulMV(M, o.v), np = [-o.v[0] * o.v[2], -o.v[1] * o.v[2], 1 - o.v[2] * o.v[2]]; // towards the celestial pole
-          const q = P(Sky.norm([e[0] + Sky.mulMV(M, np)[0] * 0.01, e[1] + Sky.mulMV(M, np)[1] * 0.01, e[2] + Sky.mulMV(M, np)[2] * 0.01]));
-          const north = q ? Math.atan2(q.y - p.y, q.x - p.x) : -Math.PI / 2;
-          // PA is measured from north towards east; on a sky view east is anticlockwise from north
-          const east = Sky.mulMV(M, Sky.norm(Sky.cross([0, 0, 1], o.v)));
-          const qe = P(Sky.norm([e[0] + east[0] * 0.01, e[1] + east[1] * 0.01, e[2] + east[2] * 0.01]));
-          const sgn = qe ? Math.sign(Math.sin(Math.atan2(qe.y - p.y, qe.x - p.x) - north)) || -1 : -1;
-          rot = north + sgn * (o.pa || 0) * D2R; ex = rx; ey = ry;
-        }
+        const ax = rx > ex ? localAxes(o.v, P) : null;
+        if (ax) { rot = paAngle(ax, o.pa); ex = rx; ey = ry; }
         ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(ex, 2), Math.max(ey, 2), rot, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
         softLabel(o.name, p.x + 10 * DPR, p.y + 4 * DPR, visible ? 'rgba(150,220,180,0.9)' : 'rgba(150,220,180,0.4)', fs(11), visible ? 6 : 2);
         hits.push({ x: p.x, y: p.y, r: 24 * DPR, kind: 'dso', name: o.name, visible, need: o.need, maj: o.maj, min: o.min, v });
       }
     }
+
+    // imaging targets: survey pictures and true-size outlines
+    // Only once a telescope is chosen or you zoom in, to keep the wide view uncluttered
+    if (S.layers.targets && (S.scope || S.fov <= 40)) drawTargets(P, onScreen, enu, k, fs);
 
     // planets and Moon
     for (const b of bodies) {
@@ -324,6 +321,52 @@
     renderHint();
   }
 
+  // Screen position of a J2000 direction and the screen vectors (px) for 1 degree north and 1 degree east.
+  function localAxes(eqv, P) {
+    const p = P(Sky.mulMV(M, eqv)); if (!p) return null;
+    const nDir = Sky.norm([-eqv[0] * eqv[2], -eqv[1] * eqv[2], 1 - eqv[2] * eqv[2]]);
+    const eDir = Sky.norm(Sky.cross([0, 0, 1], eqv));
+    const off = (d) => { const q = P(Sky.mulMV(M, Sky.norm([eqv[0] + d[0] * 0.01, eqv[1] + d[1] * 0.01, eqv[2] + d[2] * 0.01]))); return q ? [(q.x - p.x) / (0.01 * R2D), (q.y - p.y) / (0.01 * R2D)] : null; };
+    const n = off(nDir), e = off(eDir);
+    return n && e ? { p, n, e } : null;
+  }
+  // Canvas angle of a position angle (deg, north through east)
+  const paAngle = (ax, pa) => { const r = (pa || 0) * D2R; return Math.atan2(ax.n[1] * Math.cos(r) + ax.e[1] * Math.sin(r), ax.n[0] * Math.cos(r) + ax.e[0] * Math.sin(r)); };
+
+  const pics = new Map(); // url -> Image
+  function picture(url) {
+    let im = pics.get(url);
+    if (!im) { im = new Image(); im.decoding = 'async'; im.onload = () => { dirty = true; }; im.onerror = () => { im.failed = true; }; im.src = url; pics.set(url, im); }
+    return im.complete && im.naturalWidth && !im.failed ? im : null;
+  }
+  function drawTargets(P, onScreen, enu, k, fs) {
+    const showPics = S.layers.pictures && S.fov <= 40;
+    for (const t of targets) {
+      const v = enu(t.v); if (v[2] < 0.02) continue;
+      const p = P(v); const rpx = t.maj / 2 * D2R * k; if (!onScreen(p, rpx + 20)) continue;
+      const ax = localAxes(t.v, P); if (!ax) continue;
+      if (showPics) {
+        const ti = Sky.targetImage(t), im = picture(ti.url);
+        if (im) {
+          // Image: north up, east left, ti.fov degrees across. Map pixel (u, v) -> screen.
+          const s = ti.fov / im.naturalWidth;
+          ctx.save(); ctx.globalAlpha = 0.9; ctx.globalCompositeOperation = 'screen';
+          ctx.setTransform(-ax.e[0] * s, -ax.e[1] * s, -ax.n[0] * s, -ax.n[1] * s,
+            ax.p.x + (ax.e[0] + ax.n[0]) * ti.fov / 2, ax.p.y + (ax.e[1] + ax.n[1]) * ti.fov / 2);
+          ctx.drawImage(im, 0, 0);
+          ctx.restore();
+        }
+      }
+      if (rpx > 6 * DPR) {
+        ctx.strokeStyle = 'rgba(170,190,255,0.55)'; ctx.lineWidth = 1.1 * DPR; ctx.setLineDash([5 * DPR, 4 * DPR]);
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, rpx, Math.max(t.min / 2 * D2R * k, 2), paAngle(ax, t.pa), 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+      }
+      const dup = S.layers.dso && dsos.some((o) => Sky.dot(o.v, t.v) > Math.cos(0.3 * D2R));
+      if (!dup || rpx > 6 * DPR) softLabel(t.name, p.x + Math.max(rpx * 0.7, 8 * DPR), p.y - Math.max(rpx * 0.7, 8 * DPR), 'rgba(170,190,255,0.85)', fs(11), 4);
+      hits.push({ x: p.x, y: p.y, r: Math.max(24 * DPR, Math.min(rpx, 80 * DPR)), kind: 'dso', target: true, name: t.name, maj: t.maj, min: t.min, v });
+    }
+  }
+
   // ---------- smart telescope frame ----------
   const currentScope = () => Sky.SCOPES.find((x) => x.id === S.scope) || null;
   const camWhich = (sc) => (S.scopeCam === 'wide' && sc.wide ? 'wide' : 'tele');
@@ -332,6 +375,14 @@
     const f = Sky.scopeFov(sc, camWhich(sc));
     const portrait = S.scopeOrient === 'auto' ? sc.portrait : S.scopeOrient === 'portrait';
     return portrait ? { w: f.short, h: f.long } : { w: f.long, h: f.short };
+  }
+  let lastFrameCentre = null, lastCoordText = '';
+  // Frame "up" before rotation: the zenith for an alt-az mount, the celestial pole for an equatorial one.
+  const frameUp = () => (S.scopeMount === 'eq' && M ? Sky.mulMV(M, [0, 0, (loc() && loc().lat < 0) ? -1 : 1]) : null);
+  function frameCoordText() {
+    if (!lastFrameCentre || !M) return '';
+    const e = Sky.mulMtV(M, lastFrameCentre), a = Sky.enuToAzAlt(lastFrameCentre);
+    return `${Sky.fmtRaDec(Math.atan2(e[1], e[0]) * R2D, Math.asin(clamp(e[2], -1, 1)) * R2D)}  ·  Alt ${a.alt.toFixed(1)}° Az ${a.az.toFixed(1)}°`;
   }
   function frameTarget(cam) {
     if (S.frameLock && M) return Sky.mulMV(M, S.frameLock.v);
@@ -342,8 +393,13 @@
     const d = scopeDims(sc), t = frameTarget(cam);
     const cx = W / 2, cy = H / 2;
     ctx.strokeStyle = 'rgba(255,120,120,0.9)'; ctx.lineWidth = 1.6 * DPR;
-    polyline(Sky.frameOutline(t, d.w, d.h, 12), cam, k);
-    const top = Sky.project(Sky.frameOutline(t, d.w, d.h, 2)[1], cam);
+    const up = frameUp();
+    polyline(Sky.frameOutline(t, d.w, d.h, 12, up, S.scopeRot), cam, k);
+    // small tick on the frame's top edge so the rotation is readable
+    const fo = Sky.frameOutline(t, d.w, d.h, 2, up, S.scopeRot), top = Sky.project(fo[1], cam);
+    if (top) { ctx.fillStyle = 'rgba(255,120,120,0.9)'; ctx.beginPath(); ctx.arc(cx + top.x * k, cy - top.y * k, 3 * DPR, 0, 2 * Math.PI); ctx.fill(); }
+    lastFrameCentre = t;
+    const ct = frameCoordText(); if (ct !== lastCoordText) { lastCoordText = ct; $('scopeCoord').textContent = ct; }
     if (top) {
       ctx.textAlign = 'center';
       label(`${scopeTitle(sc)}${S.frameLock ? ' · ' + S.frameLock.name : ''}`, cx + top.x * k, cy - top.y * k - 6 * DPR, 'rgba(255,140,140,0.95)', 'bold ' + Math.round(12 * DPR) + 'px system-ui, sans-serif');
@@ -355,8 +411,10 @@
     $('scopeBar').hidden = !sc;
     if (!sc) return;
     const d = scopeDims(sc);
-    $('scopeLbl').textContent = `${scopeTitle(sc)} ${d.w.toFixed(1)}°×${d.h.toFixed(1)}°` + (S.frameLock ? ` on ${S.frameLock.name}` : '');
+    $('scopeLbl').textContent = `${scopeTitle(sc)} ${d.w.toFixed(1)}°×${d.h.toFixed(1)}°` + (S.frameLock ? ` on ${S.frameLock.name}` : '') +
+      (S.scopeRot ? ` · rot ${S.scopeRot > 0 ? '+' : ''}${S.scopeRot}°` : '') + (S.scopeMount === 'eq' ? ' · EQ' : '');
     $('scopeFree').hidden = !S.frameLock;
+    $('scopeCoord').textContent = frameCoordText();
   }
   function zoomToFrame() {
     const sc = currentScope(); if (!sc) return;
@@ -637,7 +695,7 @@
     let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az)}° (${compass(a.az)})`;
     if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
     if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
-    if (best.kind === 'dso') txt += `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}` + fitText(best);
+    if (best.kind === 'dso') txt += (best.target ? `<br>Size about ${best.maj}°×${best.min}°` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
     if (currentScope()) txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>`;
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     txt += `<br><button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
@@ -678,6 +736,30 @@
   $('scopeSel').onchange = () => { S.scope = $('scopeSel').value; if (!S.scope) S.frameLock = null; save(); renderCamSel(); renderScopeBar(); dirty = true; };
   $('scopeOrient').onchange = () => { S.scopeOrient = $('scopeOrient').value; save(); renderScopeBar(); dirty = true; };
   $('scopeZoom').onclick = zoomToFrame;
+  const setRot = (r) => { S.scopeRot = ((Math.round(r) + 540) % 360) - 180; if (S.scopeRot === -180) S.scopeRot = 180; $('scopeRot').value = S.scopeRot; $('scopeRotLbl').textContent = S.scopeRot + '°'; save(); renderScopeBar(); dirty = true; };
+  $('rotL').onclick = () => setRot((S.scopeRot || 0) - 15);
+  $('rotR').onclick = () => setRot((S.scopeRot || 0) + 15);
+  $('scopeRot').value = S.scopeRot || 0; $('scopeRotLbl').textContent = (S.scopeRot || 0) + '°';
+  $('scopeRot').oninput = () => setRot(+$('scopeRot').value);
+  $('scopeMount').value = S.scopeMount || 'altaz';
+  $('scopeMount').onchange = () => { S.scopeMount = $('scopeMount').value; save(); renderScopeBar(); dirty = true; };
+  // Download every target picture so they are there at a dark site with no signal.
+  $('picsDl').onclick = async () => {
+    const list = targets.map((t) => Sky.targetImage(t).url);
+    let ok = 0, fail = 0;
+    $('picsDl').disabled = true;
+    const c = 'caches' in window ? await caches.open('myskyview-img') : null;
+    for (const url of list) {
+      try {
+        if (c && await c.match(url)) { ok++; } else {
+          const r = await fetch(url, { mode: 'no-cors' });
+          if (c) await c.put(url, r); ok++;
+        }
+      } catch (e) { fail++; }
+      $('picsStatus').textContent = `Saved ${ok} of ${list.length}${fail ? `, ${fail} failed (are you online?)` : ''}`;
+    }
+    $('picsDl').disabled = false;
+  };
   $('scopeFree').onclick = () => { S.frameLock = null; save(); renderScopeBar(); dirty = true; };
   renderCamSel(); renderScopeBar();
 

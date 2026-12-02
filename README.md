@@ -33,6 +33,12 @@ Open **https://unixuser101.github.io/MySkyView/** in Chrome on Android and choos
 
 Pick **Camera → Wide-angle** for models that have one, to frame Milky Way shots.
 
+Frame tools:
+- The frame centre's **RA/Dec (J2000) and Alt/Az** are shown under the telescope name, live as you move.
+- **⟲ ⟳** rotate the frame in 15° steps (or use the Frame rotation slider in Layers). A dot marks the frame's top edge.
+- **Mount mode**: Alt-az keeps the frame level with the horizon (how Seestar and DWARF normally run); Equatorial lines the frame's top up with the celestial pole (EQ mode).
+- **Imaging targets**: about 20 large targets (M31, M33, Pleiades, Heart, Soul, California, Orion, Horsehead, Rosette, M81/82, Carina, Lagoon/Trifid, Veil, North America, Elephant's Trunk, Magellanic Clouds…) are outlined at true size and angle once you pick a telescope or zoom in. With **Target pictures** on, a real survey photo (Digitized Sky Survey colour, via the CDS hips2fits service) is laid under the outline at the right size and orientation, so you can see straight away whether one frame covers it or you need a mosaic. Pictures load when online; use **Download** in Layers before a trip to keep them for offline use. Tapping a target also estimates the mosaic size.
+
 Fields of view are worked out from focal length and sensor size where those are published, otherwise split from the published diagonal assuming a 16:9 frame (S30 Plus, DWARF mini wide, Draco wide). They agree with the makers' figures to within about 0.05° for the telephoto cameras; the wide-angle figures are less certain (a few degrees). Single frame, no mosaic.
 
 Planets are drawn in gold, the Moon with its real phase, and showpieces (M31, Pleiades, Orion Nebula, Double Cluster and so on) as green ovals: solid if your sky should show them, dashed if they need darker skies.
@@ -59,5 +65,6 @@ Plain HTML/JS, no build step. `npm test` runs the maths tests (`node test/sky.te
 - Towns: [Natural Earth](https://www.naturalearthdata.com/) populated places (public domain).
 - Ephemerides: Astronomy Engine by Don Cross (MIT), bundled in `vendor/`.
 - Magnetic declination: World Magnetic Model WMM2025 (NOAA/BGS, public domain).
+- Target pictures (fetched at run time, not stored in this repo): Digitized Sky Survey II colour images via the [CDS hips2fits](https://alasky.cds.unistra.fr/hips-image-services/hips2fits) service. The DSS was produced at the Space Telescope Science Institute; please see its acknowledgement terms.
 
 Everything runs on the phone; no data leaves it.

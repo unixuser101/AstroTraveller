@@ -56,6 +56,13 @@
   .chips button { padding: 6px 12px; }
   .chips button.on { border-color: var(--accent); color: var(--accent); }
   #findQ { font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: #0b0f1a; color: inherit; }
+  #wikiPanel { position: fixed; inset: 0; z-index: 50; background: #fff; display: flex; flex-direction: column; }
+  #wikiBar { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--panel);
+    padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; }
+  #wikiBar b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #wikiBar button { padding: 8px 16px; }
+  #wikiOff { padding: 16px; color: #333; }
+  #wikiFrame { flex: 1; border: 0; width: 100%; background: #fff; }
   #hint { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--panel);
     padding: 14px 18px; border-radius: 14px; max-width: 86vw; text-align: center; display: none; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 78vh; overflow-y: auto; background: var(--panel);
@@ -79,7 +86,7 @@
   ul.vis li { margin: 3px 0; }
   a { color: #9fc3ff; }
   /* Night vision: everything through a red filter */
-  #redFilter { position: fixed; inset: 0; pointer-events: none; z-index: 10; background: #ff0000; mix-blend-mode: multiply; display: none; }
+  #redFilter { position: fixed; inset: 0; pointer-events: none; z-index: 60; background: #ff0000; mix-blend-mode: multiply; display: none; }
   html.night #redFilter { display: block; }
 </style>
 </head>
@@ -127,6 +134,12 @@
 </div>
 
 <div id="hint"></div>
+
+<div id="wikiPanel" hidden>
+  <div id="wikiBar"><b id="wikiTitle">Wikipedia</b><a id="wikiExt" class="small" target="_blank" rel="noopener" style="color:var(--dim);margin-left:auto">Open in browser</a><button id="wikiClose">Close</button></div>
+  <p id="wikiOff" class="small" hidden>Wikipedia needs an internet connection.</p>
+  <iframe id="wikiFrame" title="Wikipedia" referrerpolicy="no-referrer"></iframe>
+</div>
 
 <section class="sheet" id="layersSheet" aria-label="Layers">
   <h2>Show on the sky <button class="close" data-close>Done</button></h2>

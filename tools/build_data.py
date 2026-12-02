@@ -99,6 +99,7 @@ for f in J('messier.json')['features']:
 # Every Messier and Caldwell object, then the best of the rest for small smart telescopes: bright and large
 # (score = magnitude - 2*log10(size in arcmin); lower is better). [label, RA, Dec, major deg, minor deg, PA, type, mag]
 catalog = []
+search = []
 if ongc:
     rows = []
     for fn in ('NGC.csv', 'addendum.csv'):
@@ -120,6 +121,29 @@ if ongc:
         m = re.match(r'([A-Za-z]+)0*(\d+)$', name)
         return f'{m.group(1)} {m.group(2)}' if m else name
     picked = {}
+    # Search index: every reasonably bright object, with all its names. [names joined by '|', RA, Dec, major deg, type]
+    IDS = re.compile(r'^(C|Mel|Cr|Sh2|B|LDN|LBN|vdB|Abell|Tr|Stock|Col|UGC|PGC|Arp|Barnard)\b')
+    search = []
+    for r in rows:
+        t = r['Type']
+        if t not in KEEP or not r['RA']: continue
+        maj = num(r['MajAx'])
+        mag = num(r['V-Mag']) if num(r['V-Mag']) is not None else (num(r['B-Mag']) - 0.8 if num(r['B-Mag']) is not None else None)
+        names = [nice(r['Name'])]
+        if r['M']: names.append(f"M {int(r['M'])}")
+        for col in ('NGC', 'IC'):
+            for x in (r[col] or '').split(','):
+                if x.strip(): names.append(nice((col if col == 'IC' else 'NGC') + x.strip()))
+        for x in (r['Identifiers'] or '').split(','):
+            x = x.strip()
+            if IDS.match(x) and not x.startswith(('UGC', 'PGC')): names.append(re.sub(r'^C 0*', 'C ', x))
+        common = [x.strip() for x in (r['Common names'] or '').split(',') if x.strip()]
+        names += common
+        if mag is None and not common and len(names) == 1: continue
+        if mag is not None and mag > 12.5 and not common and not r['M']: continue
+        names = list(dict.fromkeys(names))
+        search.append(['|'.join(names), round(hms(r['RA'], True), 3), round(hms(r['Dec'], False), 3), round((maj or 1) / 60, 3), KEEP[t]])
+    print('search index', len(search))
     for r in rows:
         t = r['Type']
         if t not in KEEP or not r['RA']: continue
@@ -128,7 +152,7 @@ if ongc:
         mnum = int(r['M']) if r['M'] else (int(r['Name'][1:]) if re.fullmatch(r'M\d+', r['Name']) else None)
         cal = re.findall(r'(?:^|,)C (\d+)', r['Identifiers'] or '') or ([r['Name'][1:]] if re.fullmatch(r'C\d+', r['Name']) else [])
         cnum = int(cal[0]) if cal else None
-        common = (r['Common names'] or '').split(',')[0].strip()
+        common = next((x.strip() for x in (r['Common names'] or '').split(',') if x.strip() and not x.strip().startswith('Amas')), '')
         must = mnum is not None or cnum is not None
         if not maj or (mag is None and not must and not common): continue
         # Too small to be worth framing with a 1-4 degree field, unless it is a catalogue classic
@@ -155,7 +179,7 @@ with open(out, 'w', encoding='utf-8') as fh:
              '// the HYG database, CC BY-SA), OpenNGC (CC BY-SA 4.0, Mattia Verga), Natural Earth populated places (public domain).\n')
     fh.write('const SKYDATA = ' + json.dumps({
         'stars': flat, 'starNames': named, 'lines': lines, 'constNames': cnames,
-        'mw': {'w': W, 'h': H, 'rle': mw_b64}, 'cities': cities, 'cityNames': cityNames, 'messier': messier, 'catalog': catalog,
+        'mw': {'w': W, 'h': H, 'rle': mw_b64}, 'cities': cities, 'cityNames': cityNames, 'messier': messier, 'catalog': catalog, 'search': search,
     }, separators=(',', ':'), ensure_ascii=False) + ';\n')
     fh.write("if (typeof module !== 'undefined') module.exports = SKYDATA;\n")
 print('stars', len(stars), 'named', len(named), 'cities', len(cities) // 3, 'mw bytes', len(runs),

@@ -43,6 +43,14 @@
   #scopeMosaic { flex-basis: 100%; font-size: 12px; color: #ffd0d0; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 8px; }
   #scopeMosaic .warn, #hint .warn { color: #ffb347; }
   #scopeLbl { font-size: 13px; color: #ff9c9c; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 8px; }
+  ul.results, ol.best { padding-left: 0; margin: 8px 0; list-style: none; }
+  ol.best { counter-reset: b; }
+  ul.results li, ol.best li { padding: 9px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  ol.best li::before { counter-increment: b; content: counter(b) ". "; color: var(--accent); font-weight: bold; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .chips button { padding: 6px 12px; }
+  .chips button.on { border-color: var(--accent); color: var(--accent); }
+  #findQ { font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: #0b0f1a; color: inherit; }
   #hint { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--panel);
     padding: 14px 18px; border-radius: 14px; max-width: 86vw; text-align: center; display: none; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 78vh; overflow-y: auto; background: var(--panel);
@@ -99,6 +107,7 @@
 </div>
 
 <div id="bottom2">
+  <button id="findBtn">Find</button>
   <button id="layersBtn">Layers</button>
   <button id="infoBtn">Tonight</button>
 </div>
@@ -136,6 +145,18 @@
   <p class="small">With “Target pictures” on (above), 500 targets (all Messier and Caldwell objects, the big northern and southern nebulae and the best NGC/IC galaxies, nebulae and clusters) show a real survey photo at true size when you zoom in, so you can see at a glance whether one frame covers it or you need a mosaic. Pictures come from the Digitized Sky Survey via CDS (Strasbourg) and need a connection the first time.</p>
   <div class="row"><span id="picsStatus">Save them for offline use</span><button id="picsDl" style="padding:6px 12px">Download</button></div>
   <p class="small">Draws the telescope's camera frame (main telephoto camera) on the sky, lined up with the horizon as an alt-az smart telescope sees it. It sits in the middle of the screen (its RA/Dec and Alt/Az are shown under its name); turn it with ⟲ ⟳. Tap an object and choose “Put … frame here” to pin it there. Seestars shoot portrait frames, DWARFs landscape. Models with a second, wide-angle camera can show that instead: handy for framing Milky Way shots.</p>
+</section>
+
+<section class="sheet" id="findSheet" aria-label="Find">
+  <h2>Find <button class="close" data-close>Done</button></h2>
+  <div class="row"><input type="search" id="findQ" placeholder="Name or number: M 31, NGC 7000, IC 434, C 14, Vega, Jupiter…" autocomplete="off" style="flex:1"><button id="findClear" style="padding:6px 10px">Clear</button></div>
+  <ul class="results" id="findList"></ul>
+  <div id="findBest">
+    <h3>Best targets tonight</h3>
+    <div class="chips" id="bestFilters"><button data-f="all">All</button><button data-f="galaxy">Galaxies</button><button data-f="nebula">Nebulae</button><button data-f="cluster">Clusters</button></div>
+    <p class="small" id="bestNote"></p>
+    <div id="bestBody"></div>
+  </div>
 </section>
 
 <section class="sheet" id="infoSheet" aria-label="Tonight">

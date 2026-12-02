@@ -308,6 +308,7 @@
     }
 
     drawScopeFrame(cam, k);
+    drawSelected(P, onScreen, enu, k, cx, cy, fs);
 
     // follow mode reticle and readout
     if (S.view === 'follow') {
@@ -575,11 +576,14 @@
     $('timeLbl').hidden = $('tNow').hidden = tOffsetH === 0;
     $('timeLbl').textContent = (tOffsetH > 0 ? '+' : '') + tOffsetH + 'h ' + fmtT(now());
   }
+  let popupOpen = false;
+  function closePopup() { popupOpen = false; $('hint').style.display = 'none'; }
   function renderHint() {
+    if (popupOpen) return;
     let msg = '';
     if (!loc()) msg = geoErr ? `Location: ${geoErr}.<br>Tap “Bortle” at the top to enter your location by hand.` : 'Getting your location…<br>Allow location access when asked.';
     else if (S.view === 'follow' && !orientCam) msg = sensorOk === null ? 'This phone has no compass sensor, so Follow mode can’t work. Use N / E / S / W.' : 'Waiting for the compass…<br>Hold the phone up and move it in a figure-of-eight if nothing happens.';
-    $('hint').innerHTML = msg; $('hint').style.display = msg ? 'block' : 'none';
+    $('hint').style.top = ''; $('hint').innerHTML = msg; $('hint').style.display = msg ? 'block' : 'none';
   }
 
   // ---------- device orientation (Follow mode) ----------
@@ -632,7 +636,7 @@
   $('nightBtn').onclick = () => { S.night = !S.night; save(); applyNight(); };
 
   // sheets
-  const sheets = ['layersSheet', 'infoSheet', 'bortleSheet'];
+  const sheets = ['layersSheet', 'infoSheet', 'bortleSheet', 'findSheet'];
   function openSheet(id) { sheets.forEach((s) => $(s).classList.toggle('open', s === id)); }
   document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => openSheet(null); });
   $('layersBtn').onclick = () => openSheet('layersSheet');
@@ -698,8 +702,11 @@
     const seen = dsoNow.filter((x) => eff.bortle <= x.o.need), notSeen = dsoNow.filter((x) => eff.bortle > x.o.need);
     h.push('<h3>Naked-eye showpieces up now</h3>' + (seen.length ? '<ul class="vis">' + seen.map((x) => `<li>${x.o.name}: ${where(x.a)}</li>`).join('') + '</ul>' : '<p>None at this sky brightness.</p>') +
       (notSeen.length ? `<p class="small">Up but needs darker skies: ${notSeen.map((x) => `${x.o.name} (Bortle ${x.o.need} or better)`).join(', ')}.</p>` : ''));
+    h.push('<h3>Best targets tonight</h3><div id="tnBest"></div><p><button id="tnMore">More targets and search</button></p>');
     h.push(`<h3>What Bortle ${eff.bortle} looks like</h3><p class="small">${Sky.BORTLE_TEXT[eff.bortle - 1]}</p>`);
     $('infoBody').innerHTML = h.join('');
+    const r = bestRows(8, 'all'); $('tnBest').innerHTML = r.html; wireBest($('tnBest'), r.items);
+    $('tnMore').onclick = () => { $('findQ').value = ''; openSheet('findSheet'); renderFind(); };
   }
   // Where is the Milky Way now: its highest bright part, and the galactic centre.
   function milkyWayNow() {
@@ -720,6 +727,165 @@
     parts.push(gc.alt > 0 ? `The galactic centre (Sagittarius) is ${Math.round(gc.alt)}° up in the ${compass(gc.az)}.` : `The galactic centre (Sagittarius) is below the horizon now; it is best in ${loc().lat >= 0 ? 'summer evenings (June to August)' : 'winter evenings (June to August)'}.`);
     return parts.join(' ');
   }
+
+  // ---------- find: search and tonight's best targets ----------
+  const searchList = Sky.buildSearch(targets, SKYDATA.search);
+  let selected = null; // {name, v (J2000 unit vector)} picked from search or the best-targets list
+  // Yellow ring round the picked object, or an arrow at the screen edge pointing to it.
+  function drawSelected(P, onScreen, enu, k, cx, cy, fs) {
+    if (!selected) return;
+    const e = enu(selected.v), p = e[2] > -0.3 ? P(e) : null;
+    ctx.strokeStyle = '#ffe066'; ctx.fillStyle = '#ffe066'; ctx.lineWidth = 2 * DPR;
+    if (onScreen(p, -10 * DPR)) {
+      const r = Math.max((selected.maj || 0) / 2 * D2R * k + 8 * DPR, 18 * DPR);
+      ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 2 * Math.PI); ctx.stroke();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.beginPath(); ctx.moveTo(p.x + dx * r, p.y + dy * r); ctx.lineTo(p.x + dx * (r + 10 * DPR), p.y + dy * (r + 10 * DPR)); ctx.stroke(); }
+      if (e[2] < 0) { ctx.textAlign = 'center'; label('below horizon', p.x, p.y + r + 22 * DPR, '#ffe066', fs(12)); ctx.textAlign = 'left'; }
+      return;
+    }
+    // Off screen: arrow from the centre towards it. Use the projected point if there is one, else the camera's sense of left/right.
+    const cam = camera(); if (!cam) return;
+    let dx, dy;
+    if (p) { dx = p.x - cx; dy = p.y - cy; } else { dx = Sky.dot(e, cam.r || [1, 0, 0]); dy = -Sky.dot(e, cam.u || [0, 0, 1]); }
+    const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+    const m = 46 * DPR, tt = Math.min((W / 2 - m) / Math.abs(dx || 1e-9), (H / 2 - m * 2.2) / Math.abs(dy || 1e-9));
+    const ax = cx + dx * tt, ay = cy + dy * tt, ang = Math.atan2(dy, dx);
+    ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
+    ctx.beginPath(); ctx.moveTo(16 * DPR, 0); ctx.lineTo(-8 * DPR, -10 * DPR); ctx.lineTo(-8 * DPR, 10 * DPR); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    const a = Sky.enuToAzAlt(e);
+    ctx.textAlign = 'center';
+    ctx.font = 'bold ' + fs(12);
+    const half = ctx.measureText(selected.name).width / 2 + 6 * DPR, lx = clamp(ax - dx * 34 * DPR, half, W - half);
+    label(`${selected.name}`, lx, ay - dy * 34 * DPR - 6 * DPR, '#ffe066', 'bold ' + fs(12));
+    label(`${compass(a.az)} ${Math.round(a.az)}°, ${Math.round(a.alt)}° up`, lx, ay - dy * 34 * DPR + 10 * DPR, '#ffe066', fs(11));
+    ctx.textAlign = 'left';
+  }
+  // Next 24 hours of sky orientation, every 15 minutes, for rise / highest / set times.
+  let dayMats = null, dayKey = '';
+  function dayMatrices() {
+    const L = loc(), d = now(), key = `${L.lat.toFixed(2)},${L.lon.toFixed(2)},${Math.floor(d.getTime() / 900e3)}`;
+    if (key !== dayKey) {
+      dayKey = key; dayMats = [];
+      for (let m = 0; m <= 24 * 60; m += 15) { const t = new Date(d.getTime() + m * 60e3); dayMats.push({ t, M: Sky.eqjToEnu(t, L.lat, L.lon, L.alt) }); }
+    }
+    return dayMats;
+  }
+  // When an object (J2000 vector) is up over the next day, and the best time tonight to look at it.
+  function visibility(v) {
+    const mats = dayMatrices(), alts = mats.map((x) => Math.asin(clamp(Sky.mulMV(x.M, v)[2], -1, 1)) * R2D);
+    if (alts.every((x) => x < 0)) return { text: 'Never rises from here.' };
+    const dark = (t) => tn && tn.darkStart && tn.darkEnd ? t >= tn.darkStart && t <= tn.darkEnd : true;
+    let hi = -1; // highest point during darkness in the next 24 h (any time if there's no darkness)
+    mats.forEach((x, i) => { if (dark(x.t) && (hi < 0 || alts[i] > alts[hi])) hi = i; });
+    if (hi < 0) hi = alts.indexOf(Math.max(...alts));
+    const parts = [];
+    if (alts[0] <= 0) {
+      const r = alts.findIndex((x) => x > 0);
+      parts.push(`<b>Below the horizon now.</b> Rises about ${fmtT(mats[r].t)}.`);
+    } else if (alts.every((x) => x > 0)) parts.push('Never sets from here.');
+    else { const s2 = alts.findIndex((x) => x <= 0); parts.push(`Sets about ${fmtT(mats[s2].t)}.`); }
+    if (alts[hi] <= 0) { parts.push('Not up while it is dark tonight: try another time of year.'); return { text: parts.join(' ') }; }
+    parts.push(`Highest ${tn && tn.darkStart ? 'in darkness ' : ''}${hi === 0 ? 'now' : 'about ' + fmtT(mats[hi].t)} at ${Math.round(alts[hi])}°.`);
+    const at = hi > 2 && alts[hi] > 10 ? mats[hi].t : null;
+    return { text: parts.join(' '), at };
+  }
+  // Turn the view towards an object and show its info. obj: {name, v (J2000), maj, min, pa, type, mag}
+  function goTo(obj, hitLike) {
+    if (!M) return;
+    selected = { name: obj.name, v: obj.v, maj: obj.maj || 0 };
+    const e = Sky.mulMV(M, obj.v), a = Sky.enuToAzAlt(e);
+    sheets.forEach((s) => $(s).classList.remove('open'));
+    if (S.view !== 'follow') {
+      if (a.alt > -10) {
+        const want = currentScope() ? null : clamp(Math.max((obj.maj || 0) * 5, 20), MIN_FOV, 60);
+        if (want) S.fov = want;
+        // put it in the upper part of the screen, clear of the info box
+        const yH = -(0.28 * H) / scale(), baseAlt = -2 * Math.atan(yH / 2) * R2D, up = 2 * Math.atan(0.27 * H / scale() / 2) * R2D;
+        pan.az = ((a.az - VIEW_AZ[S.view] + 540) % 360) - 180; pan.alt = clamp(a.alt - baseAlt - up, -40, 80);
+        // Use the N/E/S/W view nearest the object so the compass labels stay sensible
+        const near = ['N', 'E', 'S', 'W'][Math.round(wrap360(a.az) / 90) % 4];
+        if (near !== S.view) { S.view = near; document.querySelectorAll('#bottom button').forEach((b) => b.classList.toggle('on', b.dataset.view === near)); pan.az = ((a.az - VIEW_AZ[near] + 540) % 360) - 180; }
+      }
+    }
+    save(); dirty = true;
+    const info = Object.assign({ kind: 'dso', target: true }, hitLike || {});
+    for (const k2 of ['name', 'type', 'maj', 'min', 'pa']) if (obj[k2] !== undefined) info[k2] = obj[k2];
+    info.v = e; showInfo(info, true);
+  }
+  const typeLabel = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '');
+  function renderFind() {
+    const q = $('findQ').value.trim();
+    $('findBest').hidden = !!q;
+    if (!q) { $('findList').innerHTML = ''; renderBest(); return; }
+    const res = searchList.length ? Sky.searchItems(searchList, q, 30) : [];
+    const extra = [];
+    const nq = Sky.normName(q);
+    for (const b of bodies) if (b.kind !== 'sun' && Sky.normName(b.name).startsWith(nq)) extra.push({ body: b });
+    for (const [i, nm] of SKYDATA.starNames) if (Sky.normName(nm).startsWith(nq)) extra.push({ star: i, name: nm });
+    for (const c of constNames) if (Sky.normName(c.name).startsWith(nq)) extra.push({ con: c });
+    const rows = extra.slice(0, 8).map((x, i) => {
+      const nm = x.body ? x.body.name : x.star !== undefined ? x.name : x.con.name;
+      const what = x.body ? (x.body.kind === 'moon' ? 'Moon' : 'Planet') : x.star !== undefined ? 'Star' : 'Constellation';
+      return `<li data-x="${i}"><b>${esc(nm)}</b><span class="small"> ${what}</span></li>`;
+    }).concat(res.map((r, i) => `<li data-r="${i}"><b>${esc(r.name)}</b>${r.hit ? ` <span class="small">(${esc(r.hit)})</span>` : ''}<br><span class="small">${esc(typeLabel(r.t.type))}${r.t.maj ? ` · ${fmtSize(r.t.maj)}` : ''}${upNow(r.t)}</span></li>`));
+    $('findList').innerHTML = rows.length ? rows.join('') : '<li class="small">Nothing found. Try a catalogue number like M 31, NGC 7000, IC 434 or C 14, or a name.</li>';
+    $('findList').querySelectorAll('li[data-r]').forEach((li) => { li.onclick = () => { const t = res[+li.dataset.r].t; goTo(Object.assign({}, t, { v: t.v || Sky.raDecToVec(t.ra, t.dec) })); }; });
+    $('findList').querySelectorAll('li[data-x]').forEach((li) => {
+      li.onclick = () => {
+        const x = extra[+li.dataset.x];
+        if (x.body) { const e = Sky.azAltToEnu(x.body.az, x.body.alt); goTo({ name: x.body.name, v: Sky.mulMtV(M, e) }, { kind: x.body.kind, mag: x.body.mag, body: x.body }); }
+        else if (x.star !== undefined) goTo({ name: x.name, v: [starVec[x.star * 3], starVec[x.star * 3 + 1], starVec[x.star * 3 + 2]] }, { kind: 'star', mag: starMag[x.star] });
+        else goTo({ name: x.con.name, v: x.con.v }, { kind: 'con' });
+      };
+    });
+  }
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const upNow = (t) => { if (!M) return ''; const a = Sky.enuToAzAlt(Sky.mulMV(M, t.v || Sky.raDecToVec(t.ra, t.dec))); return a.alt > 0 ? ` · ${Math.round(a.alt)}° up in the ${compass(a.az)}` : ' · below horizon now'; };
+  // Best targets for tonight, cached until the hour, place, Bortle or telescope changes.
+  let bestCache = null, bestKey = '', bestFilter = 'all';
+  function bestList() {
+    const L = loc(); if (!L || !site) return null;
+    const sc = currentScope(), d = now();
+    const key = `${L.lat.toFixed(1)},${L.lon.toFixed(1)},${Math.floor(d.getTime() / 1800e3)},${site.bortle},${sc ? sc.id + camWhich(sc) : ''}`;
+    if (key !== bestKey) {
+      bestKey = key;
+      const night = Sky.nightSamples(d, L.lat, L.lon, L.alt);
+      bestCache = { night, list: Sky.bestTonight(targets, night, { bortle: site.bortle, frame: sc ? scopeDims(sc) : null }) };
+    }
+    return bestCache;
+  }
+  function fitShort(t) {
+    const sc = currentScope(); if (!sc || !t.maj) return '';
+    const d = scopeDims(sc), best = Sky.bestFraming(d.w, d.h, t.maj, t.min || t.maj, 0, d.h >= d.w, OVERLAP);
+    const n = best.plan.nx * best.plan.ny;
+    if (n <= 1) return ' · fits one frame';
+    const ok = Sky.withinLimit(best.plan, scopeLimit(sc), d.w, d.h);
+    return ` · ${best.plan.nx}×${best.plan.ny} mosaic${ok ? '' : ' <span class="warn">(over limit)</span>'}`;
+  }
+  function bestRows(n, filter) {
+    const b = bestList(); if (!b) return { html: '<p>Needs a location first.</p>', items: [] };
+    const items = b.list.filter((x) => filter === 'all' || (filter === 'nebula' ? x.group === 'emission' || x.group === 'nebula' : x.group === filter)).slice(0, n);
+    if (!items.length) return { html: '<p class="small">Nothing suitable above 30° in darkness tonight.</p>', items };
+    const html = '<ol class="best">' + items.map((x, i) => `<li data-b="${i}"><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · highest ${fmtT(x.bestTime)} at ${Math.round(x.maxAlt)}° · ${x.hours.toFixed(1)} h above 30°${fitShort(x.t)}</span></li>`).join('') + '</ol>';
+    return { html, items };
+  }
+  function wireBest(el, items) {
+    el.querySelectorAll('li[data-b]').forEach((li) => { li.onclick = () => { const t = items[+li.dataset.b].t; goTo(Object.assign({}, t, { v: t.v || Sky.raDecToVec(t.ra, t.dec) })); }; });
+  }
+  function renderBest() {
+    const b = bestList();
+    const r = bestRows(25, bestFilter);
+    const moonPct = b ? Math.round(b.night.moonFrac * 100) : 0;
+    const win = b && b.night.samples.length ? `Darkness ${fmtT(b.night.samples[0].t)} to ${fmtT(b.night.samples[b.night.samples.length - 1].t)}${b.night.deep ? '' : ' (twilight only)'}, Moon ${moonPct}% lit. ` : '';
+    $('bestNote').innerHTML = `${win}Ranked for ${currentScope() ? scopeTitle(currentScope()) + ', ' : ''}a Bortle ${site ? site.bortle : '?'} site: high in the sky for longest, bright and big enough, and away from the Moon. Galaxies drop down the list in bright or moonlit skies.`;
+    $('bestBody').innerHTML = r.html; wireBest($('bestBody'), r.items);
+    document.querySelectorAll('#bestFilters button').forEach((x) => x.classList.toggle('on', x.dataset.f === bestFilter));
+  }
+  document.querySelectorAll('#bestFilters button').forEach((x) => { x.onclick = () => { bestFilter = x.dataset.f; renderBest(); }; });
+  $('findBtn').onclick = () => { openSheet('findSheet'); renderFind(); };
+  $('findQ').oninput = renderFind;
+  $('findClear').onclick = () => { $('findQ').value = ''; renderFind(); $('findQ').focus(); };
 
   // ---------- touch: drag to look around, pinch to zoom, tap for info ----------
   const ptrs = new Map(); let pinch0 = null, dragged = false, down = null;
@@ -753,31 +919,42 @@
   function tap(x, y) {
     let best = null, bd = 1e9;
     for (const h of hits) { const d = Math.hypot(h.x - x, h.y - y); if (d < h.r && d < bd) { bd = d; best = h; } }
-    if (!best) { $('hint').style.display = 'none'; return; }
+    if (!best) { closePopup(); selected = null; dirty = true; return; }
+    showInfo(best);
+  }
+  // Info box for an object (a tap hit, or a search result). best.v is its ENU direction now.
+  function showInfo(best, low) {
     const a = Sky.enuToAzAlt(best.v);
     let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az)}° (${compass(a.az)})`;
     if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
     if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
     if (best.kind === 'dso') txt += (best.target ? `<br>${best.type ? best.type[0].toUpperCase() + best.type.slice(1) + ', s' : 'S'}ize about ${fmtSize(best.maj)} × ${fmtSize(best.min)}` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
-    if (currentScope()) txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
+    const vis = best.kind === 'dso' || best.kind === 'star' || best.kind === 'search' ? visibility(Sky.mulMtV(M, best.v)) : null;
+    if (vis) txt += `<br>${vis.text}` + (vis.at ? `<br><button id="atBtn" style="margin-top:6px">Show the sky at ${fmtT(vis.at)}</button>` : '');
+    if (currentScope() && best.kind !== 'star' && best.kind !== 'con') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     txt += `<br><button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
-    $('hint').innerHTML = txt; $('hint').style.display = 'block';
-    $('hintClose').onclick = () => { $('hint').style.display = 'none'; };
+    popupOpen = true; $('hint').style.top = low ? '66%' : ''; $('hint').innerHTML = txt; $('hint').style.display = 'block';
+    $('hintClose').onclick = () => { closePopup(); selected = null; dirty = true; };
+    if ($('atBtn')) $('atBtn').onclick = () => {
+      const obj = { name: best.name, v: Sky.mulMtV(M, best.v), maj: best.maj, min: best.min, pa: best.pa, type: best.type };
+      tOffsetH = Math.round((vis.at - Date.now()) / 3600e3 * 4) / 4; recompute(true);
+      goTo(obj, best);
+    };
     if ($('frameBtn')) $('frameBtn').onclick = () => {
       S.frameLock = { name: best.name, v: Sky.mulMtV(M, best.v), maj: best.maj, min: best.min, pa: best.pa || 0 };
-      $('hint').style.display = 'none'; renderScopeBar(); zoomToFrame();
+      closePopup(); renderScopeBar(); zoomToFrame();
     };
     if ($('bestBtn')) $('bestBtn').onclick = () => {
       S.frameLock = { name: best.name, v: Sky.mulMtV(M, best.v), maj: best.maj, min: best.min, pa: best.pa || 0 };
-      $('hint').style.display = 'none'; bestFraming();
+      closePopup(); bestFraming();
     };
     if ($('alignBtn')) $('alignBtn').onclick = () => {
       // Turn the compass so this object sits where the phone is pointing.
       const f = Sky.enuToAzAlt(orientCam.f);
       let dAz = a.az - f.az; dAz = ((dAz + 540) % 360) - 180;
       S.corr = clamp(Math.round(((S.corr || 0) + dAz) * 2) / 2, -30, 30); $('corr').value = S.corr; $('corrLbl').textContent = S.corr + '°'; save();
-      orientCam = null; $('hint').style.display = 'none';
+      orientCam = null; closePopup();
     };
   }
 

@@ -2,5 +2,9 @@
   "appId": "io.github.unixuser101.myskyview",
   "appName": "MySkyView",
   "webDir": "www",
+  "server": {
+    "url": "https://unixuser101.github.io/MySkyView/",
+    "errorPath": "index.html"
+  },
   "android": { "backgroundColor": "#000000" }
 }

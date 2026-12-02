@@ -26,6 +26,7 @@
   #status { flex: 1; font-size: 13px; color: var(--dim); min-width: 0; }
   #status b { color: var(--fg); font-weight: 600; }
   #status .warn { color: var(--accent); }
+  #hint .dim { color: var(--dim); font-size: 11px; }
   #bortleChip { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
   #nightBtn, #uiBtn { padding: 6px 10px; font-size: 13px; }
   /* "Hide": only the sky (and the Show button) stays */
@@ -163,6 +164,10 @@
   <p class="small" id="updMsg">The app updates itself when opened online. Tap Check for update to get the newest version straight away.</p>
   <div class="row"><span>At start, ask: Tonight here or Plan ahead</span><input type="checkbox" id="startAsk"></div>
   <div class="toggles" id="toggles"></div>
+  <h3>Coordinates in info boxes</h3>
+  <div class="chips" id="coordChips"></div>
+  <div class="row"><span>Format</span><select id="coordFmt" style="width:auto"><option value="sex">h m s / ° ′ ″</option><option value="dec">Decimal degrees</option></select></div>
+  <p class="small">Tap to choose which to show. J2000 matches star charts and catalogues. “Of date” includes precession to today, which many GoTo mounts and smart telescopes use. Galactic and ecliptic are handy for the Milky Way and the planets. Coordinates are geometric, without atmospheric refraction.</p>
   <h3>Star brightness</h3>
   <div class="row"><span>Show stars down to what you could see</span><input type="checkbox" id="limitStars"></div>
   <p class="small">On: only stars your sky allows (by Bortle, Moon and twilight). Off: all stars to magnitude 6.</p>

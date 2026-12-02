@@ -267,4 +267,19 @@ ok('plan ahead: shooting schedule for San Blas, Panama, from a Spanish home', ()
   assert(r.slots.some((x) => x.filter === 'Duo-Band') && r.slots.some((x) => x.filter === 'Astro'), 'filters suggested');
   assert(Math.abs(S.maxAltFrom(-59.9, 37.2)) < 1e-9 + 90 && S.maxAltFrom(-59.9, 37.2) < 0, 'Carina never rises from 37N');
 });
+ok('coordinate systems and formats', () => {
+  const d = new Date(Date.UTC(2026, 11, 2, 22));
+  // Sirius J2000 101.2872, -16.7161; galactic l 227.23, b -8.89
+  const c = S.coordSystems(S.raDecToVec(101.2872, -16.7161), d);
+  near(c.gal.l, 227.23, 0.05, 'Sirius galactic l'); near(c.gal.b, -8.89, 0.05, 'Sirius galactic b');
+  assert.strictEqual(S.fmtHours(101.2872, 'sex'), '6h 45m 08.9s');
+  assert.strictEqual(S.fmtDeg(-16.7161, 'sex'), '−16° 42′ 58″');
+  assert.strictEqual(S.fmtDeg(-16.7161, 'dec'), '−16.7161°');
+  // precession: about 26 years since J2000 moves RA by roughly 0.3 deg here
+  const dra = ((c.jnow.ra - c.j2000.ra + 540) % 360) - 180;
+  assert(dra > 0.2 && dra < 0.45, 'RA of date is ahead of J2000: ' + dra);
+  // Regulus sits almost on the ecliptic
+  const r = S.coordSystems(S.raDecToVec(152.0930, 11.9672), d);
+  assert(Math.abs(r.ecl.lat - 0.46) < 0.1, 'Regulus ecliptic latitude ' + r.ecl.lat);
+});
 console.log(`\n${n} tests passed`);

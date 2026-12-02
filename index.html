@@ -27,7 +27,12 @@
   #status b { color: var(--fg); font-weight: 600; }
   #status .warn { color: var(--accent); }
   #bortleChip { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
-  #nightBtn { padding: 6px 10px; font-size: 13px; }
+  #nightBtn, #uiBtn { padding: 6px 10px; font-size: 13px; }
+  /* "Hide": only the sky (and the Show button) stays */
+  body.clean #top { background: none; }
+  body.clean #status, body.clean #bortleChip, body.clean #nightBtn, body.clean #timeBar, body.clean #scopeBar,
+  body.clean #bottom, body.clean #bottom2 { display: none !important; }
+  body.clean #uiBtn { opacity: 0.55; margin-left: auto; }
   #bottom { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px calc(env(safe-area-inset-bottom) + 10px);
     display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; background: linear-gradient(#0000, #000c); }
   #bottom2 { position: fixed; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 70px); display: flex; flex-direction: column; gap: 6px; }
@@ -85,6 +90,7 @@
   <div id="status">Starting…</div>
   <button id="bortleChip" title="Sky quality">Bortle –</button>
   <button id="nightBtn" title="Red night vision">Red</button>
+  <button id="uiBtn" title="Hide or show the buttons">Hide</button>
 </div>
 
 <div id="timeBar">

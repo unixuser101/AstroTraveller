@@ -270,7 +270,8 @@
       wide: lens(6.7, 1920, 1080, 0.0029, '6.7 mm, IMX307') },
     { id: 'dwarf3', name: 'DWARF 3', portrait: false, tele: lens(150, 3840, 2160, 0.002, '150 mm, IMX678'),
       wide: lens(6.7, 1920, 1080, 0.0029, '6.7 mm, IMX307') },
-    { id: 'dwarfmini', name: 'DWARF mini', portrait: false, tele: lens(150, 1920, 1080, 0.0029, '150 mm, IMX462') },
+    { id: 'dwarfmini', name: 'DWARF mini', portrait: false, tele: lens(150, 1920, 1080, 0.0029, '150 mm, IMX662'),
+      wide: diag(50.59, 16, 9, '6.7 mm, OS02K10, 50.59° diagonal') },
     { id: 'draco', name: 'DWARF Draco', portrait: false, tele: lens(340, 8192, 6144, 0.0012, '340 mm f/3.8, OV50Q40 4:3'),
       wide: diag(85.7, 16, 9, '85.7° diagonal') },
   ];

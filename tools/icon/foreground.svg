@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="tube" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.55" stop-color="#dfe6f3"/><stop offset="1" stop-color="#9aa8c4"/></linearGradient>
+ <linearGradient id="pack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6a640"/><stop offset="1" stop-color="#c9621c"/></linearGradient>
+ <linearGradient id="flap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e88a2c"/><stop offset="1" stop-color="#b8571a"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.45"/></filter>
+</defs>
+<g filter="url(#shadow)">
+ <!-- telescope, strapped behind the pack, aiming up to the bright star -->
+ <g transform="translate(468 560) rotate(-47)">
+  <rect x="-40" y="-30" width="350" height="60" rx="14" fill="url(#tube)"/>
+  <rect x="285" y="-41" width="92" height="82" rx="12" fill="#27315a"/>
+  <rect x="285" y="-41" width="92" height="82" rx="12" fill="none" stroke="#5d6fae" stroke-width="5"/>
+  <ellipse cx="377" cy="0" rx="10" ry="34" fill="#9ed2ff"/>
+  <rect x="120" y="-62" width="88" height="20" rx="8" fill="#3a4677"/>
+  <rect x="150" y="-46" width="14" height="18" fill="#3a4677"/>
+  <rect x="-60" y="-20" width="30" height="40" rx="6" fill="#3a4677"/>
+ </g>
+ <!-- backpack -->
+ <path d="M446,402 C446,372 470,352 512,352 C554,352 578,372 578,402" fill="none" stroke="#7a3d12" stroke-width="16" stroke-linecap="round"/>
+ <rect x="392" y="392" width="240" height="268" rx="54" fill="url(#pack)"/>
+ <path d="M392,452 C392,412 420,392 460,392 L564,392 C604,392 632,412 632,452 L632,478 C580,500 444,500 392,478 Z" fill="url(#flap)"/>
+ <rect x="498" y="470" width="28" height="44" rx="7" fill="#f4d06b"/>
+ <rect x="432" y="530" width="160" height="104" rx="30" fill="#d97526"/>
+ <rect x="444" y="542" width="136" height="80" rx="22" fill="none" stroke="#ffd39a" stroke-width="5" stroke-dasharray="12 10" opacity="0.8"/>
+ <rect x="372" y="470" width="34" height="160" rx="16" fill="#a9521a"/>
+ <rect x="618" y="470" width="34" height="160" rx="16" fill="#a9521a"/>
+ <!-- straps over the telescope -->
+ <rect x="400" y="430" width="226" height="22" rx="10" fill="#6a3410" opacity="0.0"/>
+</g>
+</svg>

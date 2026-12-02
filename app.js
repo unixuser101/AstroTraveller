@@ -1114,6 +1114,26 @@
   $('mosaicMax').onchange = () => { S.mosaicMax = $('mosaicMax').value; save(); renderScopeBar(); dirty = true; };
   renderCamSel(); renderScopeBar();
 
+  // ---------- version and updates ----------
+  // Bump APP_VERSION together with CACHE in sw.js on every change.
+  const APP_VERSION = '12 (2 Dec 2026: planet views, common names)';
+  $('verLbl').textContent = 'Version ' + APP_VERSION;
+  $('updBtn').onclick = async () => {
+    $('updMsg').textContent = 'Checking…';
+    try {
+      const r = await fetch('app.js?check=' + Date.now(), { cache: 'no-store' });
+      const m = (await r.text()).match(/APP_VERSION = '([^']*)'/);
+      if (!m) throw new Error('no version');
+      if (m[1] === APP_VERSION) { $('updMsg').textContent = 'You have the latest version.'; return; }
+      $('updMsg').textContent = `Updating to version ${m[1]}…`;
+      // drop the app's cached files (not the saved target pictures) and reload from the network
+      if ('caches' in window) for (const k of await caches.keys()) if (k.startsWith('myskyview-') && k !== 'myskyview-img') await caches.delete(k);
+      const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+      if (reg) await reg.update().catch(() => {});
+      location.reload();
+    } catch (e) { $('updMsg').textContent = 'Could not check: are you online?'; }
+  };
+
   // ---------- go ----------
   applyNight(); setView(S.view); recompute(true); keepAwake();
   if (!loc() && !('geolocation' in navigator)) geoErr = 'not supported';

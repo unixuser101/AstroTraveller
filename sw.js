@@ -1,9 +1,10 @@
 // Offline support: everything the app needs is precached on install, so it works at dark sites
 // with no signal. Network-first (10 s timeout, so a slow phone connection still gets the new version) so updates arrive when online; falls back to the cache offline.
-const CACHE = 'myskyview-v12';
+const CACHE = 'myskyview-v13';
 const IMG_CACHE = 'myskyview-img'; // survey pictures of imaging targets, kept across updates
 const ASSETS = ['./', 'index.html', 'app.js', 'sky.js', 'data.js', 'wmm.js', 'vendor/astronomy.min.js',
-  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
+  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
+  'planets/jupiter.jpg', 'planets/saturn.jpg', 'planets/saturn_ring.png', 'planets/mars.jpg', 'planets/mercury.jpg', 'planets/uranus.jpg', 'planets/neptune.jpg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });

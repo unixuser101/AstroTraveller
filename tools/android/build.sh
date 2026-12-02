@@ -7,7 +7,7 @@ cd "$here"
 
 # 1. The web app, as served on GitHub Pages
 rm -rf www && mkdir www
-cp -r "$root"/{index.html,app.js,sky.js,data.js,wmm.js,sw.js,manifest.webmanifest,icons,vendor} www/
+cp -r "$root"/{index.html,app.js,sky.js,data.js,wmm.js,sw.js,manifest.webmanifest,icons,vendor,planets} www/
 
 # 2. A fresh Android project
 npm ci --no-audit --no-fund

@@ -601,8 +601,16 @@
       name, distAU: dist, diam: 2 * PLANET_RADIUS_KM[name] / (dist * KM_PER_AU) * ARCSEC, mag: ill.mag,
       frac: ill.phase_fraction, phaseAngle: ill.phase_angle, limbPA: pa(toSun),
       polePA: pole ? pa(pole) : 0, poleTilt: pole ? Math.asin(clamp(-dot(pole, los), -1, 1)) * R2D : 0,
-      ringTilt: name === 'Saturn' ? ill.ring_tilt : null, moons: [],
+      ringTilt: name === 'Saturn' ? ill.ring_tilt : null, moons: [], cm: 0,
     };
+    if (pole) {
+      // longitude (east-positive) of the point facing us: from the IAU prime meridian angle W
+      try {
+        const W = A.RotationAxis(name, date).spin * D2R, N = norm(cross([0, 0, 1], pole)), M2 = cross(pole, N);
+        const m = [0, 1, 2].map((i) => Math.cos(W) * N[i] + Math.sin(W) * M2[i]), q = cross(pole, m), d = los.map((x) => -x);
+        out.cm = wrap360(Math.atan2(dot(d, q), dot(d, m)) * R2D);
+      } catch (e) { /* ignore */ }
+    }
     const addMoon = (mname, v) => {
       // v: moon position relative to the planet (AU, EQJ)
       out.moons.push({ name: mname, dx: dot(v, east) / dist * ARCSEC, dy: dot(v, north) / dist * ARCSEC, behind: dot(v, los) > 0 });

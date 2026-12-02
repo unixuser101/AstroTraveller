@@ -69,6 +69,8 @@ Every push to `main` builds an Android app with GitHub Actions (`.github/workflo
 
 ## Credits and licences
 
+- Planet surface maps in `planets/`: [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), based on NASA imagery; resized.
+
 - Extra targets: [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga, CC BY-SA 4.0 (positions, sizes and angles in `data.js`).
 
 - Star, constellation and Milky Way data: [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn (BSD-3-Clause); star positions originate from the HYG database (CC BY-SA 4.0).

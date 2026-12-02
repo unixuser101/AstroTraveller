@@ -146,4 +146,14 @@ ok('RA/Dec formatting and target pictures', () => {
   const im = S.targetImage({ ra: m31[1], dec: m31[2], maj: m31[3] });
   near(im.fov, 4.8, 1e-9, 'fov'); assert(im.url.includes('ra=10.685') && im.url.includes('fov=4.80'));
 });
+ok('imaging targets: all 110 Messier objects plus big southern targets, no duplicates', () => {
+  const all = S.allTargets(DATA.messier);
+  const ids = new Set();
+  for (const t of all) for (const m of t.name.matchAll(/M(\d+)/g)) ids.add(+m[1]);
+  for (let i = 1; i <= 110; i++) assert(ids.has(i), 'missing M' + i);
+  assert.strictEqual(all.filter((t) => /^M31\b/.test(t.name)).length, 0, 'M31 only once (curated entry)');
+  assert(all.some((t) => t.name === 'Omega Centauri') && all.some((t) => t.name.startsWith('Tarantula')));
+  for (const t of all) assert(t.maj > 0 && t.min > 0 && t.min <= t.maj + 1e-9 && Math.abs(t.dec) <= 90, t.name);
+  assert(all.length >= 140, 'count ' + all.length);
+});
 console.log(`\n${n} tests passed`);

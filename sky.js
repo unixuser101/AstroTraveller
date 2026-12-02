@@ -321,6 +321,41 @@
     ["Elephant's Trunk IC 1396", 324.75, 57.5, 3.0, 2.5, 0], ['Large Magellanic Cloud', 80.89, -69.76, 10.8, 9.2, 170],
     ['Small Magellanic Cloud', 13.19, -72.83, 5.3, 3.4, 45],
   ];
+  // Big southern-sky targets (not in Messier): [name, RA deg, Dec deg, major, minor (deg), PA]
+  const SOUTHERN = [
+    ['Omega Centauri', 201.697, -47.479, 0.6, 0.6, 0], ['47 Tucanae', 6.024, -72.081, 0.5, 0.5, 0],
+    ['Centaurus A NGC 5128', 201.365, -43.019, 0.42, 0.33, 35], ['Sculptor Galaxy NGC 253', 11.888, -25.288, 0.46, 0.11, 52],
+    ['NGC 300', 13.723, -37.684, 0.37, 0.25, 111], ['Tarantula Nebula', 84.676, -69.101, 0.67, 0.67, 0],
+    ['Running Chicken IC 2944', 174.6, -63.37, 1.25, 1.0, 0], ['Prawn Nebula IC 4628', 254.3, -40.33, 1.5, 1.0, 0],
+    ["Cat's Paw NGC 6334", 260.2, -35.95, 0.6, 0.6, 0], ['War and Peace NGC 6357', 261.3, -34.2, 0.8, 0.6, 0],
+    ['Rho Ophiuchi clouds', 246.4, -24.4, 4.5, 3.5, 0], ['Jewel Box NGC 4755', 193.4, -60.36, 0.17, 0.17, 0],
+    ['Southern Pleiades IC 2602', 160.7, -64.4, 0.83, 0.83, 0], ['Coalsack', 192.5, -62.5, 7.0, 5.0, 0],
+    ['Helix Nebula NGC 7293', 337.41, -20.84, 0.42, 0.33, 0], ["Thor's Helmet NGC 2359", 109.3, -13.2, 0.3, 0.3, 0],
+    ['Seagull Nebula IC 2177', 106.0, -10.6, 2.0, 1.3, 0], ['Vela Supernova Remnant', 128.5, -45.8, 8.0, 8.0, 0],
+    ['NGC 2516', 119.5, -60.75, 0.5, 0.5, 0], ['Corona Australis nebula', 285.3, -36.9, 1.5, 1.0, 0],
+  ];
+  // Position angles (deg, N through E) of the elongated Messier objects where known.
+  const MESSIER_PA = { M1: 130, M27: 30, M31: 35, M32: 170, M33: 23, M51: 163, M63: 104, M64: 115, M65: 174, M66: 173,
+    M76: 40, M77: 70, M81: 157, M82: 65, M84: 135, M86: 128, M88: 142, M90: 23, M98: 153, M102: 128, M104: 90,
+    M106: 160, M108: 79, M109: 23, M110: 170, M8: 90 };
+  const TYPE_NAME = { gc: 'globular cluster', oc: 'open cluster', pn: 'planetary nebula', snr: 'supernova remnant',
+    sfr: 'nebula', rn: 'reflection nebula', s: 'spiral galaxy', e: 'elliptical galaxy', i: 'irregular galaxy', pos: 'star field' };
+  // All imaging targets as objects {name, ra, dec, maj, min, pa, type}: the curated big ones, the southern list,
+  // and every Messier object that isn't already covered by a curated target of the same number.
+  function allTargets(messier) {
+    const out = TARGETS.concat(SOUTHERN).map(([name, ra, dec, maj, min, pa]) => ({ name, ra, dec, maj, min, pa }));
+    const covered = new Set();
+    for (const t of out) for (const m of t.name.matchAll(/M(\d+)/g)) covered.add('M' + m[1]);
+    for (const [id, nm, ra, dec, maj, min, type] of messier || []) {
+      if (covered.has(id)) continue;
+      const pa = MESSIER_PA[id];
+      // Elongated object with unknown orientation: draw it round at its full size (safe for mosaic planning).
+      const mn = pa === undefined && maj / min > 1.3 ? maj : min;
+      out.push({ name: nm ? `${id} ${nm}` : id, ra, dec, maj, min: mn, pa: pa || 0, type: TYPE_NAME[type] || '' });
+    }
+    return out;
+  }
+
   // Survey picture of a target (DSS2 colour, via CDS hips2fits), north up and east left, square.
   function targetImage(t) {
     const fov = Math.max(t.maj * 1.5, 0.6);
@@ -338,7 +373,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, TARGETS, targetImage, fmtRaDec,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, TARGETS, SOUTHERN, allTargets, targetImage, fmtRaDec,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

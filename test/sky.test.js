@@ -103,4 +103,23 @@ ok('Milky Way raster decodes and the galactic centre is brightest', () => {
   assert.strictEqual(S.milkyWayLevels(22).every((x) => x === 1), true);
   assert.strictEqual(S.milkyWayLevels(18.5).every((x) => x === 0), true);
 });
+
+
+ok('smart telescope fields of view match published figures', () => {
+  const f = (id) => S.scopeFov(S.SCOPES.find((s) => s.id === id));
+  const chk = (id, L, Sh) => { const v = f(id); near(v.long, L, 0.06, id + ' long'); near(v.short, Sh, 0.06, id + ' short'); };
+  chk('s50', 1.29, 0.73); chk('s30pro', 4.0, 2.24); chk('s50pro', 2.45, 1.38); chk('s30', 2.13, 1.20);
+  chk('dwarf2', 3.2, 1.8); chk('dwarf3', 2.93, 1.65);
+});
+
+ok('telescope frame outline is centred on the target with the right size', () => {
+  const t = S.azAltToEnu(200, 35), o = S.frameOutline(t, 4, 2, 8);
+  assert.strictEqual(o.length, 33);
+  const a0 = S.enuToAzAlt(o[0]), a16 = S.enuToAzAlt(o[16]); // top-left and bottom-right corners
+  near(a0.alt - a16.alt, 2, 0.05, 'height'); assert(a0.alt > 35 && a16.alt < 35);
+  const mid = S.norm([o[4][0] + o[20][0], o[4][1] + o[20][1], o[4][2] + o[20][2]]); // top-middle + bottom-middle
+  near(angSep(mid, t), 0, 0.01, 'centred');
+  near(angSep(o[4], o[20]), 2, 0.02, 'top to bottom 2 deg');
+  near(angSep(o[12], o[28]), 4, 0.02, 'right to left 4 deg');
+});
 console.log(`\n${n} tests passed`);

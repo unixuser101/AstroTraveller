@@ -17,6 +17,19 @@ Open **https://unixuser101.github.io/MySkyView/** in Chrome on Android and choos
 - **Bortle chip** (top): the sky quality estimate, its main light sources, and a manual override.
 - **Red**: red night-vision mode, to keep your dark adaptation.
 - **−1h / +1h**: look ahead (or back) to plan the night.
+- **Smart telescope frame** (in Layers): pick a Seestar (S30, S30 Pro, S50, S50 Pro) or DWARF (II, 3, mini) and its camera frame is drawn on the sky, lined up with the horizon as an alt-az smart telescope sees it. Tap an object and choose **Put … frame here** to pin it, **Zoom** to fill the screen with it. Showpieces are drawn at their true size when zoomed in, and tapping one says whether it fits in one frame or roughly what mosaic it needs.
+
+| Telescope | Focal length | Sensor | Field of view |
+|---|---|---|---|
+| Seestar S30 | 150 mm | IMX662, 1920×1080, 2.9 µm | 2.1° × 1.2° |
+| Seestar S30 Pro | 160 mm | IMX585, 3840×2160, 2.9 µm | 4.0° × 2.2° |
+| Seestar S50 | 250 mm | IMX462, 1920×1080, 2.9 µm | 1.3° × 0.7° |
+| Seestar S50 Pro | 260 mm | IMX585, 3840×2160, 2.9 µm | 2.5° × 1.4° |
+| DWARF II | 100 mm | IMX415, 3840×2160, 1.45 µm | 3.2° × 1.8° |
+| DWARF 3 | 150 mm | IMX678, 3840×2160, 2.0 µm | 2.9° × 1.7° |
+| DWARF mini | 150 mm | IMX462, 1920×1080, 2.9 µm | 2.1° × 1.2° |
+
+Fields of view are worked out from focal length and sensor size (main telephoto camera, single frame, no mosaic) and agree with the makers' published figures to within about 0.05°.
 
 Planets are drawn in gold, the Moon with its real phase, and showpieces (M31, Pleiades, Orion Nebula, Double Cluster and so on) as green ovals: solid if your sky should show them, dashed if they need darker skies.
 

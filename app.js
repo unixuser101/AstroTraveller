@@ -16,6 +16,7 @@
     layers: { milkyway: true, moon: true, planets: true, stars: true, starNames: true, constLines: true,
       constNames: false, dso: true, horizon: true, grid: false },
     bortleManual: false, bortleValue: 3, locManual: false, mLat: null, mLon: null, corr: 0, lastFix: null,
+    scope: '', scopeOrient: 'auto', frameLock: null,
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
   S.layers = Object.assign({}, DEFAULTS.layers, S.layers);
@@ -42,7 +43,7 @@
   }
   const constLines = Object.values(SKYDATA.lines).map((segs) => segs.map((seg) => seg.map(([ra, dec]) => Sky.raDecToVec(ra, dec))));
   const constNames = SKYDATA.constNames.map(([name, ra, dec, rank]) => ({ name, rank, v: Sky.raDecToVec(ra, dec) }));
-  const dsos = Sky.DSO.map(([name, raH, dec, need]) => ({ name, need, v: Sky.raDecToVec(raH * 15, dec) }));
+  const dsos = Sky.DSO.map(([name, raH, dec, need, maj, min, pa]) => ({ name, need, maj, min, pa, v: Sky.raDecToVec(raH * 15, dec) }));
 
   // Milky Way 0.5 deg grid of levels 0..5
   const MW = (() => {
@@ -128,6 +129,7 @@
   }
   addEventListener('resize', resize); resize();
 
+  const MIN_FOV = 2;
   const scale = () => Math.min(W, H) / Sky.fovUnits(S.fov);  // px per stereographic unit
   function camera() {
     if (S.view === 'follow') return orientCam;
@@ -218,7 +220,8 @@
 
     // stars
     const nelm = eff ? eff.nelm : 6;
-    const limit = S.limitStars ? Math.min(nelm, 6.0) : 6.0;
+    // Zoomed in (telescope framing) show every star in the catalogue: the scope sees far more than the eye.
+    const limit = S.limitStars && S.fov >= 15 ? Math.min(nelm, 6.0) : 6.0;
     if (S.layers.stars) {
       for (let i = 0; i < NSTAR; i++) {
         const m = starMag[i]; if (m > limit) break; // sorted by magnitude
@@ -251,9 +254,22 @@
         const visible = eff.bortle <= o.need;
         ctx.strokeStyle = visible ? 'rgba(150,220,180,0.85)' : 'rgba(150,220,180,0.3)';
         ctx.lineWidth = 1.2 * DPR; ctx.setLineDash(visible ? [] : [3 * DPR, 3 * DPR]);
-        ctx.beginPath(); ctx.ellipse(p.x, p.y, 7 * DPR, 4.5 * DPR, 0.5, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+        // True apparent size and position angle once zoomed in far enough, else a small marker
+        const rx = o.maj / 2 * D2R * k, ry = o.min / 2 * D2R * k;
+        let rot = 0.5, ex = 7 * DPR, ey = 4.5 * DPR;
+        if (rx > ex) {
+          const e = Sky.mulMV(M, o.v), np = [-o.v[0] * o.v[2], -o.v[1] * o.v[2], 1 - o.v[2] * o.v[2]]; // towards the celestial pole
+          const q = P(Sky.norm([e[0] + Sky.mulMV(M, np)[0] * 0.01, e[1] + Sky.mulMV(M, np)[1] * 0.01, e[2] + Sky.mulMV(M, np)[2] * 0.01]));
+          const north = q ? Math.atan2(q.y - p.y, q.x - p.x) : -Math.PI / 2;
+          // PA is measured from north towards east; on a sky view east is anticlockwise from north
+          const east = Sky.mulMV(M, Sky.norm(Sky.cross([0, 0, 1], o.v)));
+          const qe = P(Sky.norm([e[0] + east[0] * 0.01, e[1] + east[1] * 0.01, e[2] + east[2] * 0.01]));
+          const sgn = qe ? Math.sign(Math.sin(Math.atan2(qe.y - p.y, qe.x - p.x) - north)) || -1 : -1;
+          rot = north + sgn * (o.pa || 0) * D2R; ex = rx; ey = ry;
+        }
+        ctx.beginPath(); ctx.ellipse(p.x, p.y, Math.max(ex, 2), Math.max(ey, 2), rot, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
         softLabel(o.name, p.x + 10 * DPR, p.y + 4 * DPR, visible ? 'rgba(150,220,180,0.9)' : 'rgba(150,220,180,0.4)', fs(11), visible ? 6 : 2);
-        hits.push({ x: p.x, y: p.y, r: 24 * DPR, kind: 'dso', name: o.name, visible, need: o.need, v });
+        hits.push({ x: p.x, y: p.y, r: 24 * DPR, kind: 'dso', name: o.name, visible, need: o.need, maj: o.maj, min: o.min, v });
       }
     }
 
@@ -294,6 +310,8 @@
       ctx.textAlign = 'left';
     }
 
+    drawScopeFrame(cam, k);
+
     // follow mode reticle and readout
     if (S.view === 'follow') {
       ctx.strokeStyle = 'rgba(255,207,110,0.6)'; ctx.lineWidth = 1.2 * DPR;
@@ -304,6 +322,59 @@
       ctx.textAlign = 'left';
     }
     renderHint();
+  }
+
+  // ---------- smart telescope frame ----------
+  const currentScope = () => Sky.SCOPES.find((x) => x.id === S.scope) || null;
+  function scopeDims(sc) {
+    const f = Sky.scopeFov(sc);
+    const portrait = S.scopeOrient === 'auto' ? sc.portrait : S.scopeOrient === 'portrait';
+    return portrait ? { w: f.short, h: f.long } : { w: f.long, h: f.short };
+  }
+  function frameTarget(cam) {
+    if (S.frameLock && M) return Sky.mulMV(M, S.frameLock.v);
+    return cam.f;
+  }
+  function drawScopeFrame(cam, k) {
+    const sc = currentScope(); if (!sc) return;
+    const d = scopeDims(sc), t = frameTarget(cam);
+    const cx = W / 2, cy = H / 2;
+    ctx.strokeStyle = 'rgba(255,120,120,0.9)'; ctx.lineWidth = 1.6 * DPR;
+    polyline(Sky.frameOutline(t, d.w, d.h, 12), cam, k);
+    const top = Sky.project(Sky.frameOutline(t, d.w, d.h, 2)[1], cam);
+    if (top) {
+      ctx.textAlign = 'center';
+      label(`${sc.name}${S.frameLock ? ' · ' + S.frameLock.name : ''}`, cx + top.x * k, cy - top.y * k - 6 * DPR, 'rgba(255,140,140,0.95)', 'bold ' + Math.round(12 * DPR) + 'px system-ui, sans-serif');
+      ctx.textAlign = 'left';
+    }
+  }
+  function renderScopeBar() {
+    const sc = currentScope();
+    $('scopeBar').hidden = !sc;
+    if (!sc) return;
+    const d = scopeDims(sc);
+    $('scopeLbl').textContent = `${sc.name} ${d.w.toFixed(1)}°×${d.h.toFixed(1)}°` + (S.frameLock ? ` on ${S.frameLock.name}` : '');
+    $('scopeFree').hidden = !S.frameLock;
+  }
+  function zoomToFrame() {
+    const sc = currentScope(); if (!sc) return;
+    const d = scopeDims(sc);
+    S.fov = clamp(Math.max(d.w, d.h * innerWidth / innerHeight) * 3, MIN_FOV, 150);
+    if (S.frameLock && M && S.view !== 'follow') {
+      // point the fixed view at the locked target
+      const a = Sky.enuToAzAlt(Sky.mulMV(M, S.frameLock.v));
+      const yH = -(0.28 * H) / scale(), baseAlt = -2 * Math.atan(yH / 2) * R2D;
+      pan.az = ((a.az - VIEW_AZ[S.view] + 540) % 360) - 180; pan.alt = a.alt - baseAlt;
+    }
+    save(); dirty = true;
+  }
+  // How a deep-sky object fits the frame
+  function fitText(o) {
+    const sc = currentScope(); if (!sc || !o.maj) return '';
+    const f = Sky.scopeFov(sc);
+    if (o.maj <= f.long * 0.9 && o.min <= f.short * 0.9) return `<br>Fits in one ${sc.name} frame (${o.maj}°×${o.min}° vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°)`;
+    const nx = Math.ceil(o.maj / (f.long * 0.85)), ny = Math.ceil(o.min / (f.short * 0.85));
+    return `<br>Bigger than one ${sc.name} frame (${o.maj}°×${o.min}° vs ${f.long.toFixed(1)}°×${f.short.toFixed(1)}°): about a ${nx}×${ny} mosaic`;
   }
 
   function polyline(vs, cam, k, skipBelow) {
@@ -540,7 +611,7 @@
     ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (ptrs.size === 2 && pinch0) {
       const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y);
-      S.fov = clamp(pinch0.fov * pinch0.d / Math.max(d, 1), 20, 150); dragged = true; dirty = true; return;
+      S.fov = clamp(pinch0.fov * pinch0.d / Math.max(d, 1), MIN_FOV, 150); dragged = true; dirty = true; return;
     }
     if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) dragged = true;
     if (dragged && S.view !== 'follow') {
@@ -554,7 +625,7 @@
     if (ptrs.size === 0 && !dragged && down && Date.now() - down.t < 500) tap(e.clientX * DPR, e.clientY * DPR);
   };
   canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', (e) => { ptrs.delete(e.pointerId); pinch0 = null; });
-  canvas.addEventListener('wheel', (e) => { S.fov = clamp(S.fov * (e.deltaY > 0 ? 1.1 : 0.9), 20, 150); save(); dirty = true; }, { passive: true });
+  canvas.addEventListener('wheel', (e) => { S.fov = clamp(S.fov * (e.deltaY > 0 ? 1.1 : 0.9), MIN_FOV, 150); save(); dirty = true; }, { passive: true });
 
   function tap(x, y) {
     let best = null, bd = 1e9;
@@ -564,11 +635,16 @@
     let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az)}° (${compass(a.az)})`;
     if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
     if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
-    if (best.kind === 'dso') txt += `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`;
+    if (best.kind === 'dso') txt += `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}` + fitText(best);
+    if (currentScope()) txt += `<br><br><button id="frameBtn">Put ${currentScope().name} frame here</button>`;
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     txt += `<br><button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
     $('hint').innerHTML = txt; $('hint').style.display = 'block';
     $('hintClose').onclick = () => { $('hint').style.display = 'none'; };
+    if ($('frameBtn')) $('frameBtn').onclick = () => {
+      S.frameLock = { name: best.name, v: Sky.mulMtV(M, best.v) };
+      $('hint').style.display = 'none'; renderScopeBar(); zoomToFrame();
+    };
     if ($('alignBtn')) $('alignBtn').onclick = () => {
       // Turn the compass so this object sits where the phone is pointing.
       const f = Sky.enuToAzAlt(orientCam.f);
@@ -580,6 +656,18 @@
 
   // hint box hides when a sheet opens; tap outside hides
   $('hint').addEventListener('pointerdown', (e) => e.stopPropagation());
+
+  // smart telescope controls
+  $('scopeSel').innerHTML = '<option value="">None</option>' + Sky.SCOPES.map((x) => {
+    const f = Sky.scopeFov(x);
+    return `<option value="${x.id}">${x.name} (${f.long.toFixed(1)}°×${f.short.toFixed(1)}°)</option>`;
+  }).join('');
+  $('scopeSel').value = S.scope || ''; $('scopeOrient').value = S.scopeOrient || 'auto';
+  $('scopeSel').onchange = () => { S.scope = $('scopeSel').value; if (!S.scope) S.frameLock = null; save(); renderScopeBar(); dirty = true; };
+  $('scopeOrient').onchange = () => { S.scopeOrient = $('scopeOrient').value; save(); renderScopeBar(); dirty = true; };
+  $('scopeZoom').onclick = zoomToFrame;
+  $('scopeFree').onclick = () => { S.frameLock = null; save(); renderScopeBar(); dirty = true; };
+  renderScopeBar();
 
   // ---------- go ----------
   applyNight(); setView(S.view); recompute(true); keepAwake();

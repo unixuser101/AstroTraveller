@@ -233,24 +233,59 @@
   ];
 
   // Showpiece deep-sky objects for the naked eye: [name, RA h, Dec deg, best Bortle needed].
+  // Showpiece deep-sky objects for the naked eye:
+  // [name, RA h, Dec deg, best Bortle needed, apparent size major x minor (deg), position angle of major axis (deg, N through E)].
   const DSO = [
-    ['Andromeda Galaxy M31', 0.712, 41.27, 5], ['Triangulum Galaxy M33', 1.564, 30.66, 2],
-    ['Pleiades M45', 3.79, 24.12, 8], ['Orion Nebula M42', 5.588, -5.39, 6],
-    ['Double Cluster', 2.33, 57.14, 5], ['Beehive M44', 8.673, 19.67, 5],
-    ['Hercules Cluster M13', 16.695, 36.46, 3], ['Lagoon Nebula M8', 18.06, -24.38, 4],
-    ['Ptolemy Cluster M7', 17.898, -34.79, 5], ['M22', 18.607, -23.9, 4],
-    ['Large Magellanic Cloud', 5.393, -69.76, 6], ['Small Magellanic Cloud', 0.879, -72.83, 5],
-    ['Omega Centauri', 13.446, -47.48, 5], ['47 Tucanae', 0.401, -72.08, 5],
-    ['Carina Nebula', 10.75, -59.87, 5], ['M35', 6.148, 24.33, 4], ['M37', 5.872, 32.55, 3],
-    ['Coathanger', 19.43, 20.18, 4], ['Hyades', 4.45, 15.87, 7],
+    ['Andromeda Galaxy M31', 0.712, 41.27, 5, 3.2, 1.0, 35], ['Triangulum Galaxy M33', 1.564, 30.66, 2, 1.0, 0.6, 23],
+    ['Pleiades M45', 3.79, 24.12, 8, 1.8, 1.8], ['Orion Nebula M42', 5.588, -5.39, 6, 1.1, 1.0],
+    ['Double Cluster', 2.33, 57.14, 5, 1.0, 0.5, 70], ['Beehive M44', 8.673, 19.67, 5, 1.5, 1.5],
+    ['Hercules Cluster M13', 16.695, 36.46, 3, 0.33, 0.33], ['Lagoon Nebula M8', 18.06, -24.38, 4, 1.5, 0.6, 90],
+    ['Ptolemy Cluster M7', 17.898, -34.79, 5, 1.3, 1.3], ['M22', 18.607, -23.9, 4, 0.5, 0.5],
+    ['Large Magellanic Cloud', 5.393, -69.76, 6, 10.8, 9.2, 170], ['Small Magellanic Cloud', 0.879, -72.83, 5, 5.3, 3.4, 45],
+    ['Omega Centauri', 13.446, -47.48, 5, 0.6, 0.6], ['47 Tucanae', 0.401, -72.08, 5, 0.5, 0.5],
+    ['Carina Nebula', 10.75, -59.87, 5, 2.0, 2.0], ['M35', 6.148, 24.33, 4, 0.5, 0.5], ['M37', 5.872, 32.55, 3, 0.4, 0.4],
+    ['Coathanger', 19.43, 20.18, 4, 1.5, 0.5, 90], ['Hyades', 4.45, 15.87, 7, 5.5, 5.5],
   ];
+
+  // Smart telescopes: main (telephoto) camera. Field of view = 2*atan(sensor size / (2*focal length)).
+  // Sensor sizes are pixel count x pixel pitch. portrait: the long side of the frame points up/down in
+  // alt-az mode (Seestar shoots 1080x1920 portrait frames; Dwarf shoots landscape).
+  const SCOPES = [
+    { id: 's30', name: 'Seestar S30', fl: 150, w: 1920 * 0.0029, h: 1080 * 0.0029, sensor: 'IMX662', portrait: true },
+    { id: 's30pro', name: 'Seestar S30 Pro', fl: 160, w: 3840 * 0.0029, h: 2160 * 0.0029, sensor: 'IMX585', portrait: true },
+    { id: 's50', name: 'Seestar S50', fl: 250, w: 1920 * 0.0029, h: 1080 * 0.0029, sensor: 'IMX462', portrait: true },
+    { id: 's50pro', name: 'Seestar S50 Pro', fl: 260, w: 3840 * 0.0029, h: 2160 * 0.0029, sensor: 'IMX585', portrait: true },
+    { id: 'dwarf2', name: 'DWARF II', fl: 100, w: 3840 * 0.00145, h: 2160 * 0.00145, sensor: 'IMX415', portrait: false },
+    { id: 'dwarf3', name: 'DWARF 3', fl: 150, w: 3840 * 0.002, h: 2160 * 0.002, sensor: 'IMX678', portrait: false },
+    { id: 'dwarfmini', name: 'DWARF mini', fl: 150, w: 1920 * 0.0029, h: 1080 * 0.0029, sensor: 'IMX462', portrait: false },
+  ];
+  function scopeFov(sc) {
+    const f = (mm) => 2 * Math.atan(mm / (2 * sc.fl)) * R2D;
+    return { long: f(sc.w), short: f(sc.h) };
+  }
+  // Outline of a rectangular field (widthDeg across, heightDeg up/down along the local vertical) centred on
+  // ENU unit vector t. Returns closed list of ENU vectors, with n points per side.
+  function frameOutline(t, widthDeg, heightDeg, n) {
+    let up = [-t[2] * t[0], -t[2] * t[1], 1 - t[2] * t[2]];
+    if (Math.hypot(up[0], up[1], up[2]) < 1e-6) up = [0, 1, 0];
+    up = norm(up);
+    const right = cross(t, up);
+    const tw = Math.tan(widthDeg * D2R / 2), th = Math.tan(heightDeg * D2R / 2);
+    const pt = (a, b) => norm([t[0] + a * tw * right[0] + b * th * up[0], t[1] + a * tw * right[1] + b * th * up[1], t[2] + a * tw * right[2] + b * th * up[2]]);
+    const out = [];
+    const side = (a0, b0, a1, b1) => { for (let i = 0; i < n; i++) { const k = i / n; out.push(pt(a0 + (a1 - a0) * k, b0 + (b1 - b0) * k)); } };
+    side(-1, 1, 1, 1); side(1, 1, 1, -1); side(1, -1, -1, -1); side(-1, -1, -1, 1);
+    out.push(out[0]);
+    return out;
+  }
+
 
   const api = {
     D2R, R2D, wrap360, clamp, dot, cross, norm, raDecToVec, azAltToEnu, enuToAzAlt,
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

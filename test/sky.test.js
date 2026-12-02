@@ -282,4 +282,24 @@ ok('coordinate systems and formats', () => {
   const r = S.coordSystems(S.raDecToVec(152.0930, 11.9672), d);
   assert(Math.abs(r.ecl.lat - 0.46) < 0.1, 'Regulus ecliptic latitude ' + r.ecl.lat);
 });
+ok('Saturn moons (Meeus 46): sizes, Titan period, orientation', () => {
+  const d0 = new Date(Date.UTC(2026, 11, 2, 23));
+  const m = S.saturnMoons(d0);
+  assert.deepStrictEqual(m.map((x) => x.name), ['Mimas', 'Enceladus', 'Tethys', 'Dione', 'Rhea', 'Titan', 'Hyperion', 'Iapetus']);
+  const a = [3.08, 3.95, 4.88, 6.26, 8.74, 20.25, 24.6, 59.1]; // orbit radii, Saturn radii
+  m.forEach((x, i) => assert(Math.hypot(x.X, x.Y, x.Z) < a[i] * 1.15 && Math.hypot(x.X, x.Y, x.Z) > a[i] * 0.85, x.name + ' distance'));
+  // Titan crosses Saturn's meridian (X from - to +) every ~15.95 days
+  let prev = null; const cross = [];
+  for (let h = 0; h < 40 * 24; h++) { const X = S.saturnMoons(new Date(d0.getTime() + h * 3600e3))[5].X; if (prev !== null && prev < 0 && X >= 0) cross.push(h); prev = X; }
+  near((cross[1] - cross[0]) / 24, 15.95, 0.2, 'Titan period');
+  // In 2017 Saturn's north pole tipped 27 deg towards us: moons beyond Saturn appear north of it
+  const t17 = new Date(Date.UTC(2017, 9, 16));
+  for (const x of S.saturnMoons(t17)) if (x.Z > 2) assert(x.Y > 0, x.name + ' far side shows north in 2017');
+  // planetView turns them onto the sky; Titan sits close to the ring line (perpendicular to the pole)
+  const v = S.planetView('Saturn', d0), ti = v.moons.find((x) => x.name === 'Titan');
+  const along = Math.abs(ti.dx * Math.cos(v.polePA * S.D2R) - ti.dy * Math.sin(v.polePA * S.D2R)), across = Math.abs(ti.dx * Math.sin(v.polePA * S.D2R) + ti.dy * Math.cos(v.polePA * S.D2R));
+  const raw = S.saturnMoons(d0)[5], R = v.diam / 2;
+  near(along, Math.abs(raw.X) * R, 0.01, 'along the ring line = X'); near(across, Math.abs(raw.Y) * R, 0.01, 'along the pole = Y');
+  assert(S.PLANETS.includes('Neptune'), 'Neptune is drawn');
+});
 console.log(`\n${n} tests passed`);

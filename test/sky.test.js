@@ -238,4 +238,18 @@ ok('planet telescope views: sizes, phases and Jupiter moons', () => {
     assert(Math.abs(m.dx * Math.sin(j.polePA * S.D2R) + m.dy * Math.cos(j.polePA * S.D2R)) < 0.15 * r + 2, m.name + ' near the equator line');
   }
 });
+ok('plan ahead: a night in Panama', () => {
+  // Boquete, Panama, around the new Moon of 8 Mar 2027
+  const n = S.planNight(S.localNoon('2027-03-07', -82.43), 8.78, -82.43, 0);
+  const local = (d) => (d.getUTCHours() - 5 + 24) % 24; // Panama is UTC-5
+  assert(n.darkStart && n.darkEnd, 'gets dark');
+  assert(local(n.darkStart) >= 19 && local(n.darkStart) <= 20, 'dark from about 7:45 PM');
+  assert(local(n.darkEnd) >= 5 && local(n.darkEnd) <= 6, 'dark until about 5:30 AM');
+  assert(n.darkH > 9 && n.darkH < 10.5, 'about 9.5 h of darkness in the tropics');
+  assert(n.moonFrac < 0.03 && n.moonFreeH > 9, 'new Moon: the whole night is Moon-free');
+  assert(n.core.hours > 2 && local(n.core.from) >= 2 && local(n.core.from) <= 4, 'Milky Way core rises before dawn in March');
+  // full Moon a fortnight later: little Moon-free time
+  const f = S.planNight(S.localNoon('2027-03-22', -82.43), 8.78, -82.43, 0);
+  assert(f.moonFrac > 0.95 && f.moonFreeH < 1, 'full Moon night');
+});
 console.log(`\n${n} tests passed`);

@@ -85,6 +85,21 @@
   ul.vis { margin: 4px 0; padding-left: 18px; }
   ul.vis li { margin: 3px 0; }
   a { color: #9fc3ff; }
+  /* start-up choice and plan ahead */
+  #startChoice { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; }
+  #startChoice .box { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; width: min(340px, 88vw); text-align: center; }
+  #startChoice h2 { margin: 0 0 4px; font-size: 18px; }
+  #startChoice button { display: block; width: 100%; margin-top: 10px; padding: 14px; font-size: 16px; }
+  #startChoice button span { display: block; font-size: 12px; color: var(--dim); margin-top: 2px; }
+  #planQ, #planDate { font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: #0b0f1a; color: inherit; }
+  #planRun { width: 100%; margin: 8px 0; padding: 12px; }
+  table.plan { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+  table.plan th { text-align: left; color: var(--dim); font-weight: 500; padding: 4px 3px; border-bottom: 1px solid var(--line); }
+  table.plan td { padding: 7px 3px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.plan tr[data-n] { cursor: pointer; }
+  table.plan tr.top td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+  table.plan tr.sel td { background: rgba(255,207,110,.08); }
+  .good { color: #8fe39a; } .meh { color: #ffcf6e; } .bad { color: #ff9c8c; }
   /* Night vision: everything through a red filter */
   #redFilter { position: fixed; inset: 0; pointer-events: none; z-index: 60; background: #ff0000; mix-blend-mode: multiply; display: none; }
   html.night #redFilter { display: block; }
@@ -122,6 +137,7 @@
 <div id="bottom2">
   <button id="findBtn">Find</button>
   <button id="layersBtn">Layers</button>
+  <button id="planBtn">Plan</button>
   <button id="infoBtn">Tonight</button>
 </div>
 
@@ -145,6 +161,7 @@
   <h2>Show on the sky <button class="close" data-close>Done</button></h2>
   <div class="row"><span id="verLbl">Version –</span><button id="updBtn" style="padding:6px 12px">Check for update</button></div>
   <p class="small" id="updMsg">The app updates itself when opened online. Tap Check for update to get the newest version straight away.</p>
+  <div class="row"><span>At start, ask: Tonight here or Plan ahead</span><input type="checkbox" id="startAsk"></div>
   <div class="toggles" id="toggles"></div>
   <h3>Star brightness</h3>
   <div class="row"><span>Show stars down to what you could see</span><input type="checkbox" id="limitStars"></div>
@@ -205,6 +222,30 @@
   <p class="small">With no internet, MySkyView estimates light pollution from about 5,500 towns and cities (Natural Earth data) using Walker's law: a town of population P raises the sky brightness at distance d km by about 0.01 × P × d<sup>−2.5</sup> of the natural sky. It adds up every town within 350 km, turns that into a zenith sky brightness in mag/arcsec² (natural dark sky ≈ 22.0), and maps it to the Bortle scale. It ignores small villages, single bright sites, terrain and weather, so treat it as ±1 class. If you know your site's class, set it above. <span id="lpLink"></span></p>
   <p class="small">The app then adds twilight and moonlight to give the sky you have right now, which sets the faintest stars shown and how much Milky Way is drawn.</p>
 </section>
+
+<section class="sheet" id="planSheet" aria-label="Plan ahead">
+  <h2>Plan ahead <button class="close" data-close>Done</button></h2>
+  <p class="small">Plan nights at another place and date: darkness, Moon, Milky Way core, planets and the best targets. Times are the place's local time.</p>
+  <div class="row"><input type="search" id="planQ" placeholder="Place: Boquete, Panama City, La Palma…" autocomplete="off" style="flex:1;min-width:0"><button id="planGo" style="padding:6px 12px">Search</button></div>
+  <ul class="results" id="planPlaces"></ul>
+  <div class="row"><span>Place</span><b id="planPlace" style="text-align:right">–</b></div>
+  <div class="row"><span>Latitude</span><input type="number" id="planLat" step="0.01" placeholder="8.78"></div>
+  <div class="row"><span>Longitude (E +)</span><input type="number" id="planLon" step="0.01" placeholder="-82.43"></div>
+  <div class="row"><span>First night</span><input type="date" id="planDate"></div>
+  <div class="row"><span>Nights</span><select id="planNights"><option>1</option><option>3</option><option selected>7</option><option>10</option><option>14</option><option>30</option></select></div>
+  <button id="planRun">Make plan</button>
+  <div id="planBody"></div>
+</section>
+
+<div id="startChoice" hidden>
+  <div class="box">
+    <h2>MySkyView</h2>
+    <p class="small" style="color:var(--dim);margin:0">What would you like to do?</p>
+    <button id="startNow">Tonight here<span>The live sky where you are</span></button>
+    <button id="startPlan">Plan ahead<span>Another place or date, e.g. a trip</span></button>
+    <label class="small" style="display:flex;gap:8px;align-items:center;justify-content:center;margin-top:12px;color:var(--dim)"><input type="checkbox" id="startSkip"> Don't ask again</label>
+  </div>
+</div>
 
 <div id="redFilter"></div>
 

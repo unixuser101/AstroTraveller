@@ -22,12 +22,8 @@ perl -0pi -e 's#android:name=".MainActivity"#android:name=".MainActivity"\n     
 res=android/app/src/main/res
 # plain black launch screen instead of the Capacitor logo
 perl -pi -e 's#\@drawable/splash#\@android:color/black#' "$res/values/styles.xml"
-rm -rf "$res"/mipmap-anydpi-v26
-for d in "$res"/mipmap-*; do
-  cp "$root/icons/icon-192.png" "$d/ic_launcher.png"
-  cp "$root/icons/icon-192.png" "$d/ic_launcher_round.png"
-  rm -f "$d/ic_launcher_foreground.png" "$d/ic_launcher_background.png"
-done
+# Adaptive app icon: the full-bleed artwork as the background layer (no white border); legacy icons for old Android
+cp -r "$here"/res/mipmap-* "$res"/
 
 # 4. Version from the git commit count, so each build installs over the last one
 code=$(git -C "$root" rev-list --count HEAD 2>/dev/null || echo 1)

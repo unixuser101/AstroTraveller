@@ -61,6 +61,9 @@ Pick a Seestar or DWARF in Layers and its camera frame is drawn on the sky, leve
 
 Pick **Camera → Wide-angle** for models that have one, to frame Milky Way shots.
 
+### Your own telescope and camera
+Choose **＋ Add my own telescope…** in Layers to add your own rig: a name, aperture, focal length, a reducer or Barlow, and the camera. Pick the sensor from a list of 25 Sony IMX astro sensors (IMX585, 533, 571, 294, 462, 678, 485, 455, 410, 183, 290 and more, as used in ZWO, Player One and QHY cameras), already filled in with resolution, pixel size and colour or mono. You can also type in your own sensor's numbers. The app shows the focal ratio, field of view and arcseconds per pixel. Your rig then drives the frame on the sky, the mosaics, Best targets tonight, and the shooting plans. Plans suggest sub-exposure lengths for your focal ratio and filters for colour (Duo-Band) or mono (Hα + OIII, LRGB) cameras. You can add several rigs. They are saved on the phone.
+
 - **Put … frame here** pins the frame to an object. **Best framing** turns it to suit the object and switches on a **mosaic** if one frame is too small (15% overlap, within each telescope's mosaic limit). **⟲ ⟳** rotate the frame in 15° steps.
 - The frame centre's **RA/Dec and Alt/Az** are shown live.
 - **Imaging targets**: about 500 of the best: all Messier and Caldwell objects, the best-rated larger OpenNGC objects, and about 40 big northern and southern favourites (Heart, Soul, California, Horsehead, Rosette, Veil, North America, Omega Centauri, Carina, Running Chicken, Magellanic Clouds…). Each is outlined at true size and angle.

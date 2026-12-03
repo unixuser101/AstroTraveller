@@ -407,4 +407,19 @@ ok('comets: orbits from elements match Mars and Halley 1986', () => {
   assert.strictEqual(S.cometDesig('12P/Pons-Brooks'), '12P'); assert.strictEqual(S.cometDesig('C/2023 A3 (Tsuchinshan-ATLAS)'), 'C/2023 A3');
   assert.strictEqual(S.parseMpcComet('garbage'), null);
 });
+ok('own telescope: field of view, image scale and sub lengths from the rig', () => {
+  const s585 = S.SENSORS.find((x) => x.id === 'IMX585'); near(s585.mmW, 11.136, 1e-3, 'IMX585 width mm');
+  const rig = { id: 'rig1', name: 'Redcat', aperture: 72, fl: 420, factor: 1, sensor: 'IMX585', w: 3840, h: 2160, px: 2.9, mono: false };
+  const i = S.rigInfo(rig);
+  near(i.long, 1.519, 0.002, 'long side'); near(i.short, 0.854, 0.002, 'short side'); near(i.scale, 1.424, 0.002, 'arcsec/px'); near(i.fRatio, 5.83, 0.01, 'f-ratio');
+  const sc = S.rigScope(rig); const f = S.scopeFov(sc, 'tele'); near(f.long, i.long, 1e-9, 'scopeFov uses the rig');
+  assert.strictEqual(S.mosaicLimit(sc), null, 'own rigs have no mosaic limit');
+  near(S.scopeFov(S.rigScope(Object.assign({}, rig, { factor: 0.5 })), 'tele').long, 3.04, 0.01, 'reducer widens the field');
+  const neb = { name: 'X', type: 'emission nebula', maj: 1, mag: 7 }, gal = { name: 'G', type: 'galaxy', maj: 0.3, mag: 9 };
+  assert.strictEqual(S.shotSettings(neb, 'emission', 'rig1', rig).text, 'Duo-Band · 420s');
+  assert.strictEqual(S.shotSettings(gal, 'galaxy', 'rig1', rig).text, 'No filter · 180s');
+  const fast = Object.assign({}, rig, { fl: 200, aperture: 100, mono: true });
+  assert.strictEqual(S.shotSettings(neb, 'emission', 'rig1', fast).text, 'Hα + OIII · 45s');
+  assert.strictEqual(S.shotSettings(gal, 'galaxy', 'rig1', fast).text, 'LRGB · 20s');
+});
 console.log(`\n${n} tests passed`);

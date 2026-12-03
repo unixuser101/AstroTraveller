@@ -52,7 +52,14 @@
     return `${r},${g},${b}`;
   }
   const constLines = Object.values(SKYDATA.lines).map((segs) => segs.map((seg) => seg.map(([ra, dec]) => Sky.raDecToVec(ra, dec))));
-  const constNames = SKYDATA.constNames.map(([name, ra, dec, rank]) => ({ name, rank, v: Sky.raDecToVec(ra, dec) }));
+  const constAbbr = Object.keys(SKYDATA.lines); // same order as constLines
+  let pickedCon = null; // abbreviation of the constellation whose info box is open: its lines are highlighted
+  let lastView = null; // camera and scale of the last frame, for tapping on constellation lines
+  const constNames = SKYDATA.constNames.map(([name, ra, dec, rank]) => {
+    let ab = null; try { ab = Astronomy.Constellation(ra / 15, dec).symbol; } catch (e) { /* ignore */ }
+    return { name, rank, ab, v: Sky.raDecToVec(ra, dec) };
+  });
+  const conByAbbr = Object.fromEntries(constNames.map((c) => [c.ab, c]));
   const targets = Sky.allTargets(SKYDATA.messier, SKYDATA.catalog).map((t) => Object.assign(t, { v: Sky.raDecToVec(t.ra, t.dec) }));
   const dsos = Sky.DSO.map(([name, raH, dec, need, maj, min, pa]) => ({ name: Sky.displayName(name), need, maj, min, pa, v: Sky.raDecToVec(raH * 15, dec) }));
 
@@ -214,6 +221,7 @@
     hits = [];
     if (!cam || !M) { renderHint(); return; }
     const k = scale(), cx = W / 2, cy = H / 2;
+    lastView = { cam, k };
     const P = (v) => { const p = Sky.project(v, cam); return p ? { x: cx + p.x * k, y: cy - p.y * k, z: p.z } : null; };
     const onScreen = (p, m) => p && p.x > -m && p.x < W + m && p.y > -m && p.y < H + m;
     const enu = (v) => Sky.mulMV(M, v);
@@ -234,6 +242,12 @@
     if (S.layers.constLines) {
       ctx.strokeStyle = 'rgba(110,140,200,0.38)'; ctx.lineWidth = 1.1 * DPR;
       for (const segs of constLines) for (const seg of segs) polyline(seg.map(enu), cam, k, true);
+    }
+    // the tapped constellation stands out, even with the lines layer off
+    const pci = pickedCon ? constAbbr.indexOf(pickedCon) : -1;
+    if (pci >= 0) {
+      ctx.strokeStyle = 'rgba(255,224,102,0.85)'; ctx.lineWidth = 2.2 * DPR;
+      for (const seg of constLines[pci]) polyline(seg.map(enu), cam, k, false);
     }
 
     // stars
@@ -285,7 +299,9 @@
       for (const c of constNames) {
         if (S.fov > 100 && c.rank > 1) continue;
         const v = enu(c.v); if (v[2] < 0.03) continue;
-        const p = P(v); if (onScreen(p, 0)) softLabel(c.name.toUpperCase(), p.x, p.y, 'rgba(120,150,210,0.6)', fs(10), 1 - c.rank * 0.1, 'center');
+        const p = P(v); if (!onScreen(p, 0)) continue;
+        softLabel(c.name.toUpperCase(), p.x, p.y, 'rgba(120,150,210,0.6)', fs(10), 1 - c.rank * 0.1, 'center');
+        hits.push({ x: p.x, y: p.y - 4 * DPR, r: Math.max(26, c.name.length * 4.5) * DPR, kind: 'con', name: c.name, ab: c.ab, v });
       }
     }
 
@@ -632,7 +648,7 @@
     
   }
   let popupOpen = false;
-  function closePopup() { popupOpen = false; $('hint').style.display = 'none'; }
+  function closePopup() { popupOpen = false; $('hint').style.display = 'none'; if (pickedCon) { pickedCon = null; dirty = true; } }
   function renderHint() {
     if (popupOpen) return;
     let msg = '';
@@ -1155,7 +1171,7 @@
   $('wikiClose').onclick = () => { $('wikiPanel').hidden = true; $('wikiFrame').src = 'about:blank'; };
 
 
-  // Planet surface maps (Solar System Scope, CC BY 4.0), loaded once.
+  // Planet surface maps (Solar System Scope, CC BY 4.0; the Moon: NASA SVS / LRO, public domain), loaded once.
   const texCache = {};
   function planetTexture(file) {
     if (texCache[file]) return texCache[file].data ? texCache[file] : null;
@@ -1170,7 +1186,7 @@
     return null;
   }
   let refreshPlanet = () => {};
-  const PLANET_TEX = { Mercury: 'mercury.jpg', Mars: 'mars.jpg', Jupiter: 'jupiter.jpg', Saturn: 'saturn.jpg', Uranus: 'uranus.jpg', Neptune: 'neptune.jpg' };
+  const PLANET_TEX = { Moon: 'moon.jpg', Mercury: 'mercury.jpg', Mars: 'mars.jpg', Jupiter: 'jupiter.jpg', Saturn: 'saturn.jpg', Uranus: 'uranus.jpg', Neptune: 'neptune.jpg' };
   // Render the globe (and Saturn's rings) pole-up into an image of radius R px: texture on a sphere turned to the
   // right central meridian and tilt, lit from the Sun's direction, with limb darkening.
   function renderGlobe(v, R) {
@@ -1204,7 +1220,8 @@
           }
           const lit = clamp(x * sun[0] + yy * sun[1] + zg * sun[2], 0, 1);
           const limb = v.name === 'Venus' ? 0.45 + 0.55 * Math.pow(zg, 0.6) : 0.55 + 0.45 * Math.pow(zg, 0.5);
-          const f = Math.pow(lit, 0.75) * limb * 1.08;
+          let f = Math.pow(lit, 0.75) * limb * 1.08;
+          if (v.name === 'Moon') f = Math.max(f, 0.07 * limb); // faint earthshine shows the whole disc
           r = col[0] * f; g = col[1] * f; b = col[2] * f; a = 255;
         }
         // Saturn's rings: where the line of sight meets the ring plane
@@ -1302,7 +1319,8 @@
     let v; try { v = Sky.planetView(name, now()); } catch (e) { return ''; }
     const pct = Math.round(v.frac * 100);
     const extra = [];
-    extra.push(`${v.diam >= 10 ? Math.round(v.diam) : v.diam.toFixed(1)}″ across${pct < 98 ? `, ${pct}% lit` : ''}`);
+    if (v.name === 'Moon') extra.push(`${Sky.moonPhaseName(Astronomy.MoonPhase(now()))}, ${pct}% lit`, `${(v.diam / 60).toFixed(1)}′ across, ${Math.round(v.distAU * 149597870.7).toLocaleString()} km away`, 'map: NASA LRO');
+    else extra.push(`${v.diam >= 10 ? Math.round(v.diam) : v.diam.toFixed(1)}″ across${pct < 98 ? `, ${pct}% lit` : ''}`);
     if (v.name === 'Saturn') extra.push(`rings tilted ${Math.abs(v.ringTilt).toFixed(0)}°`);
     if (v.name === 'Jupiter') extra.push('below: its four big moons where they are now. Tap a moon');
     if (v.name === 'Saturn') extra.push('below: its eight main moons where they are now (Meeus theory). Tap a moon. ← → = off the edge');
@@ -1504,18 +1522,50 @@
   function tap(x, y) {
     let best = null, bd = 1e9;
     // Stars, planets and the Moon are points, so they win over a big deep-sky circle when the tap is close to them.
-    for (const h of hits) { const d = Math.hypot(h.x - x, h.y - y), sc = h.kind === 'dso' ? d * 1.6 : h.exact ? d * 0.3 : d; if (d < h.r && sc < bd) { bd = sc; best = h; } }
+    for (const h of hits) { const d = Math.hypot(h.x - x, h.y - y), sc = h.kind === 'dso' ? d * 1.6 : h.kind === 'con' ? d * 2.5 : h.exact ? d * 0.3 : d; if (d < h.r && sc < bd) { bd = sc; best = h; } }
+    if (!best) best = conLineAt(x, y);
     if (!best) { closePopup(); selected = null; dirty = true; return; }
     showInfo(best);
+  }
+  // The constellation whose stick figure passes closest to a tap, if it's within a finger's width.
+  function conLineAt(x, y) {
+    if (!S.layers.constLines || !lastView || !M) return null;
+    const { cam, k } = lastView, cx = W / 2, cy = H / 2, lim = 16 * DPR;
+    let bi = -1, bd = lim;
+    const sp = (v) => { const e = Sky.mulMV(M, v); if (e[2] < 0) return null; const p = Sky.project(e, cam); return p && p.z > -0.6 ? [cx + p.x * k, cy - p.y * k] : null; };
+    constLines.forEach((segs, i) => {
+      for (const seg of segs) {
+        let a = sp(seg[0]);
+        for (let j = 1; j < seg.length; j++) {
+          const b = sp(seg[j]);
+          if (a && b) {
+            const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1;
+            const t = clamp(((x - a[0]) * dx + (y - a[1]) * dy) / L2, 0, 1);
+            const d = Math.hypot(a[0] + t * dx - x, a[1] + t * dy - y);
+            if (d < bd) { bd = d; bi = i; }
+          }
+          a = b;
+        }
+      }
+    });
+    if (bi < 0) return null;
+    const c = conByAbbr[constAbbr[bi]];
+    return c ? { kind: 'con', name: c.name, ab: c.ab, v: Sky.mulMV(M, c.v) } : null;
   }
   // Info box for an object (a tap hit, or a search result). best.v is its ENU direction now.
   function showInfo(best, low) {
     const a = Sky.enuToAzAlt(best.v);
     let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az) % 360}° (${compass(a.az)})`;
     if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
-    const pp = best.kind === 'planet' ? planetPanel(best.name) : null;
+    const pp = best.kind === 'planet' ? planetPanel(best.name) : best.kind === 'moon' ? planetPanel('Moon') : null;
     if (pp) txt += pp.html;
-    if (best.kind === 'moon') txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
+    if (best.kind === 'moon' && !pp) txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
+    if (best.kind === 'con') {
+      const c = constNames.find((x) => x.name === best.name);
+      if (c && !best.ab) best.ab = c.ab;
+      txt += `<br>Constellation${best.ab ? ` (${best.ab})` : ''}` + `<br><span class="small">Height and bearing are for its middle.${best.ab && constAbbr.includes(best.ab) ? ' Its stick figure is shown in yellow.' : ''}</span>`;
+    }
+    pickedCon = best.kind === 'con' ? best.ab || null : null; dirty = true;
     if (best.kind === 'pole') txt += poleText(best);
     const ct = best.kind !== 'con' ? coordText(best) : '';
     if (ct) txt += `<br><span class="small">${ct}</span>`;
@@ -1629,7 +1679,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.9.2 (3 Dec 2026: place and date at the top, sky details behind the Bortle button)';
+  const APP_VERSION = '2.10 (3 Dec 2026: tap a constellation, Moon close-up)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

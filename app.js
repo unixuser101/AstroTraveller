@@ -65,6 +65,121 @@
   });
   const conByAbbr = Object.fromEntries(constNames.map((c) => [c.ab, c]));
   const targets = Sky.allTargets(SKYDATA.messier, SKYDATA.catalog).map((t) => Object.assign(t, { v: Sky.raDecToVec(t.ra, t.dec) }));
+  const targetByName = new Map(targets.map((t) => [t.name, t]));
+
+  // ---------- target pictures: the survey photo, or your own (kept on the phone in IndexedDB) ----------
+  const ownPics = new Map(); // target name -> object URL of your photo
+  const PIC_DB = 'astrotraveller-photos';
+  function picDb() {
+    return new Promise((res, rej) => {
+      if (!('indexedDB' in window)) { rej(new Error('no IndexedDB')); return; }
+      const r = indexedDB.open(PIC_DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('pics');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  }
+  async function picStore(mode, fn) {
+    const db = await picDb();
+    return new Promise((res, rej) => { const tx = db.transaction('pics', mode), st = tx.objectStore('pics'), out = fn(st); tx.oncomplete = () => res(out && out.result); tx.onerror = () => rej(tx.error); });
+  }
+  const picUrl = (t) => ownPics.get(t.name) || Sky.targetImage(t).url;
+  // Thumbnail <img>; long-press it to use your own photo. size in CSS px.
+  const thumbHtml = (t, size) => (t && targetByName.has(t.name) ? `<img class="thumb${ownPics.has(t.name) ? ' own' : ''}" data-pic="${esc(t.name)}" src="${esc(picUrl(t))}" width="${size}" height="${size}" alt="" loading="lazy" draggable="false" onerror="this.classList.add('noimg')">` : '');
+  function refreshThumbs(name) {
+    document.querySelectorAll('img[data-pic]').forEach((im) => {
+      if (name && im.dataset.pic !== name) return;
+      const t = targetByName.get(im.dataset.pic); if (!t) return;
+      im.classList.remove('noimg'); im.classList.toggle('own', ownPics.has(t.name)); im.src = picUrl(t);
+    });
+  }
+  (async () => { // load your saved photos at startup
+    try {
+      const db = await picDb(), tx = db.transaction('pics', 'readonly'), st = tx.objectStore('pics');
+      const keys = await new Promise((res) => { const r = st.getAllKeys(); r.onsuccess = () => res(r.result); r.onerror = () => res([]); });
+      for (const k of keys) { const b = await new Promise((res) => { const r = db.transaction('pics').objectStore('pics').get(k); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }); if (b) ownPics.set(k, URL.createObjectURL(b)); }
+      if (keys.length) refreshThumbs();
+    } catch (e) { /* no storage: survey pictures only */ }
+  })();
+  // Shrink a chosen photo to at most 1200 px so hundreds fit on the phone.
+  async function shrinkPhoto(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      const k = Math.min(1, 1200 / Math.max(im.naturalWidth, im.naturalHeight));
+      const cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      return await new Promise((res) => cv.toBlob((b) => res(b || file), 'image/jpeg', 0.88));
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function setOwnPhoto(name, file) {
+    const blob = await shrinkPhoto(file);
+    await picStore('readwrite', (st) => st.put(blob, name));
+    if (ownPics.has(name)) URL.revokeObjectURL(ownPics.get(name));
+    ownPics.set(name, URL.createObjectURL(blob)); refreshThumbs(name);
+  }
+  async function clearOwnPhoto(name) {
+    try { await picStore('readwrite', (st) => st.delete(name)); } catch (e) { /* ignore */ }
+    if (ownPics.has(name)) URL.revokeObjectURL(ownPics.get(name));
+    ownPics.delete(name); refreshThumbs(name);
+  }
+  // Long-press (or right-click) a picture: choose your own photo, or go back to the survey picture.
+  let picFile = null, picFor = null, lpTimer = null, lpFired = false, lpStart = null;
+  function picMenu(name) {
+    const t = targetByName.get(name); if (!t) return;
+    let m = $('picMenu');
+    if (!m) { m = document.createElement('div'); m.id = 'picMenu'; document.body.appendChild(m); }
+    if (!picFile) {
+      picFile = document.createElement('input'); picFile.id = 'picFile'; picFile.type = 'file'; picFile.accept = 'image/*'; picFile.hidden = true; document.body.appendChild(picFile);
+      picFile.onchange = async () => {
+        const f = picFile.files && picFile.files[0]; picFile.value = '';
+        if (!f || !picFor) return;
+        try { await setOwnPhoto(picFor, f); closePicMenu(); } catch (e) { const st = $('picMenuMsg'); if (st) st.textContent = 'Could not save that picture on this phone.'; }
+      };
+    }
+    picFor = name;
+    const own = ownPics.has(name);
+    m.innerHTML = `<b>${esc(name)}</b><img src="${esc(picUrl(t))}" alt="" onerror="this.style.display='none'">
+      <div class="small" id="picMenuMsg">${own ? 'Showing your own photo.' : 'Showing the survey picture (Digitized Sky Survey).'} Your photo is kept on this phone and shown in Best targets tonight, the shooting plans and the info box.</div>
+      <button id="picChoose">${own ? 'Choose a different photo…' : 'Use my own photo…'}</button>
+      ${own ? '<button id="picReset">Go back to the survey picture</button>' : ''}
+      <button id="picCancel">Cancel</button>`;
+    m.style.display = 'flex';
+    $('picChoose').onclick = () => picFile.click();
+    if ($('picReset')) $('picReset').onclick = async () => { await clearOwnPhoto(name); closePicMenu(); };
+    $('picCancel').onclick = closePicMenu;
+  }
+  function closePicMenu() { const m = $('picMenu'); if (m) m.style.display = 'none'; }
+  document.addEventListener('pointerdown', (e) => {
+    const im = e.target.closest && e.target.closest('img[data-pic]'); lpFired = false; clearTimeout(lpTimer);
+    if (!im) return;
+    lpStart = { x: e.clientX, y: e.clientY };
+    lpTimer = setTimeout(() => { lpFired = true; if (navigator.vibrate) navigator.vibrate(20); picMenu(im.dataset.pic); }, 550);
+  }, true);
+  document.addEventListener('pointermove', (e) => { if (lpStart && Math.hypot(e.clientX - lpStart.x, e.clientY - lpStart.y) > 10) { clearTimeout(lpTimer); lpStart = null; } }, true);
+  ['pointerup', 'pointercancel'].forEach((ev) => document.addEventListener(ev, () => { clearTimeout(lpTimer); lpStart = null; }, true));
+  // a long-press must not also count as a tap on the row underneath
+  document.addEventListener('click', (e) => { if (lpFired) { lpFired = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener('contextmenu', (e) => {
+    const im = e.target.closest && e.target.closest('img[data-pic]'); if (!im) return;
+    e.preventDefault(); if (!lpFired) { lpFired = true; clearTimeout(lpTimer); picMenu(im.dataset.pic); }
+  });
+  // styles for thumbnails and the picture menu, here so an old cached page still gets them
+  (function picStyles() {
+    if ($('picCss')) return;
+    const st = document.createElement('style'); st.id = 'picCss';
+    st.textContent = `img.thumb { float: left; margin: 0 10px 2px 0; border-radius: 8px; object-fit: cover; background: #0b0f1a; border: 1px solid var(--line, #333);
+        -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+      img.thumb.own { border-color: #c9a24a; }
+      img.thumb.noimg { visibility: hidden; }
+      img.thumb.big { float: none; display: block; margin: 8px auto 2px; width: min(46vw, 170px); height: auto; max-height: 28vh; object-fit: contain; }
+      img.thumb.big.noimg { display: none; }
+      ol.best li::after, table.plan td::after { content: ''; display: block; clear: both; }
+      #picMenu { position: fixed; inset: auto 0 0 0; z-index: 30; display: none; flex-direction: column; gap: 8px; padding: 16px 16px calc(env(safe-area-inset-bottom) + 18px);
+        background: var(--panel, #161a26); border-top: 1px solid var(--line, #333); border-radius: 18px 18px 0 0; text-align: center; }
+      #picMenu img { max-width: 100%; max-height: 38vh; object-fit: contain; border-radius: 10px; margin: 0 auto; }
+      #picMenu button { padding: 12px; }`;
+    document.head.appendChild(st);
+  })();
   const dsos = Sky.DSO.map(([name, raH, dec, need, maj, min, pa]) => ({ name: Sky.displayName(name), need, maj, min, pa, v: Sky.raDecToVec(raH * 15, dec) }));
 
   // Milky Way 0.5 deg grid of levels 0..5
@@ -1178,13 +1293,13 @@
     if (sch.slots.length) {
       h += `<h3>${exList.html ? 'Astro Traveller\'s own plan' : 'Shooting plan'}</h3><p class="small"><b style="color:var(--fg)">${esc(moonNote(n, T))}.</b> ${sc ? scopeTitle(sc) + ', ' : ''}${minAlt}° minimum altitude${away ? '; every target either never rises at home or stays under 20° there' : ''}. Alt is the altitude at the start → end of the slot, then the direction to look. ${sc && sc.rig ? `Times are suggested sub-exposures for your f/${sc.info.fRatio.toFixed(1)} rig at about unity gain. ${sc.rig.mono ? 'Hα + OIII = narrowband filters for emission nebulae; LRGB for the rest.' : 'Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); No filter = UV/IR cut only.'}` : 'Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); Astro = no filter.'}${sc && /^dwarf|^draco/.test(sc.id) ? ' G = gain.' : ''} Stack #2 = the same target again on a later night, for a longer total exposure.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
       h += `<table class="plan"><tr><th>Time</th><th>Target</th><th>Alt</th>${home ? '<th>Home</th>' : ''}</tr>` + sch.slots.map((x, i) => x.t
-        ? `<tr data-s="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}${fitShort(x.t)}</span></td><td>${altTxt(x.altFrom)}→<br>${altTxt(x.altTo)}<br><span class="small">${esc(x.dir)}</span></td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`
+        ? `<tr data-s="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td>${thumbHtml(x.t, 44)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}${fitShort(x.t)}</span></td><td>${altTxt(x.altFrom)}→<br>${altTxt(x.altTo)}<br><span class="small">${esc(x.dir)}</span></td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`
         : `<tr><td>${T(x.from)}–<br>${T(x.to)}</td><td colspan="${home ? 3 : 2}" class="small">Nothing suitable above ${minAlt}°</td></tr>`).join('') + '</table>';
     } else h += `<p class="small">${esc(moonNote(n, T))}. No targets clear ${minAlt}° in darkness this night.</p>`;
     if (sch.backups.length) {
       h += `<p class="small">Backups, if trees, buildings or hills block part of the sky. Window = when it is above ${minAlt}° in darkness; tap one to see it at its highest.</p>`;
       h += `<table class="plan"><tr><th>Window</th><th>Target</th><th>Dir.</th>${home ? '<th>Home</th>' : ''}</tr>` + sch.backups.map((x, i) =>
-        `<tr data-b="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}; highest ${Math.round(x.maxAlt)}° at ${T(x.at)}</span></td><td>${esc(x.dir)}</td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`).join('') + '</table>';
+        `<tr data-b="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td>${thumbHtml(x.t, 44)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}; highest ${Math.round(x.maxAlt)}° at ${T(x.at)}</span></td><td>${esc(x.dir)}</td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`).join('') + '</table>';
     }
     $('planNight').innerHTML = h;
     wireGo($('planNight'), true);
@@ -1689,7 +1804,7 @@
     const b = bestList(); if (!b) return { html: '<p>Needs a location first.</p>', items: [] };
     const items = b.list.filter((x) => filter === 'all' || (filter === 'nebula' ? x.group === 'emission' || x.group === 'nebula' : x.group === filter)).slice(0, n);
     if (!items.length) return { html: '<p class="small">Nothing suitable above 30° in darkness tonight.</p>', items };
-    const html = '<ol class="best">' + items.map((x, i) => `<li data-b="${i}"><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · highest ${fmtT(x.bestTime)} at ${Math.round(x.maxAlt)}° · ${x.hours.toFixed(1)} h above 30°${fitShort(x.t)}</span></li>`).join('') + '</ol>';
+    const html = '<ol class="best">' + items.map((x, i) => `<li data-b="${i}">${thumbHtml(x.t, 56)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · highest ${fmtT(x.bestTime)} at ${Math.round(x.maxAlt)}° · ${x.hours.toFixed(1)} h above 30°${fitShort(x.t)}</span></li>`).join('') + '</ol>';
     return { html, items };
   }
   function wireBest(el, items) {
@@ -1774,7 +1889,8 @@
   // Info box for an object (a tap hit, or a search result). best.v is its ENU direction now.
   function showInfo(best, low) {
     const a = Sky.enuToAzAlt(best.v);
-    let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az) % 360}° (${compass(a.az)})`;
+    const tgt = best.kind === 'dso' || best.kind === 'search' ? targetByName.get(best.name) : null;
+    let txt = `<b>${best.name}</b>${tgt ? thumbHtml(tgt, 220).replace('class="thumb', 'class="thumb big') + '<span class="small">Long-press the picture to use your own photo</span>' : ''}<br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az) % 360}° (${compass(a.az)})`;
     if (best.mag !== undefined && best.kind !== 'dso' && best.kind !== 'comet') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
     if (best.kind === 'comet' && best.comet) {
       const cv = best.comet, c = cv.c, Tp = new Date((c.T - 2440587.5) * 864e5);
@@ -1980,7 +2096,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.16 (3 Dec 2026: add your own telescope and camera)';
+  const APP_VERSION = '2.17 (3 Dec 2026: target thumbnails and your own photos)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

@@ -68,6 +68,7 @@ Choose **＋ Add my own telescope…** in Layers to add your own rig: a name, ap
 - The frame centre's **RA/Dec and Alt/Az** are shown live.
 - **Imaging targets**: about 500 of the best: all Messier and Caldwell objects, the best-rated larger OpenNGC objects, and about 40 big northern and southern favourites (Heart, Soul, California, Horsehead, Rosette, Veil, North America, Omega Centauri, Carina, Running Chicken, Magellanic Clouds…). Each is outlined at true size and angle.
 - **Target pictures**: a real survey photo (Digitized Sky Survey colour, via CDS hips2fits) under each outline. Use **Download** in Layers before a trip to keep them offline.
+- **Thumbnails** of each target in **Best targets tonight**, the shooting plans and the info box. These are the same survey pictures, kept for offline use. **Long-press any picture** to use your own photo, picked from your gallery, files or downloads. Your photo is kept on the phone and shown wherever that object appears, and you can go back to the survey picture at any time. The sky overlay keeps the survey picture, because that one is lined up north-up at true size.
 - **Find**: search about 2,700 objects by name or catalogue number (M 31, NGC 7000, IC 434, C 14, Sh2-…, B 33, Mel 111), plus stars, planets, constellations and comets.
 
 Fields of view come from focal length and sensor size where those are published. Otherwise they are split from the published diagonal assuming a 16:9 frame. The telephoto figures agree with the makers' to within about 0.05°; the wide-angle ones are less certain.

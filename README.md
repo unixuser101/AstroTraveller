@@ -1,6 +1,6 @@
 # Astro Traveller
 
-(Formerly MySkyView. The repository and web address keep the old name so installed apps keep updating.)
+(Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
 A night sky app for Android phones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites.
 
@@ -8,8 +8,8 @@ A night sky app for Android phones, made for **travelling astrophotographers** a
 
 ## Install
 
-- **Web app:** open **https://unixuser101.github.io/MySkyView/** in Chrome on Android and choose **Add to Home screen** or **Install app** from the ⋮ menu.
-- **Android APK:** download **[AstroTraveller.apk](https://github.com/unixuser101/MySkyView/releases/latest/download/AstroTraveller.apk)** and open it to install. More below under [Android app](#android-app-apk).
+- **Web app:** open **https://unixuser101.github.io/AstroTraveller/** in Chrome on Android and choose **Add to Home screen** or **Install app** from the ⋮ menu.
+- **Android APK:** download **[AstroTraveller.apk](https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller.apk)** and open it to install. More below under [Android app](#android-app-apk).
 
 Allow location when asked. After the first visit the app works offline. Updates arrive by themselves when you open it online.
 
@@ -97,7 +97,7 @@ Plain HTML/JS, no build step. `npm test` runs the maths tests (`node test/sky.te
 
 ## Android app (APK)
 
-Every push to `main` builds an Android app with GitHub Actions (`.github/workflows/android.yml`, using `tools/android/build.sh`) and publishes it as a release. On the phone, download **[AstroTraveller.apk](https://github.com/unixuser101/MySkyView/releases/latest/download/AstroTraveller.apk)** and open it to install (Android will ask you to allow installs from your browser). It is the same app wrapped in an Android WebView (Capacitor), so it runs fully offline once installed; the first time, allow location access. The app opens the live web app from GitHub Pages, so changes merged here reach the phone by themselves (close and reopen the app while online); you only need a new APK if the Android wrapper itself changes. Once opened online it keeps working offline from its cache, and if it is ever started with no connection and no cache it falls back to a copy built into the APK. New APKs install over the old one. The signing key in `tools/android` is deliberately public so that every build can update the app; only install Astro Traveller APKs from this repository's releases.
+Every push to `main` builds an Android app with GitHub Actions (`.github/workflows/android.yml`, using `tools/android/build.sh`) and publishes it as a release. On the phone, download **[AstroTraveller.apk](https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller.apk)** and open it to install (Android will ask you to allow installs from your browser). It is the same app wrapped in an Android WebView (Capacitor), so it runs fully offline once installed; the first time, allow location access. The app opens the live web app from GitHub Pages, so changes merged here reach the phone by themselves (close and reopen the app while online); you only need a new APK if the Android wrapper itself changes. Once opened online it keeps working offline from its cache, and if it is ever started with no connection and no cache it falls back to a copy built into the APK. New APKs install over the old one. The signing key in `tools/android` is deliberately public so that every build can update the app; only install Astro Traveller APKs from this repository's releases.
 
 ## Credits and licences
 

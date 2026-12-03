@@ -3,7 +3,7 @@
   "appName": "Astro Traveller",
   "webDir": "www",
   "server": {
-    "url": "https://unixuser101.github.io/MySkyView/",
+    "url": "https://unixuser101.github.io/AstroTraveller/",
     "errorPath": "index.html"
   },
   "android": { "backgroundColor": "#000000" }

@@ -1905,9 +1905,9 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.14 (3 Dec 2026: Astro Traveller name throughout)';
+  const APP_VERSION = '2.15 (3 Dec 2026: new web address /AstroTraveller/)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
-  const LIVE = 'https://unixuser101.github.io/MySkyView/';
+  const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {
     $('updMsg').textContent = 'Checking…';
     try {

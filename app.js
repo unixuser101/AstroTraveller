@@ -9,6 +9,7 @@
     add('homeBtn', $('top'), '<button id="homeBtn" class="on" hidden title="Back to the sky here and now" style="padding:6px 10px;font-size:13px;white-space:nowrap">⌂ Home</button>', $('nightBtn'));
     const ps = $('planSheet'); add('planSaved', ps, '<div id="planSaved"></div>', ps && ps.querySelector('.row'));
     if ($('tNow')) $('tNow').remove(); // replaced by Home in 2.9
+    const cr = $('scopeCamRow'); add('rigBox', cr && cr.parentNode, '<div id="rigBox" hidden></div>', cr && cr.nextSibling);
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
   const { D2R, R2D, wrap360, clamp } = Sky;
@@ -25,7 +26,7 @@
     layers: { milkyway: true, moon: true, planets: true, stars: true, starNames: true, constLines: true,
       constNames: false, comets: true, dso: true, targets: true, pictures: true, horizon: true, grid: false },
     bortleManual: false, bortleValue: 3, locManual: false, mLat: null, mLon: null, corr: 0, lastFix: null,
-    scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz', mosaic: false, mosaicMax: 'auto', startAsk: true, plan: null,
+    scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz', mosaic: false, mosaicMax: 'auto', startAsk: true, plan: null, rigs: [],
     coords: { j2000: true, jnow: false, altaz: true, gal: false, ecl: false, fmt: 'sex' },
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
@@ -34,6 +35,7 @@
   function safeParse(t) { try { return JSON.parse(t) || {}; } catch (e) { return {}; } }
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
   if (S.layers && S.layers.comets === undefined) S.layers.comets = true; // layer added in 2.12
+  if (!Array.isArray(S.rigs)) S.rigs = []; // your own telescopes, added in 2.16
 
   // ---------- static data ----------
   const NSTAR = SKYDATA.stars.length / 4;
@@ -501,7 +503,9 @@
   }
 
   // ---------- smart telescope frame ----------
-  const currentScope = () => Sky.SCOPES.find((x) => x.id === S.scope) || null;
+  const allScopes = () => Sky.SCOPES.concat(S.rigs.map(Sky.rigScope));
+  const currentScope = () => allScopes().find((x) => x.id === S.scope) || null;
+  const dimsKey = (sc) => { if (!sc) return ''; const d = scopeDims(sc); return `${sc.id}${camWhich(sc)}${d.w.toFixed(3)}x${d.h.toFixed(3)}`; };
   const camWhich = (sc) => (S.scopeCam === 'wide' && sc.wide ? 'wide' : 'tele');
   const scopeTitle = (sc) => sc.name + (camWhich(sc) === 'wide' ? ' wide' : '');
   function scopeDims(sc) {
@@ -574,7 +578,7 @@
     const d = scopeDims(sc), p = currentPlan(sc, lastFrameCentre);
     if (p.nx * p.ny === 1) return `${o.name} fits in one frame`;
     const s = `${S.mosaic ? 'Mosaic' : 'Needs a mosaic:'} ${p.nx}×${p.ny} (${p.totalW.toFixed(1)}°×${p.totalH.toFixed(1)}°, ${Math.round(OVERLAP * 100)}% overlap)`;
-    return p.ok ? s + ` · within ${sc.name}'s limit` : `<span class="warn">${s} · bigger than ${sc.name}'s mosaic limit (${limitText(sc, d)}), you'll get part of it</span>`;
+    return p.ok ? s + (scopeLimit(sc) ? ` · within ${sc.name}'s limit` : '') : `<span class="warn">${s} · bigger than ${sc.name}'s mosaic limit (${limitText(sc, d)}), you'll get part of it</span>`;
   }
   function renderScopeBar() {
     const sc = currentScope();
@@ -1172,7 +1176,7 @@
     const altTxt = (a) => (a < 15 ? a.toFixed(1) : Math.round(a)) + '°';
     const setTxt = (x) => `<span class="${x.filter === 'Duo-Band' ? 'bad' : 'good'}">${esc(x.settings)}</span>`;
     if (sch.slots.length) {
-      h += `<h3>${exList.html ? 'Astro Traveller\'s own plan' : 'Shooting plan'}</h3><p class="small"><b style="color:var(--fg)">${esc(moonNote(n, T))}.</b> ${sc ? scopeTitle(sc) + ', ' : ''}${minAlt}° minimum altitude${away ? '; every target either never rises at home or stays under 20° there' : ''}. Alt is the altitude at the start → end of the slot, then the direction to look. Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); Astro = no filter.${sc && /^dwarf|^draco/.test(sc.id) ? ' G = gain.' : ''} Stack #2 = the same target again on a later night, for a longer total exposure.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
+      h += `<h3>${exList.html ? 'Astro Traveller\'s own plan' : 'Shooting plan'}</h3><p class="small"><b style="color:var(--fg)">${esc(moonNote(n, T))}.</b> ${sc ? scopeTitle(sc) + ', ' : ''}${minAlt}° minimum altitude${away ? '; every target either never rises at home or stays under 20° there' : ''}. Alt is the altitude at the start → end of the slot, then the direction to look. ${sc && sc.rig ? `Times are suggested sub-exposures for your f/${sc.info.fRatio.toFixed(1)} rig at about unity gain. ${sc.rig.mono ? 'Hα + OIII = narrowband filters for emission nebulae; LRGB for the rest.' : 'Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); No filter = UV/IR cut only.'}` : 'Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); Astro = no filter.'}${sc && /^dwarf|^draco/.test(sc.id) ? ' G = gain.' : ''} Stack #2 = the same target again on a later night, for a longer total exposure.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
       h += `<table class="plan"><tr><th>Time</th><th>Target</th><th>Alt</th>${home ? '<th>Home</th>' : ''}</tr>` + sch.slots.map((x, i) => x.t
         ? `<tr data-s="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}${fitShort(x.t)}</span></td><td>${altTxt(x.altFrom)}→<br>${altTxt(x.altTo)}<br><span class="small">${esc(x.dir)}</span></td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`
         : `<tr><td>${T(x.from)}–<br>${T(x.to)}</td><td colspan="${home ? 3 : 2}" class="small">Nothing suitable above ${minAlt}°</td></tr>`).join('') + '</table>';
@@ -1204,12 +1208,12 @@
   }
   // Shooting plan for every night of the trip (cached until the settings change)
   function tripPlan(est, minAlt, home, away, sc) {
-    const p = planPlace, key = [minAlt, home && home.lat, !!away, sc && sc.id, sc && camWhich(sc), S.scopeOrient, planNights.length].join('|');
+    const p = planPlace, key = [minAlt, home && home.lat, !!away, dimsKey(sc), sc && sc.rig ? JSON.stringify(sc.rig) : '', S.scopeOrient, planNights.length].join('|');
     if (planTripCache && planTripCache.key === key) return planTripCache.plan;
     let plan = null;
     try {
       const nights = planNights.map((n) => Sky.darkSamples(n.noon, p.lat, p.lon, 0, 10));
-      plan = Sky.planTrip(targets, nights, { minAlt, bortle: est.bortle, frame: sc ? scopeDims(sc) : null, scopeId: sc ? sc.id : '',
+      plan = Sky.planTrip(targets, nights, { minAlt, bortle: est.bortle, frame: sc ? scopeDims(sc) : null, scopeId: sc ? sc.id : '', rig: sc && sc.rig,
         homeLat: home ? home.lat : null, onlyAway: !!away, homeLimit: 20 });
     } catch (e) { /* leave empty */ }
     planTripCache = { key, plan };
@@ -1665,7 +1669,7 @@
   function bestList() {
     const L = loc(); if (!L || !site) return null;
     const sc = currentScope(), d = now();
-    const key = `${L.lat.toFixed(1)},${L.lon.toFixed(1)},${Math.floor(d.getTime() / 1800e3)},${site.bortle},${sc ? sc.id + camWhich(sc) : ''}`;
+    const key = `${L.lat.toFixed(1)},${L.lon.toFixed(1)},${Math.floor(d.getTime() / 1800e3)},${site.bortle},${dimsKey(sc)}`;
     if (key !== bestKey) {
       bestKey = key;
       const night = Sky.nightSamples(d, L.lat, L.lon, L.alt);
@@ -1854,10 +1858,76 @@
   $('hint').addEventListener('pointerdown', (e) => e.stopPropagation());
 
   // smart telescope controls
-  $('scopeSel').innerHTML = '<option value="">None</option>' + Sky.SCOPES.map((x) => {
-    const f = Sky.scopeFov(x, 'tele');
-    return `<option value="${x.id}">${x.name} (${f.long.toFixed(1)}°×${f.short.toFixed(1)}°${x.wide ? ', + wide' : ''})</option>`;
-  }).join('');
+  const scopeOpt = (x) => { const f = Sky.scopeFov(x, 'tele'); return `<option value="${x.id}">${esc(x.name)} (${f.long.toFixed(1)}°×${f.short.toFixed(1)}°${x.wide ? ', + wide' : ''})</option>`; };
+  function fillScopeSel() {
+    $('scopeSel').innerHTML = '<option value="">None</option><optgroup label="Smart telescopes">' + Sky.SCOPES.map(scopeOpt).join('') + '</optgroup>' +
+      (S.rigs.length ? '<optgroup label="My telescopes">' + S.rigs.map((r) => scopeOpt(Sky.rigScope(r))).join('') + '</optgroup>' : '') +
+      '<option value="__add">＋ Add my own telescope…</option>';
+    $('scopeSel').value = S.scope || '';
+  }
+  fillScopeSel();
+  // ---------- your own telescope + camera ----------
+  const FACTORS = [[1, 'None'], [0.5, '0.5× reducer'], [0.63, '0.63× reducer'], [0.7, '0.7× reducer'], [0.72, '0.72× reducer'], [0.75, '0.75× reducer'],
+    [0.8, '0.8× reducer'], [0.85, '0.85× reducer'], [0.9, '0.9× flattener'], [1.5, '1.5× Barlow'], [2, '2× Barlow'], [2.5, '2.5× Barlow'], [3, '3× Barlow'], [4, '4× Barlow'], [5, '5× Barlow']];
+  function newRig() {
+    let n = 1; while (S.rigs.some((r) => r.id === 'rig' + n)) n++;
+    const s = Sky.SENSORS[0];
+    const rig = { id: 'rig' + n, name: 'My telescope' + (n > 1 ? ' ' + n : ''), aperture: 72, fl: 420, factor: 1, sensor: s.id, w: s.w, h: s.h, px: s.px, mono: false, portrait: false };
+    S.rigs.push(rig); return rig;
+  }
+  const currentRig = () => S.rigs.find((r) => r.id === S.scope) || null;
+  function renderRigBox() {
+    const box = $('rigBox'); if (!box) return;
+    const rig = currentRig(); box.hidden = !rig; if (!rig) { box.innerHTML = ''; return; }
+    const sen = Sky.SENSORS.find((x) => x.id === rig.sensor);
+    const num = (id, v, step, unit) => `<span style="display:flex;align-items:center;gap:4px"><input type="number" id="${id}" value="${v}" min="0" step="${step}" inputmode="decimal">${unit}</span>`;
+    box.innerHTML = `<div class="row"><span>Name</span><input type="text" id="rigName" value="${esc(rig.name)}" maxlength="40" style="width:11em"></div>
+      <div class="row"><span>Aperture</span>${num('rigAp', rig.aperture, 1, 'mm')}</div>
+      <div class="row"><span>Focal length</span>${num('rigFl', rig.fl, 1, 'mm')}</div>
+      <div class="row"><span>Reducer / Barlow</span><select id="rigFactor" style="width:auto">${FACTORS.map(([f, t]) => `<option value="${f}">${t}</option>`).join('')}</select></div>
+      <div class="row"><span>Camera sensor</span><select id="rigSensor" style="width:auto;max-width:60%"><option value="">Enter my own…</option>${Sky.SENSORS.map((x) => `<option value="${x.id}">Sony ${x.id} · ${x.mmW.toFixed(1)}×${x.mmH.toFixed(1)} mm · ${x.px} µm</option>`).join('')}</select></div>
+      <p class="small" id="rigCams">${sen ? `${sen.w}×${sen.h} px, ${sen.px} µm pixels, ${sen.kind === 'both' ? 'colour or mono' : sen.kind}. In: ${esc(sen.cams)}.` : 'Enter your sensor’s size in pixels and its pixel size (on the maker’s page).'}</p>
+      <div id="rigManual" ${sen ? 'hidden' : ''}>
+        <div class="row"><span>Width</span>${num('rigW', rig.w, 1, 'px')}</div>
+        <div class="row"><span>Height</span>${num('rigH', rig.h, 1, 'px')}</div>
+        <div class="row"><span>Pixel size</span>${num('rigPx', rig.px, 0.01, 'µm')}</div>
+      </div>
+      <div class="row"><span>Colour or mono</span><select id="rigMono" style="width:auto" ${sen && sen.kind !== 'both' ? 'disabled' : ''}><option value="0">Colour (one-shot)</option><option value="1">Mono (filters)</option></select></div>
+      <div class="row"><span>Shoots</span><select id="rigPortrait" style="width:auto"><option value="0">Landscape</option><option value="1">Portrait</option></select></div>
+      <p class="small" id="rigSum"></p>
+      <div class="row" style="justify-content:flex-end"><button id="rigDel" style="padding:6px 12px">Delete this telescope</button></div>`;
+    $('rigFactor').value = String(rig.factor); $('rigSensor').value = rig.sensor || ''; $('rigMono').value = rig.mono ? '1' : '0'; $('rigPortrait').value = rig.portrait ? '1' : '0';
+    const upd = () => {
+      rig.name = $('rigName').value.trim() || 'My telescope';
+      rig.aperture = +$('rigAp').value || 0; rig.fl = +$('rigFl').value || 0; rig.factor = +$('rigFactor').value || 1;
+      if (!rig.sensor) { rig.w = +$('rigW').value || 0; rig.h = +$('rigH').value || 0; rig.px = +$('rigPx').value || 0; }
+      rig.mono = $('rigMono').value === '1'; rig.portrait = $('rigPortrait').value === '1';
+      rigChanged();
+    };
+    box.querySelectorAll('input,select').forEach((el) => { if (el.id !== 'rigSensor') el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', upd); });
+    $('rigSensor').onchange = () => {
+      const x = Sky.SENSORS.find((y) => y.id === $('rigSensor').value);
+      rig.sensor = x ? x.id : '';
+      if (x) { rig.w = x.w; rig.h = x.h; rig.px = x.px; if (x.kind !== 'both') rig.mono = x.kind === 'mono'; }
+      rigChanged(); renderRigBox();
+    };
+    $('rigDel').onclick = () => {
+      S.rigs = S.rigs.filter((r) => r !== rig); S.scope = ''; S.frameLock = null; save();
+      fillScopeSel(); renderCamSel(); renderRigBox(); renderScopeBar(); dirty = true;
+    };
+    rigSummary(rig);
+  }
+  function rigSummary(rig) {
+    const i = Sky.rigInfo(rig), el = $('rigSum'); if (!el) return;
+    el.innerHTML = i.ok ? `<b style="color:var(--fg)">${Math.round(i.efl)} mm${i.ap ? ` at f/${i.fRatio.toFixed(1)}` : ''} · field ${i.long.toFixed(2)}°×${i.short.toFixed(2)}° (${(i.long * 60).toFixed(0)}′×${(i.short * 60).toFixed(0)}′) · ${i.scale.toFixed(2)}″ per pixel</b>, ${i.sampling}. This frame is drawn on the sky, used for mosaics, and picks the targets and exposure times in your shooting plans.`
+      : '<span class="warn">Fill in the focal length and sensor to see the field of view.</span>';
+  }
+  function rigChanged() {
+    save(); const rig = currentRig(); if (rig) rigSummary(rig);
+    const o = [...$('scopeSel').options].find((x) => x.value === S.scope);
+    if (rig && o) { const f = Sky.scopeFov(Sky.rigScope(rig), 'tele'); o.textContent = `${rig.name} (${f.long.toFixed(1)}°×${f.short.toFixed(1)}°)`; }
+    renderScopeBar(); dirty = true;
+  }
   function renderCamSel() {
     const sc = currentScope();
     $('scopeCamRow').hidden = !(sc && sc.wide);
@@ -1868,8 +1938,13 @@
     }
   }
   $('scopeCam').onchange = () => { S.scopeCam = $('scopeCam').value; save(); renderScopeBar(); dirty = true; };
-  $('scopeSel').value = S.scope || ''; $('scopeOrient').value = S.scopeOrient || 'auto';
-  $('scopeSel').onchange = () => { S.scope = $('scopeSel').value; if (!S.scope) S.frameLock = null; save(); renderCamSel(); renderScopeBar(); dirty = true; };
+  $('scopeOrient').value = S.scopeOrient || 'auto';
+  $('scopeSel').onchange = () => {
+    S.scope = $('scopeSel').value;
+    if (S.scope === '__add') { S.scope = newRig().id; fillScopeSel(); }
+    if (!S.scope) S.frameLock = null;
+    save(); renderCamSel(); renderRigBox(); renderScopeBar(); dirty = true;
+  };
   $('scopeOrient').onchange = () => { S.scopeOrient = $('scopeOrient').value; save(); renderScopeBar(); dirty = true; };
   $('scopeZoom').onclick = zoomToFrame;
   const setRot = (r) => { S.scopeRot = ((Math.round(r) + 540) % 360) - 180; if (S.scopeRot === -180) S.scopeRot = 180; $('scopeRot').value = S.scopeRot; $('scopeRotLbl').textContent = S.scopeRot + '°'; save(); renderScopeBar(); dirty = true; };
@@ -1901,11 +1976,11 @@
   $('scopeBest').onclick = () => bestFraming();
   $('mosaicMax').value = S.mosaicMax || 'auto';
   $('mosaicMax').onchange = () => { S.mosaicMax = $('mosaicMax').value; save(); renderScopeBar(); dirty = true; };
-  renderCamSel(); renderScopeBar();
+  renderCamSel(); renderRigBox(); renderScopeBar();
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.15 (3 Dec 2026: new web address /AstroTraveller/)';
+  const APP_VERSION = '2.16 (3 Dec 2026: add your own telescope and camera)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

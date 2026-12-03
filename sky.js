@@ -275,6 +275,50 @@
     { id: 'draco', name: 'DWARF Draco', portrait: false, tele: lens(340, 8192, 6144, 0.0012, '340 mm f/3.8, OV50Q40 4:3'),
       wide: diag(85.7, 16, 9, '85.7° diagonal') },
   ];
+  // Common Sony IMX astro camera sensors: [id, width px, height px, pixel µm, 'colour' | 'mono' | 'both', example cameras].
+  const SENSORS = [
+    ['IMX585', 3840, 2160, 2.9, 'both', 'ZWO ASI585MC / MM, Player One Uranus-C, QHY5III585'],
+    ['IMX533', 3008, 3008, 3.76, 'both', 'ZWO ASI533MC / MM, Player One Ares-C, QHY533'],
+    ['IMX571', 6248, 4176, 3.76, 'both', 'ZWO ASI2600MC / MM, Player One Poseidon, QHY268'],
+    ['IMX294', 4144, 2822, 4.63, 'colour', 'ZWO ASI294MC, QHY294C'],
+    ['IMX492', 8288, 5644, 2.315, 'mono', 'ZWO ASI294MM (unbinned), QHY294M'],
+    ['IMX462', 1936, 1096, 2.9, 'colour', 'ZWO ASI462MC, QHY5III462'],
+    ['IMX678', 3840, 2160, 2.0, 'colour', 'ZWO ASI678MC, QHY5III678'],
+    ['IMX485', 3840, 2160, 2.9, 'colour', 'ZWO ASI485MC'],
+    ['IMX455', 9576, 6388, 3.76, 'both', 'ZWO ASI6200MC / MM, QHY600'],
+    ['IMX410', 6072, 4042, 5.94, 'colour', 'ZWO ASI2400MC, QHY410C'],
+    ['IMX183', 5496, 3672, 2.4, 'both', 'ZWO ASI183MC / MM, QHY183'],
+    ['IMX290', 1936, 1096, 2.9, 'both', 'ZWO ASI290MC / MM, QHY5III290'],
+    ['IMX662', 1920, 1080, 2.9, 'colour', 'ZWO ASI662MC, Player One Mars-C II'],
+    ['IMX664', 2712, 1538, 2.9, 'colour', 'ZWO ASI664MC'],
+    ['IMX464', 2712, 1538, 2.9, 'colour', 'ZWO ASI464MC, Player One Neptune-C II'],
+    ['IMX676', 3552, 3552, 2.0, 'colour', 'ZWO ASI676MC'],
+    ['IMX715', 3840, 2160, 1.45, 'colour', 'ZWO ASI715MC'],
+    ['IMX482', 1920, 1080, 5.8, 'colour', 'ZWO ASI482MC'],
+    ['IMX224', 1304, 976, 3.75, 'colour', 'ZWO ASI224MC'],
+    ['IMX178', 3096, 2080, 2.4, 'both', 'ZWO ASI178MC / MM'],
+    ['IMX174', 1936, 1216, 5.86, 'both', 'ZWO ASI174MC / MM'],
+    ['IMX432', 1608, 1104, 9.0, 'mono', 'ZWO ASI432MM'],
+    ['IMX429', 1936, 1464, 4.5, 'mono', 'Player One Apollo-M Mini'],
+    ['IMX461', 11664, 8750, 3.76, 'both', 'ZWO ASI461MM, QHY461'],
+    ['IMX411', 14208, 10656, 3.76, 'both', 'QHY411'],
+  ].map(([id, w, h, px, kind, cams]) => ({ id, w, h, px, kind, cams, mmW: w * px / 1000, mmH: h * px / 1000 }));
+  // Your own telescope + camera. rig: {id, name, aperture mm, fl mm, factor (reducer < 1, Barlow > 1),
+  // sensor id or '', w, h px, px µm, mono, portrait}. Returns a scope like the ones in SCOPES.
+  function rigInfo(rig) {
+    const efl = (+rig.fl || 0) * (+rig.factor || 1), ap = +rig.aperture || 0;
+    const w = +rig.w || 0, h = +rig.h || 0, px = +rig.px || 0;
+    const f = (mm) => 2 * Math.atan(mm / (2 * efl)) * R2D;
+    const scale = efl ? 206.265 * px / efl : 0; // arcsec per pixel
+    return { efl, ap, fRatio: ap ? efl / ap : 0, long: f(Math.max(w, h) * px / 1000), short: f(Math.min(w, h) * px / 1000), scale,
+      ok: efl > 0 && w > 0 && h > 0 && px > 0,
+      sampling: !scale ? '' : scale < 0.7 ? 'oversampled for most skies (try binning 2×2)' : scale > 3.5 ? 'undersampled (fine for wide fields)' : 'well matched to average seeing' };
+  }
+  function rigScope(rig) {
+    const i = rigInfo(rig);
+    return { id: rig.id, name: rig.name || 'My telescope', portrait: !!rig.portrait, custom: true, rig, info: i,
+      tele: { long: i.ok ? i.long : 1, short: i.ok ? i.short : 1, note: `${Math.round(i.efl)} mm f/${i.fRatio.toFixed(1)}, ${rig.sensor || 'custom sensor'}` } };
+  }
   // Field of view {long, short} in degrees for camera 'tele' or 'wide' (falls back to tele).
   function scopeFov(sc, which) {
     const c = (which === 'wide' && sc.wide) || sc.tele;
@@ -1059,8 +1103,17 @@
     return { samples, moonFrac, limit, start: a.date, end: b.date };
   }
   // Suggested filter, exposure and gain for a target on a given smart telescope (scope id from SCOPES, or none).
-  function shotSettings(t, group, scopeId) {
+  function shotSettings(t, group, scopeId, rig) {
     const type = t.type || '', duo = group === 'emission', small = (t.maj || 1) < 0.15, bright = (t.mag ?? 8) <= 4;
+    if (rig) {
+      // Your own rig: sub length from the focal ratio (exposure goes as f-ratio squared), f/5 as the reference.
+      const N = rigInfo(rig).fRatio || 5, NICE = [15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 420, 600];
+      let base = (duo ? 300 : 120) * (N / 5) ** 2;
+      if (bright && (t.maj || 1) <= 1.5) base /= 2; // compact bright cores (M 42) saturate; big faint glows like IC 1396 don't
+      const exp = NICE.reduce((a, b) => (Math.abs(b - base) < Math.abs(a - base) ? b : a));
+      const filt = duo ? (rig.mono ? 'Hα + OIII' : 'Duo-Band') : (rig.mono ? 'LRGB' : 'No filter');
+      return { filter: duo ? 'Duo-Band' : 'Astro', text: `${filt} · ${exp}s` };
+    }
     if (/^s\d/.test(scopeId || '')) return duo ? { filter: 'Duo-Band', text: 'LP filter · 20s' } : { filter: 'Astro', text: 'No filter · 10s' };
     const dwarf = /^dwarf|^draco/.test(scopeId || '');
     let exp, gain;
@@ -1118,7 +1171,7 @@
         if (t.maj < 0.08 * f) q += 2.5; else if (t.maj < 0.2 * f) q += 1;
         if (t.maj > 3 * Math.max(opts.frame.w, opts.frame.h)) q += 2; // a big mosaic
       }
-      pool.push({ t, v: t.v || raDecToVec(t.ra, t.dec), g, q, sens, home, set: shotSettings(t, g, opts.scopeId) });
+      pool.push({ t, v: t.v || raDecToVec(t.ra, t.dec), g, q, sens, home, set: shotSettings(t, g, opts.scopeId, opts.rig) });
     }
     const shot = new Map(); // target -> {n: nights shot, min: total minutes}
     return nights.map((night) => {
@@ -1246,6 +1299,7 @@
   // Largest mosaic each scope's app will plan. Seestar: the framing/mosaic area goes up to twice the single
   // frame in each direction. DWARF: panel grids up to 4 x 4.
   function mosaicLimit(sc) {
+    if (sc.custom) return null; // your own mount and software: no built-in limit
     return sc.id.startsWith('s') ? { kind: 'size', mult: 2 } : { kind: 'panels', n: 4 };
   }
   function withinLimit(plan, lim, w, h) {
@@ -1460,7 +1514,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
     weatherUrl, parseWeather, rateHour, rateNight,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf,
   };

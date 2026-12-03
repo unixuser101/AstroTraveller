@@ -303,6 +303,40 @@
     ['IMX461', 11664, 8750, 3.76, 'both', 'ZWO ASI461MM, QHY461'],
     ['IMX411', 14208, 10656, 3.76, 'both', 'QHY411'],
   ].map(([id, w, h, px, kind, cams]) => ({ id, w, h, px, kind, cams, mmW: w * px / 1000, mmH: h * px / 1000 }));
+  // Telescope presets for "Add my own telescope": [brand, model, aperture mm, native focal length mm,
+  // the maker's own reducers / flatteners / correctors as [factor, label], index of the default one or -1 (none)].
+  // Askar (Sharpstar) figures checked against Askar/dealer spec sheets, Dec 2026.
+  const TELESCOPES = [
+    ['Askar', 'FMA180 Pro', 40, 180, [], -1],
+    ['Askar', 'SQA55', 55, 264, [], -1],
+    ['Askar', 'SQA60 Pro', 60, 276, [], -1],
+    ['Askar', 'SQA70', 70, 336, [], -1],
+    ['Askar', 'SQA85', 85, 408, [], -1],
+    ['Askar', 'SQA106', 106, 509, [], -1],
+    ['Askar', 'SQA130', 130, 624, [], -1],
+    ['Askar', 'FRA400', 72, 400, [[0.7, 'Askar 0.7× reducer (f/3.9)']], -1],
+    ['Askar', 'FRA500', 90, 500, [[0.7, 'Askar 0.7× reducer (f/3.9)']], -1],
+    ['Askar', 'FRA600', 108, 600, [[0.7, 'Askar 0.7× reducer (f/3.9)']], -1],
+    ['Askar', '60F', 60, 408, [], -1],
+    ['Askar', '71F', 71, 490, [], -1],
+    ['Askar', '91F', 91, 609, [], -1],
+    ['Askar', '111F', 111, 766, [[0.74, 'Askar 111F 0.74× reducer']], -1],
+    ['Askar', '131F', 131, 983, [[0.74, 'Askar 131F 0.74× reducer']], -1],
+    ['Askar', '65PHQ', 65, 416, [], -1],
+    ['Askar', '80PHQ', 80, 600, [], -1],
+    ['Askar', '107PHQ', 107, 749, [[0.7, 'Askar 0.7× PHQ reducer']], -1],
+    ['Askar', '130PHQ', 130, 1000, [[0.7, 'Askar 0.7× PHQ reducer']], -1],
+    ['Askar', '151PHQ', 151, 1057, [[0.7, 'Askar 0.7× PHQ reducer']], -1],
+    ['Askar', '80ED', 80, 560, [], -1],
+    ['Askar', '103APO', 103, 700, [[1, 'Askar 1.0× flattener'], [0.8, 'Askar 0.8× reducer']], 0],
+    ['Askar', '120APO', 120, 840, [[1, 'Askar 1.0× flattener'], [0.8, 'Askar 0.8× reducer']], 0],
+    ['Askar', '140APO', 140, 980, [[1, 'Askar 1.0× flattener'], [0.8, 'Askar 0.8× reducer']], 0],
+    ['Askar', '160APO', 160, 1120, [], -1],
+    ['Askar', '185APO', 185, 1295, [], -1],
+    ['Askar', '203APO', 203, 1421, [], -1],
+    ['Askar', 'N160 Newtonian', 160, 576, [[0.95, 'Askar 0.95× coma corrector (included)']], 0],
+    ['Askar', 'N210 Newtonian', 210, 756, [[0.95, 'Askar 0.95× coma corrector (included)']], 0],
+  ].map(([brand, model, aperture, fl, reducers, def]) => ({ id: (brand + '-' + model).toLowerCase().replace(/[^a-z0-9]+/g, '-'), brand, model, name: brand + ' ' + model, aperture, fl, reducers, factor: def >= 0 ? reducers[def][0] : 1 }));
   // Your own telescope + camera. rig: {id, name, aperture mm, fl mm, factor (reducer < 1, Barlow > 1),
   // sensor id or '', w, h px, px µm, mono, portrait}. Returns a scope like the ones in SCOPES.
   function rigInfo(rig) {
@@ -1514,7 +1548,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
     weatherUrl, parseWeather, rateHour, rateNight,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf,
   };

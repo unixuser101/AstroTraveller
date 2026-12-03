@@ -1986,13 +1986,13 @@
   function fillScopeSel() {
     $('scopeSel').innerHTML = '<option value="">None</option><optgroup label="Smart telescopes">' + Sky.SCOPES.map(scopeOpt).join('') + '</optgroup>' +
       (S.rigs.length ? '<optgroup label="My telescopes">' + S.rigs.map((r) => scopeOpt(Sky.rigScope(r))).join('') + '</optgroup>' : '') +
-      '<option value="__add">＋ Add my own telescope…</option>';
+      '<option value="__add">＋ Add my own telescope (Askar range or any other)…</option>';
     $('scopeSel').value = S.scope || '';
   }
   fillScopeSel();
   // ---------- your own telescope + camera ----------
-  const FACTORS = [[1, 'None'], [0.5, '0.5× reducer'], [0.63, '0.63× reducer'], [0.7, '0.7× reducer'], [0.72, '0.72× reducer'], [0.75, '0.75× reducer'],
-    [0.8, '0.8× reducer'], [0.85, '0.85× reducer'], [0.9, '0.9× flattener'], [1.5, '1.5× Barlow'], [2, '2× Barlow'], [2.5, '2.5× Barlow'], [3, '3× Barlow'], [4, '4× Barlow'], [5, '5× Barlow']];
+  const FACTORS = [[1, 'None'], [0.5, '0.5× reducer'], [0.63, '0.63× reducer'], [0.7, '0.7× reducer'], [0.72, '0.72× reducer'], [0.74, '0.74× reducer'], [0.75, '0.75× reducer'],
+    [0.8, '0.8× reducer'], [0.85, '0.85× reducer'], [0.9, '0.9× flattener'], [0.95, '0.95× coma corrector'], [1.5, '1.5× Barlow'], [2, '2× Barlow'], [2.5, '2.5× Barlow'], [3, '3× Barlow'], [4, '4× Barlow'], [5, '5× Barlow']];
   function newRig() {
     let n = 1; while (S.rigs.some((r) => r.id === 'rig' + n)) n++;
     const s = Sky.SENSORS[0];
@@ -2005,10 +2005,19 @@
     const rig = currentRig(); box.hidden = !rig; if (!rig) { box.innerHTML = ''; return; }
     const sen = Sky.SENSORS.find((x) => x.id === rig.sensor);
     const num = (id, v, step, unit) => `<span style="display:flex;align-items:center;gap:4px"><input type="number" id="${id}" value="${v}" min="0" step="${step}" inputmode="decimal">${unit}</span>`;
-    box.innerHTML = `<div class="row"><span>Name</span><input type="text" id="rigName" value="${esc(rig.name)}" maxlength="40" style="width:11em"></div>
+    const model = Sky.TELESCOPES.find((x) => x.id === rig.model);
+    const brands = [...new Set(Sky.TELESCOPES.map((x) => x.brand))];
+    // the model's own reducers first, then the generic list
+    const facOpts = model && model.reducers.length
+      ? (model.reducers.some(([f]) => f === 1) ? '' : '<option value="1">None</option>') + `<optgroup label="${esc(model.name)}">` + model.reducers.map(([f, t]) => `<option value="${f}">${esc(t)} · ${Math.round(model.fl * f)} mm f/${(model.fl * f / model.aperture).toFixed(1)}</option>`).join('') +
+        '</optgroup><optgroup label="Other">' + FACTORS.filter(([f]) => f !== 1).map(([f, t]) => `<option value="${f}">${t}</option>`).join('') + '</optgroup>'
+      : FACTORS.map(([f, t]) => `<option value="${f}">${t}</option>`).join('');
+    box.innerHTML = `<div class="row"><span>Telescope</span><select id="rigModel" style="width:auto;max-width:60%"><option value="">Enter my own…</option>${brands.map((b) => `<optgroup label="${esc(b)}">` +
+      Sky.TELESCOPES.filter((x) => x.brand === b).map((x) => `<option value="${x.id}">${esc(x.name)} · ${x.aperture} mm f/${(x.fl / x.aperture).toFixed(1)}</option>`).join('') + '</optgroup>').join('')}</select></div>
+      <div class="row"><span>Name</span><input type="text" id="rigName" value="${esc(rig.name)}" maxlength="40" style="width:11em"></div>
       <div class="row"><span>Aperture</span>${num('rigAp', rig.aperture, 1, 'mm')}</div>
       <div class="row"><span>Focal length</span>${num('rigFl', rig.fl, 1, 'mm')}</div>
-      <div class="row"><span>Reducer / Barlow</span><select id="rigFactor" style="width:auto">${FACTORS.map(([f, t]) => `<option value="${f}">${t}</option>`).join('')}</select></div>
+      <div class="row"><span>Reducer / Barlow</span><select id="rigFactor" style="width:auto;max-width:60%">${facOpts}</select></div>
       <div class="row"><span>Camera sensor</span><select id="rigSensor" style="width:auto;max-width:60%"><option value="">Enter my own…</option>${Sky.SENSORS.map((x) => `<option value="${x.id}">Sony ${x.id} · ${x.mmW.toFixed(1)}×${x.mmH.toFixed(1)} mm · ${x.px} µm</option>`).join('')}</select></div>
       <p class="small" id="rigCams">${sen ? `${sen.w}×${sen.h} px, ${sen.px} µm pixels, ${sen.kind === 'both' ? 'colour or mono' : sen.kind}. In: ${esc(sen.cams)}.` : 'Enter your sensor’s size in pixels and its pixel size (on the maker’s page).'}</p>
       <div id="rigManual" ${sen ? 'hidden' : ''}>
@@ -2020,7 +2029,7 @@
       <div class="row"><span>Shoots</span><select id="rigPortrait" style="width:auto"><option value="0">Landscape</option><option value="1">Portrait</option></select></div>
       <p class="small" id="rigSum"></p>
       <div class="row" style="justify-content:flex-end"><button id="rigDel" style="padding:6px 12px">Delete this telescope</button></div>`;
-    $('rigFactor').value = String(rig.factor); $('rigSensor').value = rig.sensor || ''; $('rigMono').value = rig.mono ? '1' : '0'; $('rigPortrait').value = rig.portrait ? '1' : '0';
+    $('rigModel').value = model ? model.id : ''; $('rigFactor').value = String(rig.factor); $('rigSensor').value = rig.sensor || ''; $('rigMono').value = rig.mono ? '1' : '0'; $('rigPortrait').value = rig.portrait ? '1' : '0';
     const upd = () => {
       rig.name = $('rigName').value.trim() || 'My telescope';
       rig.aperture = +$('rigAp').value || 0; rig.fl = +$('rigFl').value || 0; rig.factor = +$('rigFactor').value || 1;
@@ -2028,7 +2037,19 @@
       rig.mono = $('rigMono').value === '1'; rig.portrait = $('rigPortrait').value === '1';
       rigChanged();
     };
-    box.querySelectorAll('input,select').forEach((el) => { if (el.id !== 'rigSensor') el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', upd); });
+    box.querySelectorAll('input,select').forEach((el) => { if (el.id !== 'rigSensor' && el.id !== 'rigModel') el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', upd); });
+    $('rigModel').onchange = () => {
+      const x = Sky.TELESCOPES.find((y) => y.id === $('rigModel').value), old = Sky.TELESCOPES.find((y) => y.id === rig.model);
+      rig.model = x ? x.id : '';
+      if (x) {
+        // take the model's name unless you have typed your own
+        if (/^My telescope/.test(rig.name) || (old && rig.name === old.name)) rig.name = x.name;
+        rig.aperture = x.aperture; rig.fl = x.fl; rig.factor = x.factor;
+      }
+      rigChanged(); renderRigBox();
+    };
+    // typing your own aperture or focal length means it is no longer the preset
+    ['rigAp', 'rigFl'].forEach((id) => $(id).addEventListener('input', () => { if (rig.model) { rig.model = ''; save(); $('rigModel').value = ''; } }));
     $('rigSensor').onchange = () => {
       const x = Sky.SENSORS.find((y) => y.id === $('rigSensor').value);
       rig.sensor = x ? x.id : '';
@@ -2104,7 +2125,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.18 (3 Dec 2026: iPhone fixes: compass permission, home screen icon)';
+  const APP_VERSION = '2.19 (3 Dec 2026: the full Askar telescope range to pick from in Add my own telescope)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

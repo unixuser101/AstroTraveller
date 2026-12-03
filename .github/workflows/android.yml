@@ -1,5 +1,5 @@
 # Builds the Android APK on every push to main (and on demand) and publishes it as a GitHub release.
-# Download: https://github.com/unixuser101/MySkyView/releases/latest/download/AstroTraveller.apk
+# Download: https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller.apk
 # (MySkyView.apk is the same file under the app's old name, so old download links keep working)
 name: Android APK
 on:

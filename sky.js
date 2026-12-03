@@ -1,4 +1,4 @@
-// MySkyView: sky maths. Pure functions, no DOM. Uses Astronomy Engine (global `Astronomy`).
+// Astro Traveller: sky maths. Pure functions, no DOM. Uses Astronomy Engine (global `Astronomy`).
 // Frames: ENU = East, North, Up unit vectors. EQJ = J2000 equatorial.
 (function (root) {
   'use strict';

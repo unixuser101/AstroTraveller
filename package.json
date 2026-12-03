@@ -1,5 +1,5 @@
 {
-  "name": "myskyview",
+  "name": "astro-traveller",
   "private": true,
   "description": "Simple offline night sky PWA",
   "scripts": {

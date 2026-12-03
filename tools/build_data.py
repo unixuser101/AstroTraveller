@@ -1,4 +1,4 @@
-"""Build MySkyView's offline data file (data.js) from d3-celestial and Natural Earth sources.
+"""Build Astro Traveller's offline data file (data.js) from d3-celestial and Natural Earth sources.
 Usage: python3 -I build_data.py SRC_DIR OUT_FILE [OPENNGC_DIR]
 SRC_DIR holds the d3-celestial and Natural Earth files; OPENNGC_DIR holds OpenNGC's NGC.csv and addendum.csv
 (https://github.com/mattiaverga/OpenNGC, CC BY-SA 4.0) for the top-500 imaging target list.

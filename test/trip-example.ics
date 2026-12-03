@@ -1,9 +1,9 @@
 BEGIN:VCALENDAR
 VERSION:2.0
-PRODID:-//MySkyView//planner export//EN
+PRODID:-//Astro Traveller//planner export//EN
 X-WR-CALNAME:Thailand\, Laos & Vietnam
 BEGIN:VEVENT
-UID:stay-0-20270313@myskyview
+UID:stay-0-20270313@astrotraveller
 DTSTAMP:20261202T000000Z
 SUMMARY:Thailand\, Laos & Vietnam: London
 LOCATION:Hampton by Hilton Gatwick\, London
@@ -11,7 +11,7 @@ DTSTART;VALUE=DATE:20270313
 DTEND;VALUE=DATE:20270314
 END:VEVENT
 BEGIN:VEVENT
-UID:stay-1-20270315@myskyview
+UID:stay-1-20270315@astrotraveller
 DTSTAMP:20261202T000000Z
 SUMMARY:Thailand\, Laos & Vietnam: Bangkok
 LOCATION:NORN Riverside\, Bangkok
@@ -19,7 +19,7 @@ DTSTART;VALUE=DATE:20270315
 DTEND;VALUE=DATE:20270319
 END:VEVENT
 BEGIN:VEVENT
-UID:stay-2-20270319@myskyview
+UID:stay-2-20270319@astrotraveller
 DTSTAMP:20261202T000000Z
 SUMMARY:Thailand\, Laos & Vietnam: Luang Prabang
 LOCATION:Elegant Boutique Hotel\, Luang Prabang
@@ -27,7 +27,7 @@ DTSTART;VALUE=DATE:20270319
 DTEND;VALUE=DATE:20270321
 END:VEVENT
 BEGIN:VEVENT
-UID:stay-3-20270321@myskyview
+UID:stay-3-20270321@astrotraveller
 DTSTAMP:20261202T000000Z
 SUMMARY:Thailand\, Laos & Vietnam: Hanoi
 LOCATION:Maya Central Hotel & Spa\, Hanoi

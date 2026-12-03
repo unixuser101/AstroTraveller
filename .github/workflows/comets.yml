@@ -8,7 +8,9 @@ on:
     paths: [tools/build_comets.js, .github/workflows/comets.yml]
 permissions:
   contents: write
-concurrency: { group: comets-${{ github.ref }}, cancel-in-progress: false }
+concurrency:
+  group: comets-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   update:
     runs-on: ubuntu-latest

@@ -386,4 +386,25 @@ ok('observing weather: parse Open-Meteo, rate hours and nights', () => {
   assert.strictEqual(S.rateNight(hs, t0 * 1000, (t0 + 5 * 3600) * 1000).verdict, 'good');
   assert(S.weatherUrl(9.93, -84.08).includes('cloud_cover_low') && S.weatherUrl(9.93, -84.08).includes('forecast_days=16'));
 });
+
+ok('comets: orbits from elements match Mars and Halley 1986', () => {
+  // Mars as a test orbit (J2000 mean elements): the comet solver should put it where Astronomy Engine does
+  const n = 0.5240207766, M0 = 19.39019754, mars = { q: 1.52371034 * (1 - 0.0933941), e: 0.0933941, i: 1.84969142, N: 49.55953891, w: 336.05637041 - 49.55953891, T: 2451545.0 - M0 / n };
+  for (const d of ['2001-06-01', '2003-08-27']) {
+    const dt = new Date(d + 'T00:00Z'), h = S.cometHelio(mars, S.jdOf(dt)), m = Astronomy.HelioVector('Mars', dt);
+    const cos = (h[0] * m.x + h[1] * m.y + h[2] * m.z) / Math.hypot(...h) / Math.hypot(m.x, m.y, m.z);
+    assert(Math.acos(Math.min(1, cos)) * S.R2D < 0.1, 'Mars direction ' + d);
+  }
+  // Halley (MPC-style line): closest to Earth on 1986 Apr 11 at 0.42 AU, far in the south (Lupus/Centaurus)
+  const hal = S.parseMpcComet('0001P         1986 02 09.4481  0.587104  0.967277  111.8657   58.8601  162.2422  19860205   5.5  8.0  1P/Halley                                                NK 1029');
+  assert.strictEqual(hal.name, '1P/Halley'); near(hal.T, 2446470.9481, 1e-4, 'perihelion JD');
+  let best = null; for (let k = 0; k < 120; k++) { const dt = new Date(Date.UTC(1986, 1, 1) + k * 864e5), v = S.cometView(hal, dt); if (!best || v.delta < best.d) best = { d: v.delta, k }; }
+  near(best.d, 0.417, 0.005, 'closest distance'); assert.strictEqual(new Date(Date.UTC(1986, 1, 1) + best.k * 864e5).toISOString().slice(0, 10), '1986-04-11');
+  const v = S.cometView(hal, new Date('1986-04-11T00:00Z')); near(Math.asin(v.v[2]) * S.R2D, -47, 2, 'declination');
+  // hyperbolic orbits solve too, and links use short designations
+  const hyp = { q: 0.39, e: 1.00012, w: 308.5, N: 21.6, i: 139.1, T: 2460581.2 };
+  near(Math.hypot(...S.cometHelio(hyp, 2460581.2)), 0.39, 1e-6, 'at perihelion');
+  assert.strictEqual(S.cometDesig('12P/Pons-Brooks'), '12P'); assert.strictEqual(S.cometDesig('C/2023 A3 (Tsuchinshan-ATLAS)'), 'C/2023 A3');
+  assert.strictEqual(S.parseMpcComet('garbage'), null);
+});
 console.log(`\n${n} tests passed`);

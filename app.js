@@ -816,7 +816,7 @@
     if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90) setPlanPlace({ name: `${la.toFixed(2)}°, ${lo.toFixed(2)}°`, lat: la, lon: lo, tz: lonTz(lo) });
   };
   $('planDate').onchange = $('planNights').onchange = savePlan;
-  $('planMinAlt').onchange = $('planAway').onchange = () => { savePlan(); if (planSel >= 0 && planNights.length) showPlanNight(planEst); };
+  $('planMinAlt').onchange = $('planAway').onchange = () => { savePlan(); if (planSel >= 0 && planNights.length) showPlanNight(planEst, false); };
   $('planRun').onclick = () => {
     if (!planPlace) { $('planBody').innerHTML = '<p class="warn">Choose a place first: search for it, or type its latitude and longitude.</p>'; return; }
     savePlan();
@@ -840,7 +840,7 @@
     const bestK = ranked.length ? ranked[0].k : 0;
     const top = new Set(ranked.filter((r) => r.k > 0.5 && r.k >= bestK - 0.4).map((r) => r.i));
     const tz = p.tz;
-    let h = `<p class="small"><b style="color:var(--fg)">${esc(p.name)}</b> · estimated Bortle ${est.bortle} (from nearby towns) · times in ${esc(tz.replace(/_/g, ' '))}. Gold bar = best nights. Tap a night for details.</p>`;
+    let h = `<p class="small"><b style="color:var(--fg)">${esc(p.name)}</b> · estimated Bortle ${est.bortle} (from nearby towns) · times in ${esc(tz.replace(/_/g, ' '))}. Gold bar = best nights. The plan for the highlighted night is below; tap another night to see its plan.</p>`;
     h += '<table class="plan"><tr><th>Night</th><th>Dark</th><th>Moon</th><th>MW core</th></tr>';
     planNights.forEach((n, i) => {
       const g = nightGrade(n);
@@ -850,11 +850,14 @@
     });
     h += '</table><p class="small">Dark = astronomical darkness (Sun 18° down). Moon column: % lit, then hours of darkness with the Moon below the horizon. MW core = Milky Way centre at least 15° up in darkness.</p><div id="planNight"></div>';
     $('planBody').innerHTML = h;
-    $('planBody').querySelectorAll('tr[data-n]').forEach((tr) => { tr.onclick = () => { planSel = +tr.dataset.n; showPlanNight(est); $('planBody').querySelectorAll('tr[data-n]').forEach((x) => x.classList.toggle('sel', x === tr)); }; });
-    if (planSel >= planNights.length) planSel = -1;
-    if (planSel >= 0) showPlanNight(est);
+    $('planBody').querySelectorAll('tr[data-n]').forEach((tr) => { tr.onclick = () => { planSel = +tr.dataset.n; showPlanNight(est, true); $('planBody').querySelectorAll('tr[data-n]').forEach((x) => x.classList.toggle('sel', x === tr)); }; });
+    // open a night straight away (the one picked before, else the best), so the shooting plan shows without a tap
+    if (planSel < 0 || planSel >= planNights.length) planSel = ranked.length ? ranked[0].i : -1;
+    $('planBody').querySelectorAll('tr[data-n]').forEach((x) => x.classList.toggle('sel', +x.dataset.n === planSel));
+    if (planSel >= 0) showPlanNight(est, false);
+    $('planBody').scrollIntoView({ behavior: 'smooth', block: 'start' }); // the results start below the Make plan button
   }
-  function showPlanNight(est) {
+  function showPlanNight(est, scroll = true) {
     const n = planNights[planSel], p = planPlace, tz = p.tz; if (!n) return;
     const T = (d) => fmtTz(d, tz);
     let h = `<h3>${fmtDay(n.noon, tz)} night</h3>`;
@@ -891,7 +894,7 @@
     $('planNight').querySelectorAll('tr[data-e]').forEach((tr) => { tr.onclick = () => { const x = exList.rows[+tr.dataset.e]; enterPlanView(exampleTime(x[8], x[0])); goTo(exampleTarget(x[2], x[3])); }; });
     $('planNight').querySelectorAll('tr[data-s]').forEach((tr) => { tr.onclick = () => { const x = sch.slots[+tr.dataset.s]; enterPlanView(x.from); goTo(Object.assign({}, x.t, { v: x.t.v || Sky.raDecToVec(x.t.ra, x.t.dec) })); }; });
     $('planNight').querySelectorAll('tr[data-b]').forEach((tr) => { tr.onclick = () => { const x = sch.backups[+tr.dataset.b]; enterPlanView(x.at); goTo(Object.assign({}, x.t, { v: x.t.v || Sky.raDecToVec(x.t.ra, x.t.dec) })); }; });
-    $('planNight').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (scroll) $('planNight').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   // One line on the Moon for a planned night, e.g. "Moon sets 12:59 AM (about 4 h of dark sky)".
   function moonNote(n, T) {
@@ -1552,7 +1555,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.8 (3 Dec 2026: detailed shooting plans for any place)';
+  const APP_VERSION = '2.8.1 (3 Dec 2026: the shooting plan opens without tapping a night)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

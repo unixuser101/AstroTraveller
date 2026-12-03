@@ -2,16 +2,39 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites.
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites.
 
 <p><img src="docs/readme/sky.jpg" width="200" alt="Southern sky with the Milky Way from the Atacama"> <img src="docs/readme/planet.jpg" width="200" alt="Jupiter close-up with its moons"> <img src="docs/readme/shooting-plan.jpg" width="200" alt="A night shooting plan"> <img src="docs/readme/tonight-forecast.jpg" width="200" alt="Tonight: clear sky forecast"></p>
 
 ## Install
 
 - **Web app:** open **https://unixuser101.github.io/AstroTraveller/** in Chrome on Android and choose **Add to Home screen** or **Install app** from the ⋮ menu.
+- **iPhone / iPad (web app):** see [iPhone and iPad](#iphone-and-ipad) below. There is no App Store version, but the web app installs from Safari and works offline the same way.
 - **Android APK:** download **[AstroTraveller.apk](https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller.apk)** and open it to install. More below under [Android app](#android-app-apk).
 
 Allow location when asked. After the first visit the app works offline. Updates arrive by themselves when you open it online.
+
+
+## iPhone and iPad
+Astro Traveller runs as a web app on iPhone and iPad (iOS / iPadOS 16.4 or later recommended).
+
+1. Open **https://unixuser101.github.io/AstroTraveller/** in **Safari**.
+2. Open the Share sheet:
+   - **iOS 26:** tap **⋯** next to the address bar, then **Share**.
+   - **Earlier iOS:** tap the **Share** button (the square with an arrow, at the bottom of the screen).
+3. Scroll down and tap **Add to Home Screen**.
+4. On iOS 26, make sure **Open as Web App** is switched on. Then tap **Add**.
+5. Open **Astro Traveller** from the Home Screen icon, not from Safari, so it runs full screen and keeps its data.
+
+Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their Share menu.
+
+**First run on iPhone**
+- **Location:** tap **Allow** when asked. If you said no, go to **Settings › Privacy & Security › Location Services › Safari Websites** and choose **While Using the App**. You can also type your location in by hand with the **Bortle** button.
+- **Compass (Follow mode):** iPhone only shares the compass after a tap. Tap **Follow** and then **Allow** on the "Motion & Orientation Access" prompt. If you tapped Don't Allow, close the app, reopen it and tap Follow again. If it still doesn't ask, delete the Home Screen icon and add it again. Calibrate by moving the phone in a figure-of-eight if the view drifts.
+- **Offline:** open the app once with a connection before a trip, and use **Layers › Download** for the target pictures. It then works with no signal.
+- **Storage:** settings, plans, your own telescopes and your own photos are kept on the phone. iPhone keeps a Home Screen app's data, but data for a page only used inside Safari can be cleared after a few weeks without use. Use the Home Screen app.
+- **Your own photos:** long-pressing a picture and choosing *Use my own photo…* offers Photo Library, Take Photo or Choose File.
+- The Android APK does not run on iPhone. Use the web app.
 
 ## Features
 

@@ -1,4 +1,4 @@
-// MySkyView app: state, sensors, rendering and UI.
+// Astro Traveller app: state, sensors, rendering and UI.
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
@@ -14,7 +14,7 @@
   const { D2R, R2D, wrap360, clamp } = Sky;
 
   // ---------- settings ----------
-  const KEY = 'myskyview.settings';
+  const KEY = 'myskyview.settings'; // storage keys keep the old name so settings and saved plans survive
   const LAYERS = [
     ['milkyway', 'Milky Way'], ['moon', 'Moon'], ['planets', 'Planets'], ['stars', 'Stars'],
     ['starNames', 'Star names'], ['constLines', 'Constellation lines'], ['constNames', 'Constellation names'],
@@ -1905,7 +1905,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.13 (3 Dec 2026: tap anything in a plan to see it in the sky)';
+  const APP_VERSION = '2.14 (3 Dec 2026: Astro Traveller name throughout)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

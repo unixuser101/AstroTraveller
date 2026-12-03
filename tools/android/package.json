@@ -1,5 +1,5 @@
 {
-  "name": "myskyview-android",
+  "name": "astro-traveller-android",
   "private": true,
   "description": "Wraps the Astro Traveller web app in an Android WebView (Capacitor) to build an APK. See build.sh.",
   "dependencies": {

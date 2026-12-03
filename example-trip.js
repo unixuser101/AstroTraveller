@@ -1,4 +1,4 @@
-// MySkyView: built-in example trip for Plan ahead (switch it on in the Plan ahead sheet).
+// Astro Traveller: built-in example trip for Plan ahead (switch it on in the Plan ahead sheet).
 // From David's DWARF mini southern sky shooting plan for the San Blas Islands, Panama, 17–21 Dec 2026 (made with Gemini).
 // Slots: [start, end (local time, 24 h), id, name, filter · exposure · gain, Spain max altitude, Panama altitude, note].
 // Objects: [RA°, Dec°, major′, minor′] (J2000), used when the app's own catalogue doesn't have the target.

@@ -2,6 +2,14 @@
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
+  // A phone can briefly get this script with an older index.html (a cached page while the update arrives).
+  // Add any element newer versions rely on, so the app still starts instead of stopping at "Starting…".
+  (function ensureElements() {
+    const add = (id, parent, html, before) => { if ($(id) || !parent) return; const t = document.createElement('template'); t.innerHTML = html.trim(); parent.insertBefore(t.content.firstChild, before || null); };
+    add('homeBtn', $('top'), '<button id="homeBtn" class="on" hidden title="Back to the sky here and now" style="padding:6px 10px;font-size:13px;white-space:nowrap">⌂ Home</button>', $('nightBtn'));
+    const ps = $('planSheet'); add('planSaved', ps, '<div id="planSaved"></div>', ps && ps.querySelector('.row'));
+    if ($('tNow')) $('tNow').remove(); // replaced by Home in 2.9
+  })();
   const { D2R, R2D, wrap360, clamp } = Sky;
 
   // ---------- settings ----------
@@ -1610,7 +1618,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.9 (3 Dec 2026: My plans, Home button, calmer top bar)';
+  const APP_VERSION = '2.9.1 (3 Dec 2026: starts even with an older cached page)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

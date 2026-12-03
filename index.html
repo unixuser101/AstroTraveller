@@ -26,12 +26,14 @@
   #status { flex: 1; font-size: 13px; color: var(--dim); min-width: 0; }
   #status b { color: var(--fg); font-weight: 600; }
   #status .warn { color: var(--accent); }
+  #status .planwhere { color: var(--accent); font-weight: 600; font-size: 14px; }
+  #homeBtn { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
   #hint .dim { color: var(--dim); font-size: 11px; }
   #bortleChip { padding: 6px 10px; font-size: 13px; white-space: nowrap; }
   #nightBtn, #uiBtn { padding: 6px 10px; font-size: 13px; }
   /* "Hide": only the sky (and the Show button) stays */
   body.clean #top { background: none; }
-  body.clean #status, body.clean #bortleChip, body.clean #nightBtn, body.clean #timeBar, body.clean #scopeBar,
+  body.clean #status, body.clean #bortleChip, body.clean #homeBtn, body.clean #nightBtn, body.clean #timeBar, body.clean #scopeBar,
   body.clean #bottom, body.clean #bottom2 { display: none !important; }
   body.clean #uiBtn { opacity: 0.55; margin-left: auto; }
   #bottom { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 10px calc(env(safe-area-inset-bottom) + 10px);
@@ -98,6 +100,15 @@
   table.plan th { text-align: left; color: var(--dim); font-weight: 500; padding: 4px 3px; border-bottom: 1px solid var(--line); }
   table.plan td { padding: 7px 3px; border-bottom: 1px solid var(--line); vertical-align: top; }
   table.plan tr[data-n], table.plan tr[data-e], table.plan tr[data-s], table.plan tr[data-b] { cursor: pointer; }
+  ul.saved li { display: flex; align-items: center; gap: 8px; }
+  ul.saved li > span { flex: 1; min-width: 0; }
+  ul.saved li.sel { box-shadow: inset 3px 0 0 var(--accent); }
+  ul.saved li button { padding: 4px 10px; flex: none; }
+  /* rows you can tap: a chevron at the end and a highlight when pressed */
+  table.plan tr[data-n] td:last-child, table.plan tr[data-e] td:last-child, table.plan tr[data-s] td:last-child, table.plan tr[data-b] td:last-child { padding-right: 18px; position: relative; }
+  table.plan tr[data-n] td:last-child::after, table.plan tr[data-e] td:last-child::after, table.plan tr[data-s] td:last-child::after, table.plan tr[data-b] td:last-child::after {
+    content: '›'; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); font-size: 22px; color: var(--accent); }
+  table.plan tr[data-n]:active td, table.plan tr[data-e]:active td, table.plan tr[data-s]:active td, table.plan tr[data-b]:active td { background: rgba(255,207,110,.14); }
   table.plan tr.top td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   table.plan tr.sel td { background: rgba(255,207,110,.08); }
   .good { color: #8fe39a; } .meh { color: #ffcf6e; } .bad { color: #ff9c8c; }
@@ -112,6 +123,7 @@
 <div id="top">
   <div id="status">Starting…</div>
   <button id="bortleChip" title="Sky quality">Bortle –</button>
+  <button id="homeBtn" class="on" hidden title="Back to the sky here and now">⌂ Home</button>
   <button id="nightBtn" title="Red night vision">Red</button>
   <button id="uiBtn" title="Hide or show the buttons">Hide</button>
 </div>
@@ -119,7 +131,6 @@
 <div id="timeBar">
   <button id="tBack" title="1 hour earlier">−1h</button>
   <span id="timeLbl" hidden></span>
-  <button id="tNow" title="Back to now" hidden>Now</button>
   <button id="tFwd" title="1 hour later">+1h</button>
 </div>
 
@@ -231,6 +242,8 @@
 <section class="sheet" id="planSheet" aria-label="Plan ahead">
   <h2>Plan ahead <button class="close" data-close>Done</button></h2>
   <p class="small">Plan nights at another place and date: darkness, Moon, Milky Way core, planets and the best targets. Times are the place's local time.</p>
+  <div id="planSaved"></div>
+  <h3>New plan</h3>
   <div class="row"><input type="search" id="planQ" placeholder="Place: Boquete, Panama City, La Palma…" autocomplete="off" style="flex:1;min-width:0"><button id="planGo" style="padding:6px 12px">Search</button></div>
   <ul class="results" id="planPlaces"></ul>
   <button id="planImport" style="width:100%;padding:10px;margin:4px 0">Import a trip from a calendar file (.ics)</button>

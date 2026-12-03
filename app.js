@@ -471,11 +471,6 @@
     lastFrameCentre = t;
     const ct = frameCoordText(); if (ct !== lastCoordText) { lastCoordText = ct; $('scopeCoord').textContent = ct; }
     const pt = planText(sc); if (pt !== lastPlanText) { lastPlanText = pt; $('scopeMosaic').innerHTML = pt; }
-    if (top) {
-      ctx.textAlign = 'center';
-      label(`${scopeTitle(sc)}${S.frameLock ? ' · ' + S.frameLock.name : ''}`, cx + top.x * k, cy - top.y * k - 6 * DPR, 'rgba(255,140,140,0.95)', 'bold ' + Math.round(12 * DPR) + 'px system-ui, sans-serif');
-      ctx.textAlign = 'left';
-    }
   }
   function planText(sc) {
     const o = lockedObject(); if (!o || !lastFrameCentre) return '';
@@ -601,16 +596,20 @@
     const parts = [];
     if (!L) parts.push('<span class="warn">Waiting for location…</span>');
     else {
+      // kept short: where and when (the planned place and its local date in plan mode), then the sky
       const d = now();
-      if (planView) parts.push(`<span class="warn">Plan: ${esc(planView.name)}, ${fmtDay(d)}</span>`);
-      parts.push(`<b>${fmtT(d)}</b> · ${L.lat.toFixed(2)}°, ${L.lon.toFixed(2)}°` +
-        (L.src === 'last' ? ' <span class="warn">(last known)</span>' : L.src === 'manual' ? ' (manual)' : ''));
-      if (eff) parts.push(`Sky now: <b>Bortle ${eff.bortle}</b>, stars to mag ${eff.nelm.toFixed(1)}` + (eff.why.length ? ` <span class="warn">(${eff.why.join(', ')})</span>` : ''));
-      if (eff && S.layers.milkyway) parts.push(`Milky Way: ${Sky.milkyWayVerdict(eff.sqm).split(':')[0]}`);
+      if (planView) parts.push(`<span class="planwhere">${esc(planView.name)}</span>`, `<b>${fmtDay(d)}, ${fmtT(d)}</b> local time`);
+      else parts.push(`<b>${fmtT(d)}</b>${tOffsetH ? ` (${tOffsetH > 0 ? '+' : ''}${tOffsetH} h)` : ''}${L.src === 'last' ? ' · <span class="warn">last known place</span>' : ''}`);
+      if (eff) {
+        const mw = S.layers.milkyway && eff.sqm >= 19.9 ? ` · Milky Way ${Sky.milkyWayVerdict(eff.sqm).split(':')[0].toLowerCase()}` : '';
+        parts.push(`Bortle ${eff.bortle} · stars to mag ${eff.nelm.toFixed(1)}${mw}` + (eff.why.length ? `<br><span class="warn">${esc(eff.why.join(', '))}</span>` : ''));
+      }
     }
     $('status').innerHTML = parts.join('<br>');
     $('bortleChip').textContent = site ? `Bortle ${site.bortle}${site.manual ? '' : ' est.'}` : 'Bortle –';
-    $('timeLbl').hidden = $('tNow').hidden = tOffsetH === 0 && !planView;
+    // one Home button brings back the sky here and now, from a planned night or a shifted time
+    $('timeLbl').hidden = $('homeBtn').hidden = tOffsetH === 0 && !planView;
+    $('bortleChip').hidden = !!planView;
     $('timeLbl').textContent = planView ? now().toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short' }, tzOpt())) + ' ' + fmtT(now()) : (tOffsetH > 0 ? '+' : '') + tOffsetH + 'h ' + fmtT(now());
     
   }
@@ -664,7 +663,7 @@
 
   $('tBack').onclick = () => { tOffsetH -= 1; recompute(true); };
   $('tFwd').onclick = () => { tOffsetH += 1; recompute(true); };
-  $('tNow').onclick = () => { tOffsetH = 0; planView = null; recompute(true); };
+  $('homeBtn').onclick = () => { tOffsetH = 0; planView = null; recompute(true); };
 
   function applyNight() {
     document.documentElement.classList.toggle('night', !!S.night);
@@ -708,9 +707,42 @@
     $('planAway').checked = !!(S.plan && S.plan.away);
     $('planPlace').textContent = planPlace ? planPlace.name : '–';
     if (planPlace) { $('planLat').value = planPlace.lat.toFixed(2); $('planLon').value = planPlace.lon.toFixed(2); }
+    renderSaved();
     openSheet('planSheet');
   }
   $('planBtn').onclick = openPlan;
+  // ---- saved plans: a list of places and dates to come back to (e.g. every stop of a holiday) ----
+  if (!Array.isArray(S.savedPlans)) S.savedPlans = [];
+  const planKey = (x) => `${x.lat.toFixed(2)},${x.lon.toFixed(2)},${x.date}`;
+  function currentPlanEntry() {
+    if (!planPlace) return null;
+    return { name: planPlace.name, lat: planPlace.lat, lon: planPlace.lon, tz: planPlace.tz, example: !!planPlace.example,
+      date: $('planDate').value || ymdLocal(new Date()), nights: +$('planNights').value || 1, minAlt: $('planMinAlt').value, away: $('planAway').checked };
+  }
+  function storePlan(e) {
+    const i = S.savedPlans.findIndex((x) => planKey(x) === planKey(e));
+    if (i >= 0) S.savedPlans[i] = e; else S.savedPlans.push(e);
+    S.savedPlans.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    save();
+  }
+  function renderSaved() {
+    const box = $('planSaved'), L = S.savedPlans;
+    if (!L.length) { box.innerHTML = '<p class="small">My plans: none saved yet. Make a plan, then tap <b>Save this plan</b>; or import a trip and save every stop at once.</p>'; return; }
+    const cur = currentPlanEntry(), curK = cur && planKey(cur);
+    box.innerHTML = `<h3>My plans (${L.length})</h3><ul class="results saved">` + L.map((x, i) => {
+      const last = addDays(x.date, x.nights - 1);
+      const when = x.nights > 1 ? `${fmtYmd(x.date, { weekday: 'short' })} – ${fmtYmd(last, { year: 'numeric' })}` : fmtYmd(x.date, { weekday: 'short', year: 'numeric' });
+      return `<li data-sp="${i}" class="${planKey(x) === curK ? 'sel' : ''}"><span><b>${esc(x.name)}</b><br><span class="small">${when} · ${x.nights} night${x.nights > 1 ? 's' : ''}${x.date < ymdLocal(new Date()) ? ' · past' : ''}</span></span><button data-del="${i}" title="Delete this plan" aria-label="Delete">✕</button></li>`;
+    }).join('') + '</ul>';
+    box.querySelectorAll('li[data-sp]').forEach((li) => { li.onclick = (ev) => {
+      const del = ev.target.closest('button[data-del]');
+      if (del) { ev.stopPropagation(); S.savedPlans.splice(+del.dataset.del, 1); save(); renderSaved(); return; }
+      const x = S.savedPlans[+li.dataset.sp];
+      setPlanPlace({ name: x.name, lat: x.lat, lon: x.lon, tz: x.tz || lonTz(x.lon), example: x.example });
+      $('planDate').value = x.date; setPlanNights(x.nights); if (x.minAlt) $('planMinAlt').value = x.minAlt; $('planAway').checked = !!x.away;
+      planSel = -1; $('planRun').onclick();
+    }; });
+  }
   async function searchPlace() {
     const q = $('planQ').value.trim(); if (!q) return;
     const ul = $('planPlaces'); ul.innerHTML = '<li class="small">Searching…</li>';
@@ -762,6 +794,23 @@
       go();
     } catch (e) { savePlan(); ul.innerHTML = '<li class="small">Finding the place needs an internet connection. The dates are set: type the latitude and longitude below.</li>'; }
   }
+  // Save every stop of an imported trip as its own plan (looked up by name when the file has no coordinates)
+  async function saveAllStops(trips) {
+    const btn = $('planSaveAll'), missed = [];
+    let n = 0;
+    btn.disabled = true;
+    for (const t of trips) {
+      btn.textContent = `Saving ${n + missed.length + 1} of ${trips.length}…`;
+      let place = null;
+      if (t.lat !== null) place = { name: t.location || t.title, lat: t.lat, lon: t.lon, tz: lonTz(t.lon) };
+      else try { const p = await geocodeTrip(t.location); if (p) place = { name: [p.name, p.country].filter(Boolean).join(', '), lat: p.latitude, lon: p.longitude, tz: p.timezone || lonTz(p.longitude) }; } catch (e) { /* offline */ }
+      if (!place) { missed.push(t.location || t.title); continue; }
+      storePlan(Object.assign(place, { date: t.from, nights: t.nights, minAlt: $('planMinAlt').value, away: $('planAway').checked }));
+      n++;
+    }
+    btn.textContent = `Saved ${n} stop${n === 1 ? '' : 's'} in My plans` + (missed.length ? ` · couldn't find ${missed.join(', ')} (needs internet, or add it by hand)` : '');
+    renderSaved(); $('planSaved').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   // Built-in example trip (switch it on in Plan ahead): David's San Blas, Panama shooting list
   const EX = typeof EXAMPLE_TRIP !== 'undefined' ? EXAMPLE_TRIP : null;
   $('planExampleOn').checked = !!S.showExample;
@@ -808,7 +857,9 @@
       const when = t.nights > 1 ? `${fmtYmd(t.from)} – ${fmtYmd(last, { year: 'numeric' })}` : fmtYmd(t.from, { weekday: 'short', year: 'numeric' });
       return `<li data-t="${i}"><b>${esc(t.title)}</b><br><span class="small">${t.location && t.location !== t.title ? esc(t.location) + ' · ' : ''}${when} · ${t.nights} night${t.nights > 1 ? 's' : ''}</span></li>`;
     }).join('');
+    ul.insertAdjacentHTML('beforeend', `<li style="cursor:default"><button id="planSaveAll" style="width:100%;padding:10px">Save all ${trips.length} stops in My plans</button></li>`);
     ul.querySelectorAll('li[data-t]').forEach((li) => { li.onclick = () => useTrip(trips[+li.dataset.t]); });
+    $('planSaveAll').onclick = () => saveAllStops(trips);
   };
   $('planQ').onkeydown = (e) => { if (e.key === 'Enter') searchPlace(); };
   for (const id of ['planLat', 'planLon']) $(id).onchange = () => {
@@ -848,8 +899,12 @@
       const core = n.core.hours ? `${fmtTz(n.core.from, tz)}–${fmtTz(n.core.to, tz)}<br><span class="small">${hrs(n.core.moonFree)} no Moon</span>` : '<span class="small">not up</span>';
       h += `<tr data-n="${i}" class="${top.has(i) ? 'top' : ''}${i === planSel ? ' sel' : ''}"><td>${fmtDay(n.noon, tz)}</td><td>${n.darkStart ? fmtTz(n.darkStart, tz) + '–<br>' + fmtTz(n.darkEnd, tz) : '<span class="small">no full dark</span>'}</td><td>${moon}</td><td>${core}</td></tr>`;
     });
-    h += '</table><p class="small">Dark = astronomical darkness (Sun 18° down). Moon column: % lit, then hours of darkness with the Moon below the horizon. MW core = Milky Way centre at least 15° up in darkness.</p><div id="planNight"></div>';
+    h += '</table><button id="planSave" style="width:100%;padding:10px;margin:4px 0"></button><p class="small">Dark = astronomical darkness (Sun 18° down). Moon column: % lit, then hours of darkness with the Moon below the horizon. MW core = Milky Way centre at least 15° up in darkness.</p><div id="planNight"></div>';
     $('planBody').innerHTML = h;
+    const cur = currentPlanEntry(), saved = () => S.savedPlans.some((x) => planKey(x) === planKey(cur));
+    const label = () => { $('planSave').textContent = saved() ? '✓ Saved in My plans (tap to update)' : 'Save this plan'; };
+    label(); $('planSave').onclick = () => { storePlan(currentPlanEntry()); label(); renderSaved(); };
+    renderSaved();
     $('planBody').querySelectorAll('tr[data-n]').forEach((tr) => { tr.onclick = () => { planSel = +tr.dataset.n; showPlanNight(est, true); $('planBody').querySelectorAll('tr[data-n]').forEach((x) => x.classList.toggle('sel', x === tr)); }; });
     // open a night straight away (the one picked before, else the best), so the shooting plan shows without a tap
     if (planSel < 0 || planSel >= planNights.length) planSel = ranked.length ? ranked[0].i : -1;
@@ -1555,7 +1610,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.8.1 (3 Dec 2026: the shooting plan opens without tapping a night)';
+  const APP_VERSION = '2.9 (3 Dec 2026: My plans, Home button, calmer top bar)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

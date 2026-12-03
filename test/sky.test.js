@@ -422,4 +422,18 @@ ok('own telescope: field of view, image scale and sub lengths from the rig', () 
   assert.strictEqual(S.shotSettings(neb, 'emission', 'rig1', fast).text, 'Hα + OIII · 45s');
   assert.strictEqual(S.shotSettings(gal, 'galaxy', 'rig1', fast).text, 'LRGB · 20s');
 });
+ok('Askar telescope presets: unique ids, sane numbers, 131F and its reducer', () => {
+  assert.strictEqual(new Set(S.TELESCOPES.map((x) => x.id)).size, S.TELESCOPES.length, 'unique ids');
+  for (const x of S.TELESCOPES) {
+    const fr = x.fl / x.aperture; assert(fr > 3 && fr < 8.5, x.name + ' f-ratio ' + fr);
+    assert(x.reducers.every(([f]) => f > 0.5 && f <= 1), x.name + ' reducers');
+  }
+  const m = S.TELESCOPES.find((x) => x.id === 'askar-131f');
+  assert.strictEqual(m.aperture, 131); assert.strictEqual(m.fl, 983); assert.strictEqual(m.factor, 1);
+  const s = S.SENSORS.find((x) => x.id === 'IMX571');
+  const i = S.rigInfo({ aperture: m.aperture, fl: m.fl, factor: 1, w: s.w, h: s.h, px: s.px });
+  near(i.fRatio, 7.5, 0.01, '131F f/7.5'); near(i.long, 1.37, 0.01, 'IMX571 long side'); near(i.scale, 0.79, 0.01, 'arcsec/px');
+  const r = S.rigInfo({ aperture: m.aperture, fl: m.fl, factor: m.reducers[0][0], w: s.w, h: s.h, px: s.px });
+  near(r.efl, 727, 1, 'reduced focal length'); near(r.fRatio, 5.55, 0.01, 'reduced f-ratio');
+});
 console.log(`\n${n} tests passed`);

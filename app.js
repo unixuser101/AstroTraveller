@@ -9,6 +9,7 @@
     add('homeBtn', $('top'), '<button id="homeBtn" class="on" hidden title="Back to the sky here and now" style="padding:6px 10px;font-size:13px;white-space:nowrap">⌂ Home</button>', $('nightBtn'));
     const ps = $('planSheet'); add('planSaved', ps, '<div id="planSaved"></div>', ps && ps.querySelector('.row'));
     if ($('tNow')) $('tNow').remove(); // replaced by Home in 2.9
+    add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
   const { D2R, R2D, wrap360, clamp } = Sky;
 
@@ -96,7 +97,7 @@
   // ---------- location & time ----------
   let fix = S.lastFix, geoErr = null, tOffsetH = 0;
   // planView: looking at a planned night somewhere else ({lat, lon, name, tz}); null = the live sky here.
-  let planView = null;
+  let planReturn = false, planView = null;
   const now = () => new Date(Date.now() + tOffsetH * 3600e3);
   function loc() {
     if (planView) return { lat: planView.lat, lon: planView.lon, alt: 0, src: 'plan' };
@@ -158,7 +159,7 @@
       let cv; try { cv = Sky.cometView(c, mid); } catch (e) { continue; }
       if (cv.mag === null || cv.mag > lim) continue;
       const up = cometUp(cv, lat, lon, from, to);
-      rows.push({ m: cv.mag, html: `<li><b>${esc(c.name)}</b>: ${cometEye(cv.mag)}. ${up ? `Up ${T(up.from)}–${T(up.to)}, highest ${Math.round(up.best.alt)}° in the ${compass(up.best.az)} at ${T(up.best.at)}` : 'Not 10° up in darkness this night'}.</li>` });
+      rows.push({ m: cv.mag, html: `<li${up ? ` data-go="comet" data-name="${esc(c.name)}" data-at="${up.best.at.getTime()}" style="cursor:pointer"` : ''}><b>${esc(c.name)}</b>: ${cometEye(cv.mag)}. ${up ? `Up ${T(up.from)}–${T(up.to)}, highest ${Math.round(up.best.alt)}° in the ${compass(up.best.az)} at ${T(up.best.at)}${goMark}` : 'Not 10° up in darkness this night'}.</li>` });
     }
     rows.sort((a, b) => a.m - b.m);
     return '<h3>Comets</h3>' + (rows.length ? '<ul class="vis">' + rows.slice(0, 6).map((r) => r.html).join('') + '</ul><p class="small">Comet brightness forecasts are rough: a comet can easily be a magnitude or two brighter or fainter than predicted.</p>'
@@ -715,6 +716,8 @@
     $('bortleChip').textContent = site ? `Bortle ${site.bortle}${site.manual ? '' : ' est.'}` : 'Bortle –';
     // one Home button brings back the sky here and now, from a planned night or a shifted time
     $('timeLbl').hidden = $('homeBtn').hidden = tOffsetH === 0 && !planView;
+    $('backPlan').hidden = !(planView && planReturn) || document.body.classList.contains('clean');
+    if (!$('backPlan').hidden) $('backPlan').style.top = ($('top').offsetHeight + 6) + 'px';
 
     $('timeLbl').textContent = planView ? now().toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short' }, tzOpt())) + ' ' + fmtT(now()) : (tOffsetH > 0 ? '+' : '') + tOffsetH + 'h ' + fmtT(now());
     
@@ -775,7 +778,37 @@
 
   $('tBack').onclick = () => { tOffsetH -= 1; recompute(true); };
   $('tFwd').onclick = () => { tOffsetH += 1; recompute(true); };
-  $('homeBtn').onclick = () => { tOffsetH = 0; planView = null; recompute(true); };
+  $('homeBtn').onclick = () => { tOffsetH = 0; planView = null; planReturn = false; closePopup(); selected = null; recompute(true); };
+  // Back from the sky to the plan you came from (the planned place and time stay on the sky behind it)
+  function backToPlan() { closePopup(); openSheet('planSheet'); const el = $('planNight'); if (el && el.innerHTML) el.scrollIntoView({ block: 'start' }); }
+  $('backPlan').onclick = backToPlan;
+  // Objects listed in the plan and the Tonight panel: tap one to see it in the sky. data-go = planet, moon, comet or
+  // dso; data-name; data-at = the time to show (ms), from the plan's place when inPlan.
+  function wireGo(root, inPlan) {
+    if (!root) return;
+    root.querySelectorAll('[data-go]').forEach((el) => { el.onclick = () => goObject(el.dataset.go, el.dataset.name, el.dataset.at ? +el.dataset.at : null, inPlan); });
+  }
+  function goObject(kind, name, at, inPlan) {
+    if (inPlan) enterPlanView(new Date(at || Date.now()));
+    else {
+      openSheet(null);
+      // a comet or planet that is down now: show it when it is up tonight
+      recompute(true);
+      const cv = kind === 'comet' && cometViews.find((x) => x.name === name);
+      if (at && cv && Sky.enuToAzAlt(Sky.mulMV(M, cv.v)).alt < 10) { tOffsetH = Math.round((at - Date.now()) / 3600e3 * 4) / 4; recompute(true); }
+    }
+    if (kind === 'planet' || kind === 'moon') {
+      const b = bodies.find((x) => x.name === name); if (!b) return;
+      goTo({ name, v: Sky.mulMtV(M, Sky.azAltToEnu(b.az, b.alt)) }, { kind: b.kind, mag: b.mag, body: b });
+    } else if (kind === 'comet') {
+      const cv = cometViews.find((x) => x.name === name); if (!cv) return;
+      goTo({ name, v: cv.v }, { kind: 'comet', comet: cv });
+    } else if (kind === 'dso') {
+      const o = dsos.find((x) => x.name === name); if (!o) return;
+      goTo({ name: o.name, v: o.v }, { kind: 'dso', target: false, need: o.need, visible: !!eff && eff.bortle <= o.need });
+    }
+  }
+  const goMark = ' <span style="color:var(--accent)">›</span>'; // marks a list item you can tap
 
   function applyNight() {
     document.documentElement.classList.toggle('night', !!S.night);
@@ -1125,7 +1158,7 @@
     const mr = n.moonrise, ms = n.moonset;
     h += `<p>Moon: ${n.moonPhase}, ${Math.round(n.moonFrac * 100)}% lit. ${[mr ? ['rises', mr] : null, ms ? ['sets', ms] : null].filter(Boolean).sort((a, b) => a[1] - b[1]).map((x) => `${x[0] === 'rises' ? 'Rises' : 'Sets'} ${fmtDay(x[1], tz)} ${T(x[1])}`).join(', ')}. <span class="${nightGrade(n)}">${hrs(n.moonFreeH)} of darkness without the Moon.</span></p>`;
     h += n.core.hours ? `<p>Milky Way core: above 15° from ${T(n.core.from)} to ${T(n.core.to)}, highest ${Math.round(n.core.bestAlt)}° at ${T(n.core.best)}; ${hrs(n.core.moonFree)} of that with no Moon.</p>` : '<p>Milky Way core: not up in darkness this night.</p>';
-    h += n.planets.length ? '<p>Planets (10° or more up after sunset/before sunrise):</p><ul class="vis">' + n.planets.map((q) => `<li>${q.name}: ${q.to - q.from < 30 * 60e3 ? 'around ' + T(q.from) : T(q.from) + ' to ' + T(q.to)}, highest ${Math.round(q.maxAlt)}° at ${T(q.at)}</li>`).join('') + '</ul>' : '<p>No planets well placed.</p>';
+    h += n.planets.length ? '<p>Planets (10° or more up after sunset/before sunrise). Tap one to see it in the sky:</p><ul class="vis">' + n.planets.map((q) => `<li data-go="planet" data-name="${q.name}" data-at="${q.at.getTime()}" style="cursor:pointer"><b>${q.name}</b>: ${q.to - q.from < 30 * 60e3 ? 'around ' + T(q.from) : T(q.from) + ' to ' + T(q.to)}, highest ${Math.round(q.maxAlt)}° at ${T(q.at)}${goMark}</li>`).join('') + '</ul>' : '<p>No planets well placed.</p>';
     { const [a, b] = nightWindow(n); h += cometsNightHtml(p.lat, p.lon, a, b, T); }
     const at = n.darkStart || n.sunset || n.noon;
     h += `<button id="planShow" style="width:100%;padding:12px;margin:6px 0">Show this sky (${T(at)})</button>`;
@@ -1150,6 +1183,7 @@
         `<tr data-b="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}; highest ${Math.round(x.maxAlt)}° at ${T(x.at)}</span></td><td>${esc(x.dir)}</td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`).join('') + '</table>';
     }
     $('planNight').innerHTML = h;
+    wireGo($('planNight'), true);
     fillPlanWx();
     $('planShow').onclick = () => enterPlanView(at);
     if ($('planShowCore')) $('planShowCore').onclick = () => { enterPlanView(n.core.best); const v = Sky.raDecToVec(Sky.MW_CORE.ra, Sky.MW_CORE.dec); goTo({ name: 'Galactic Center (Milky Way core)', type: 'centre of our galaxy', maj: 20, min: 10, v }); };
@@ -1182,7 +1216,7 @@
     return plan;
   }
   function enterPlanView(at) {
-    planView = { lat: planPlace.lat, lon: planPlace.lon, name: planPlace.name, tz: planPlace.tz };
+    planView = { lat: planPlace.lat, lon: planPlace.lon, name: planPlace.name, tz: planPlace.tz }; planReturn = true;
     tOffsetH = (at.getTime() - Date.now()) / 3600e3;
     openSheet(null); closePopup(); recompute(true);
   }
@@ -1260,17 +1294,18 @@
     const pl = bodies.filter((b) => b.kind === 'planet');
     h.push('<h3>Planets</h3><ul class="vis">' + pl.map((b) => {
       const up = b.alt > 0, seen = b.mag <= eff.nelm;
-      return `<li><b>${b.name}</b> (mag ${b.mag.toFixed(1)}): ${up ? where(b) + (seen ? '' : ', too faint to see by eye') : 'below the horizon'}</li>`;
+      return `<li${up ? ` data-go="planet" data-name="${b.name}" style="cursor:pointer"` : ''}><b>${b.name}</b> (mag ${b.mag.toFixed(1)}): ${up ? where(b) + (seen ? '' : ', too faint to see by eye') + goMark : 'below the horizon'}</li>`;
     }).join('') + '</ul>');
     if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(cometsNightHtml(L.lat, L.lon, a, b, fmtT)); }
     // showpieces
     const dsoNow = dsos.map((o) => ({ o, a: Sky.enuToAzAlt(Sky.mulMV(M, o.v)) })).filter((x) => x.a.alt > 15);
     const seen = dsoNow.filter((x) => eff.bortle <= x.o.need), notSeen = dsoNow.filter((x) => eff.bortle > x.o.need);
-    h.push('<h3>Naked-eye showpieces up now</h3>' + (seen.length ? '<ul class="vis">' + seen.map((x) => `<li>${x.o.name}: ${where(x.a)}</li>`).join('') + '</ul>' : '<p>None at this sky brightness.</p>') +
+    h.push('<h3>Naked-eye showpieces up now</h3>' + (seen.length ? '<ul class="vis">' + seen.map((x) => `<li data-go="dso" data-name="${esc(x.o.name)}" style="cursor:pointer"><b>${x.o.name}</b>: ${where(x.a)}${goMark}</li>`).join('') + '</ul>' : '<p>None at this sky brightness.</p>') +
       (notSeen.length ? `<p class="small">Up but needs darker skies: ${notSeen.map((x) => `${x.o.name} (Bortle ${x.o.need} or better)`).join(', ')}.</p>` : ''));
     h.push('<h3>Best targets tonight</h3><div id="tnBest"></div><p><button id="tnMore">More targets and search</button></p>');
     h.push(`<h3>What Bortle ${eff.bortle} looks like</h3><p class="small">${Sky.BORTLE_TEXT[eff.bortle - 1]}</p>`);
     $('infoBody').innerHTML = h.join('');
+    wireGo($('infoBody'), false);
     const r = bestRows(8, 'all'); $('tnBest').innerHTML = r.html; wireBest($('tnBest'), r.items);
     $('tnMore').onclick = () => { $('findQ').value = ''; openSheet('findSheet'); renderFind(); };
   }
@@ -1767,6 +1802,7 @@
     if (currentScope() && best.kind !== 'star' && best.kind !== 'con') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     const wq = wikiQuery(best);
+    if (planView && planReturn) txt += `<br><button id="hintPlan" style="margin-top:8px;padding:6px 14px">◂ Back to plan</button>`;
     txt += `<br>` + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + (best.kind === 'comet' && best.comet ? `<button id="jplBtn" style="margin-top:8px;padding:6px 14px">NASA JPL</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
     popupOpen = true; $('hint').style.top = low ? '66%' : ''; $('hint').innerHTML = txt; $('hint').style.display = 'block';
     fitHint();
@@ -1790,6 +1826,7 @@
     }
     $('hintClose').onclick = () => { closePopup(); selected = null; dirty = true; };
     if ($('wikiBtn')) $('wikiBtn').onclick = () => openWiki(wq, best.name);
+    if ($('hintPlan')) $('hintPlan').onclick = backToPlan;
     if ($('jplBtn')) $('jplBtn').onclick = () => window.open('https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=' + encodeURIComponent(best.comet.desig), '_blank', 'noopener');
     if ($('atBtn')) $('atBtn').onclick = () => {
       const obj = { name: best.name, v: Sky.mulMtV(M, best.v), maj: best.maj, min: best.min, pa: best.pa, type: best.type };
@@ -1868,7 +1905,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.12 (3 Dec 2026: comets)';
+  const APP_VERSION = '2.13 (3 Dec 2026: tap anything in a plan to see it in the sky)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

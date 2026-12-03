@@ -693,7 +693,7 @@
   const addDays = (ymd, n) => { const [y, m, d] = ymd.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return t.toISOString().slice(0, 10); };
   const fmtTz = (d, tz) => d ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz }) : '–';
   const hrs = (h) => (h < 0.05 ? '0 h' : h.toFixed(1) + ' h');
-  let planPlace = S.plan && isFinite(S.plan.lat) ? S.plan : null, planNights = [], planSel = -1, planEst = null;
+  let planPlace = S.plan && isFinite(S.plan.lat) ? S.plan : null, planNights = [], planSel = -1, planEst = null, planTripCache = null;
   function savePlan() { S.plan = Object.assign({}, planPlace || {}, { date: $('planDate').value, nights: $('planNights').value, minAlt: $('planMinAlt').value, away: $('planAway').checked }); save(); }
   function setPlanPlace(p) {
     planPlace = p;
@@ -829,7 +829,7 @@
   }
   function makePlan() {
     const p = planPlace, first = $('planDate').value || ymdLocal(new Date()), count = +$('planNights').value || 7;
-    planNights = [];
+    planNights = []; planTripCache = null;
     for (let i = 0; i < count; i++) {
       const ymd = addDays(first, i);
       try { planNights.push(Object.assign({ ymd }, Sky.planNight(Sky.localNoon(ymd, p.lon), p.lat, p.lon, 0))); } catch (e) { /* skip */ }
@@ -868,29 +868,53 @@
     if (n.core.hours) h += `<button id="planShowCore" style="width:100%;padding:12px;margin:0 0 6px">Show the Milky Way core (${T(n.core.best)})</button>`;
     const exList = EX && p.example ? exampleListHtml(n.ymd, T) : { html: '', rows: [] };
     h += exList.html;
-    // shooting schedule for this night, then backups
-    let sch = { slots: [], backups: [] };
-    const minAlt = +$('planMinAlt').value || 20, home = homeLoc(), away = $('planAway').checked && home;
-    try {
-      const sc = currentScope(), night = Sky.nightSamples(n.noon, p.lat, p.lon, 0, 10);
-      sch = Sky.planSchedule(targets, night, { minAlt, bortle: est.bortle, frame: sc ? scopeDims(sc) : null, homeLat: home ? home.lat : null, onlyAway: !!away, homeLimit: 20 });
-    } catch (e) { /* leave empty */ }
+    // the shooting plan for this night (worked out for the whole trip, so targets can be stacked over several nights)
+    const minAlt = +$('planMinAlt').value || 20, home = homeLoc(), away = $('planAway').checked && home, sc = currentScope();
+    const trip = tripPlan(est, minAlt, home, away, sc), sch = (trip && trip[planSel]) || { slots: [], backups: [] };
     const homeTxt = (x) => (x === null || x === undefined ? '' : x < 0 ? 'Never' : Math.round(x) + '°');
+    const altTxt = (a) => (a < 15 ? a.toFixed(1) : Math.round(a)) + '°';
+    const setTxt = (x) => `<span class="${x.filter === 'Duo-Band' ? 'bad' : 'good'}">${esc(x.settings)}</span>`;
     if (sch.slots.length) {
-      h += `<h3>${exList.html ? "MySkyView's own schedule" : 'Shooting schedule'}</h3><p class="small">${currentScope() ? scopeTitle(currentScope()) + ', ' : ''}${minAlt}° minimum altitude${away ? ', only targets that stay low (under 20°) or never rise at home' : ''}. Altitude is at the start → end of the slot. Duo-Band = dual narrowband filter (emission nebulae, good against moonlight); Astro = no filter / broadband.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
+      h += `<h3>${exList.html ? 'Astro Traveller\'s own plan' : 'Shooting plan'}</h3><p class="small"><b style="color:var(--fg)">${esc(moonNote(n, T))}.</b> ${sc ? scopeTitle(sc) + ', ' : ''}${minAlt}° minimum altitude${away ? '; every target either never rises at home or stays under 20° there' : ''}. Alt is the altitude at the start → end of the slot, then the direction to look. Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); Astro = no filter.${sc && /^dwarf|^draco/.test(sc.id) ? ' G = gain.' : ''} Stack #2 = the same target again on a later night, for a longer total exposure.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
       h += `<table class="plan"><tr><th>Time</th><th>Target</th><th>Alt</th>${home ? '<th>Home</th>' : ''}</tr>` + sch.slots.map((x, i) => x.t
-        ? `<tr data-s="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · <span class="${x.filter === 'Duo-Band' ? 'bad' : 'good'}">${x.filter}</span>${x.moonUp ? ' · Moon up' : ''}${fitShort(x.t)}</span></td><td>${Math.round(x.altFrom)}°→${Math.round(x.altTo)}°<br><span class="small">${compass(x.az)}</span></td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`
+        ? `<tr data-s="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}${fitShort(x.t)}</span></td><td>${altTxt(x.altFrom)}→<br>${altTxt(x.altTo)}<br><span class="small">${esc(x.dir)}</span></td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`
         : `<tr><td>${T(x.from)}–<br>${T(x.to)}</td><td colspan="${home ? 3 : 2}" class="small">Nothing suitable above ${minAlt}°</td></tr>`).join('') + '</table>';
-    } else h += `<p class="small">No targets clear ${minAlt}° in darkness this night.</p>`;
-    if (sch.backups.length) h += `<h3>Backup targets</h3><p class="small">If trees, buildings or hills block part of the sky.</p><ol class="best">` + sch.backups.map((x, i) => `<li data-pb="${i}"><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${x.filter} · above ${minAlt}° ${T(x.from)}–${T(x.to)}, highest ${Math.round(x.maxAlt)}° in the ${compass(x.az)}${home ? ` · home ${homeTxt(x.home)}` : ''}</span></li>`).join('') + '</ol>';
-    const best = sch.backups;
+    } else h += `<p class="small">${esc(moonNote(n, T))}. No targets clear ${minAlt}° in darkness this night.</p>`;
+    if (sch.backups.length) {
+      h += `<p class="small">Backups, if trees, buildings or hills block part of the sky. Window = when it is above ${minAlt}° in darkness; tap one to see it at its highest.</p>`;
+      h += `<table class="plan"><tr><th>Window</th><th>Target</th><th>Dir.</th>${home ? '<th>Home</th>' : ''}</tr>` + sch.backups.map((x, i) =>
+        `<tr data-b="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}; highest ${Math.round(x.maxAlt)}° at ${T(x.at)}</span></td><td>${esc(x.dir)}</td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`).join('') + '</table>';
+    }
     $('planNight').innerHTML = h;
     $('planShow').onclick = () => enterPlanView(at);
     if ($('planShowCore')) $('planShowCore').onclick = () => { enterPlanView(n.core.best); const v = Sky.raDecToVec(Sky.MW_CORE.ra, Sky.MW_CORE.dec); goTo({ name: 'Galactic Center (Milky Way core)', type: 'centre of our galaxy', maj: 20, min: 10, v }); };
     $('planNight').querySelectorAll('tr[data-e]').forEach((tr) => { tr.onclick = () => { const x = exList.rows[+tr.dataset.e]; enterPlanView(exampleTime(x[8], x[0])); goTo(exampleTarget(x[2], x[3])); }; });
     $('planNight').querySelectorAll('tr[data-s]').forEach((tr) => { tr.onclick = () => { const x = sch.slots[+tr.dataset.s]; enterPlanView(x.from); goTo(Object.assign({}, x.t, { v: x.t.v || Sky.raDecToVec(x.t.ra, x.t.dec) })); }; });
-    $('planNight').querySelectorAll('li[data-pb]').forEach((li) => { li.onclick = () => { const x = best[+li.dataset.pb]; enterPlanView(x.from); goTo(Object.assign({}, x.t, { v: x.t.v || Sky.raDecToVec(x.t.ra, x.t.dec) })); }; });
+    $('planNight').querySelectorAll('tr[data-b]').forEach((tr) => { tr.onclick = () => { const x = sch.backups[+tr.dataset.b]; enterPlanView(x.at); goTo(Object.assign({}, x.t, { v: x.t.v || Sky.raDecToVec(x.t.ra, x.t.dec) })); }; });
     $('planNight').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  // One line on the Moon for a planned night, e.g. "Moon sets 12:59 AM (about 4 h of dark sky)".
+  function moonNote(n, T) {
+    const pct = Math.round(n.moonFrac * 100), dark = `about ${hrs(n.moonFreeH)} of dark sky`;
+    if (!n.darkStart) return `Moon ${pct}% lit; it never gets fully dark`;
+    const inDark = (d) => d && d > n.darkStart && d < n.darkEnd;
+    const ev = [n.moonrise && inDark(n.moonrise) ? ['rises', n.moonrise] : null, n.moonset && inDark(n.moonset) ? ['sets', n.moonset] : null].filter(Boolean).sort((a, b) => a[1] - b[1]);
+    if (ev.length) return `Moon ${ev.map((e) => `${e[0]} ${T(e[1])}`).join(', ')} (${pct}% lit, ${dark})`;
+    if (n.moonFreeH >= n.darkH - 0.2) return `No Moon in the dark hours (${dark})`;
+    return `Moon up all night, ${pct}% lit: narrowband nebulae and star clusters work best`;
+  }
+  // Shooting plan for every night of the trip (cached until the settings change)
+  function tripPlan(est, minAlt, home, away, sc) {
+    const p = planPlace, key = [minAlt, home && home.lat, !!away, sc && sc.id, sc && camWhich(sc), S.scopeOrient, planNights.length].join('|');
+    if (planTripCache && planTripCache.key === key) return planTripCache.plan;
+    let plan = null;
+    try {
+      const nights = planNights.map((n) => Sky.darkSamples(n.noon, p.lat, p.lon, 0, 10));
+      plan = Sky.planTrip(targets, nights, { minAlt, bortle: est.bortle, frame: sc ? scopeDims(sc) : null, scopeId: sc ? sc.id : '',
+        homeLat: home ? home.lat : null, onlyAway: !!away, homeLimit: 20 });
+    } catch (e) { /* leave empty */ }
+    planTripCache = { key, plan };
+    return plan;
   }
   function enterPlanView(at) {
     planView = { lat: planPlace.lat, lon: planPlace.lon, name: planPlace.name, tz: planPlace.tz };
@@ -1528,7 +1552,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.7 (2 Dec 2026: import trips from calendar files, example trip)';
+  const APP_VERSION = '2.8 (3 Dec 2026: detailed shooting plans for any place)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

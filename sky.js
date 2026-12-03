@@ -379,11 +379,166 @@
       const mn = pa === undefined && maj / min > 1.3 ? maj : min;
       out.push({ name: nm ? `${id.replace('M', 'M ')} ${nm}` : id.replace('M', 'M '), ra, dec, maj, min: mn, pa: pa || 0, type: TYPE_NAME[type] || '' });
     }
+    // Showpieces: attach the note to the target already listed, or add the target
+    const idsOf = (t) => new Set(nums(t.name + ' ' + ((CURATED_INFO[t.name] || [])[2] || '')));
+    const ids = out.map(idsOf);
+    for (const [desig, nick, ra, dec, maj, min, pa, type, mag, note] of SHOWPIECES) {
+      const want = nums(desig.replace(/\|/g, ' '));
+      let i = ids.findIndex((s) => want.some((w) => s.has(w)));
+      if (i < 0) i = out.findIndex((c) => Math.acos(clamp(dot(raDecToVec(ra, dec), raDecToVec(c.ra, c.dec)), -1, 1)) * R2D < 0.05 && c.maj > 0.5 * maj && c.maj < 2 * maj);
+      if (i >= 0) {
+        const t = out[i];
+        if (!t.note) t.note = note;
+        // a catalogue entry found by position under another number (e.g. C 72 for NGC 55): give it the showpiece's nickname
+        const num = i >= curated.length && !nums(t.name).some((w) => want.includes(w)) && t.name.match(new RegExp(`^${CAT}\\b`));
+        if (num) t.name = `${num[0]} ${nick}`;
+        t.showpiece = true;
+        if (t.mag === undefined || t.mag === null) t.mag = mag;
+        if (!t.type || t.type === 'nebula') t.type = type;
+        continue;
+      }
+      const first = desig.split('|')[0];
+      out.push({ name: `${first} ${nick}`, ra, dec, maj, min, pa, type, mag, note, showpiece: true });
+      ids.push(new Set(want));
+    }
     // Keep the original label for lookups, show "Common name (number)"
     for (const t of out) { t.label = t.name; t.name = displayName(t.name); }
     return out;
   }
 
+  // Well-known imaging targets with a one-line note for the shooting plan (built by tools/build_showpieces.py from
+  // OpenNGC, CC BY-SA 4.0): [designations, nickname, RA deg, Dec deg, major deg, minor deg, PA, type, mag, note].
+  // They are added to the target list when missing and are preferred when the plan picks what to shoot.
+  const SHOWPIECES = [
+    ["NGC 55", "String of Pearls Galaxy", 3.723, -39.197, 0.497, 0.051, 101, "galaxy", 8.39, "Bright edge-on starburst galaxy"],
+    ["NGC 104", "47 Tucanae", 6.022, -72.081, 0.53, 0.53, 0, "globular cluster", 4.09, "Second-brightest globular; blazing core"],
+    ["NGC 253", "Sculptor Galaxy", 11.888, -25.288, 0.447, 0.076, 53, "galaxy", 7.94, "Big dusty spiral; dust lanes resolve cleanly"],
+    ["NGC 300", "Sculptor Pinwheel", 13.723, -37.684, 0.324, 0.218, 114, "galaxy", 8.66, "Face-on spiral, low surface brightness; give it 2 h+"],
+    ["NGC 362", "Tucana Globular", 15.809, -70.848, 0.145, 0.145, 0, "globular cluster", 6.58, "Bright globular beside the Small Magellanic Cloud"],
+    ["NGC 1097", "Fornax Spiral", 41.579, -30.275, 0.176, 0.107, 138, "galaxy", 9.76, "Compact, but the bright core and bar show in 2 h+"],
+    ["NGC 1232", "Eridanus Spiral", 47.44, -20.579, 0.113, 0.096, 101, "galaxy", 10.11, "Wide face-on spiral with many arms"],
+    ["NGC 1261", "Horologium Globular", 48.064, -55.217, 0.085, 0.085, 0, "globular cluster", 8.63, "Dense globular; cuts through moonlight"],
+    ["NGC 1300", "Eridanus Barred Spiral", 49.921, -19.411, 0.099, 0.051, 101, "galaxy", 10.52, "Textbook barred spiral; small, needs dark sky"],
+    ["NGC 1316", "Fornax A", 50.674, -37.208, 0.224, 0.129, 50, "galaxy", 8.48, "Bright dusty radio galaxy"],
+    ["NGC 1365", "Great Barred Spiral", 53.402, -36.14, 0.2, 0.102, 20, "galaxy", 10.1, "Iconic southern barred spiral in Fornax"],
+    ["NGC 1360", "Robin's Egg Nebula", 53.311, -25.872, 0.107, 0.107, 0, "planetary nebula", 9.4, "Bright OIII shell, but small"],
+    ["NGC 1535", "Cleopatra's Eye", 63.566, -12.739, 0.014, 0.014, 0, "planetary nebula", 9.6, "Small bright blue planetary nebula"],
+    ["NGC 1851", "Columba Globular", 78.528, -40.047, 0.15, 0.15, 0, "globular cluster", 7.1, "Bright compact globular; handles moonlight"],
+    ["NGC 2070", "Tarantula Nebula", 84.676, -69.101, 0.267, 0.267, 0, "emission nebula", 5.0, "Brightest nebula in the Large Magellanic Cloud"],
+    ["NGC 2467", "Skull & Crossbones Nebula", 118.098, -26.443, 0.417, 0.417, 0, "emission nebula", 7.1, "Strong Hα/OIII; cuts through moonlight"],
+    ["NGC 2516", "Southern Beehive", 119.529, -60.753, 0.405, 0.405, 0, "open cluster", 3.8, "Rich open cluster; cuts through moonlight"],
+    ["NGC 2736", "Pencil Nebula", 135.071, -45.948, 0.5, 0.117, 0, "emission nebula", 10.0, "Supernova shockwave in Vela"],
+    ["NGC 2808", "Carina Globular", 138.011, -64.863, 0.15, 0.15, 0, "globular cluster", 6.2, "Very dense, bright globular"],
+    ["NGC 2997", "Antlia Spiral", 146.412, -31.191, 0.171, 0.103, 97, "galaxy", 9.41, "Large face-on spiral with knotty arms"],
+    ["NGC 3132", "Southern Ring Nebula", 151.757, -40.437, 0.023, 0.017, 0, "planetary nebula", 8.2, "Bright planetary made famous by Webb"],
+    ["NGC 3199", "Banana Nebula", 154.352, -57.922, 0.333, 0.25, 0, "emission nebula", 9.0, "Bright Wolf-Rayet crescent bubble"],
+    ["NGC 3372", "Carina Nebula", 161.286, -59.867, 2.0, 2.0, 0, "emission nebula", 3.0, "Flagship southern emission nebula"],
+    ["NGC 3532", "Wishing Well Cluster", 166.449, -58.77, 0.2, 0.2, 0, "open cluster", 3.0, "Huge, bright open cluster"],
+    ["NGC 3576", "Statue of Liberty Nebula", 167.882, -61.363, 0.417, 0.25, 0, "emission nebula", 8.0, "Frame it to include neighbour NGC 3603"],
+    ["IC 2944", "Running Chicken Nebula", 173.946, -63.02, 1.0, 0.667, 0, "cluster with nebula", 4.5, "Resolves dark Bok globules in dark sky"],
+    ["IC 2602", "Southern Pleiades", 160.739, -64.394, 0.8, 0.8, 0, "open cluster", 1.9, "Bright blue cluster; fine in moonlight"],
+    ["NGC 4038", "Antennae Galaxies", 180.471, -18.868, 0.09, 0.063, 80, "galaxy", 10.2, "Colliding pair; tiny, so the most challenging"],
+    ["NGC 4372", "Musca Globular", 186.439, -72.659, 0.2, 0.2, 0, "globular cluster", 9.85, "Loose globular beside the Dark Doodad"],
+    ["NGC 4755", "Jewel Box", 193.405, -60.356, 0.167, 0.167, 0, "open cluster", 4.2, "Low gain keeps blue and orange stars crisp"],
+    ["NGC 4945", "Centaurus Edge-on Galaxy", 196.364, -49.468, 0.389, 0.067, 44, "galaxy", 9.28, "Big dusty edge-on spiral"],
+    ["NGC 5128", "Centaurus A", 201.365, -43.019, 0.431, 0.33, 33, "galaxy", 7.22, "Famous dusty active galaxy"],
+    ["NGC 5139", "Omega Centauri", 201.691, -47.477, 0.45, 0.45, 0, "globular cluster", 5.33, "Largest Milky Way globular; keep the core unclipped"],
+    ["NGC 5189", "Spiral Planetary Nebula", 203.387, -65.974, 0.039, 0.039, 0, "planetary nebula", 10.3, "Twisted S-shaped planetary"],
+    ["NGC 6188", "Fighting Dragons of Ara", 250.024, -48.662, 0.667, 0.5, 0, "nebula", 8.0, "Rich Hα clouds with dark dragons"],
+    ["NGC 6302", "Bug Nebula", 258.436, -37.103, 0.012, 0.012, 0, "planetary nebula", 9.6, "Bright bipolar planetary; small"],
+    ["NGC 6334", "Cat's Paw Nebula", 260.207, -36.103, 0.583, 0.333, 0, "emission nebula", 8.0, "Bright Hα paw prints near the Milky Way core"],
+    ["NGC 6357", "War and Peace Nebula", 261.182, -34.201, 0.833, 0.667, 0, "emission nebula", 8.0, "Bright Hα next to the Cat's Paw"],
+    ["NGC 6397", "Ara Globular", 265.172, -53.674, 0.255, 0.255, 0, "globular cluster", 5.17, "One of the nearest globulars; big and loose"],
+    ["NGC 6744", "Peacock Galaxy", 287.442, -63.858, 0.261, 0.163, 15, "galaxy", 9.14, "Large Milky Way look-alike spiral"],
+    ["NGC 6752", "Great Peacock Globular", 287.716, -59.982, 0.22, 0.22, 0, "globular cluster", 6.28, "Big bright globular"],
+    ["NGC 7293", "Helix Nebula", 337.411, -20.837, 0.272, 0.272, 0, "planetary nebula", 7.3, "Large planetary; long OIII and Hα exposure pays"],
+    ["NGC 7793", "Sculptor Spiral", 359.458, -32.591, 0.174, 0.101, 89, "galaxy", 9.29, "Flocculent spiral in the Sculptor group"],
+    ["NGC 224|M 31", "Andromeda Galaxy", 10.685, 41.269, 2.964, 1.161, 35, "galaxy", 3.44, "The great spiral; a mosaic on small scopes"],
+    ["NGC 598|M 33", "Triangulum Galaxy", 23.462, 30.66, 1.035, 0.612, 23, "galaxy", 5.79, "Face-on spiral with pink star-forming knots"],
+    ["NGC 891", "Silver Sliver Galaxy", 35.639, 42.349, 0.217, 0.05, 22, "galaxy", 10.01, "Edge-on spiral with a dark dust lane"],
+    ["NGC 1952|M 1", "Crab Nebula", 83.633, 22.014, 0.133, 0.067, 0, "supernova remnant", 8.4, "Supernova remnant; filaments show in narrowband"],
+    ["NGC 1976|M 42", "Orion Nebula", 83.819, -5.39, 1.5, 1.0, 0, "emission nebula", 4.0, "Brightest nebula in the sky; short subs keep the core"],
+    ["NGC 2024", "Flame Nebula", 85.427, -1.856, 0.5, 0.5, 0, "emission nebula", 7.0, "Frame with the Horsehead just south"],
+    ["IC 434", "Horsehead Nebula", 85.254, -2.454, 1.5, 0.5, 0, "emission nebula", 7.0, "Dark horse on a glowing Hα curtain"],
+    ["NGC 2068|M 78", "M78 reflection nebula", 86.691, 0.079, 0.075, 0.075, 0, "reflection nebula", 8.0, "Bright blue reflection nebula; dark sky"],
+    ["IC 2118", "Witch Head Nebula", 76.231, -7.266, 3.0, 1.0, 0, "reflection nebula", 9.0, "Faint reflection nebula; needs dark sky and hours"],
+    ["NGC 1499", "California Nebula", 60.81, 36.367, 2.667, 0.667, 0, "emission nebula", 5.0, "Long Hα cloud; a mosaic on small scopes"],
+    ["IC 405", "Flaming Star Nebula", 79.123, 34.356, 0.833, 0.5, 0, "nebula", 6.0, "Hα and blue reflection around a hot star"],
+    ["IC 410", "Tadpoles Nebula", 80.675, 33.367, 0.667, 0.5, 0, "emission nebula", 7.5, "Hα cloud with two tadpole tails"],
+    ["IC 443", "Jellyfish Nebula", 94.156, 22.532, 0.833, 0.667, 0, "supernova remnant", 10.0, "Supernova arc beside Eta Geminorum"],
+    ["NGC 2174", "Monkey Head Nebula", 92.348, 20.66, 0.667, 0.5, 0, "emission nebula", 7.0, "Bright Hα nebula in Orion"],
+    ["NGC 2237", "Rosette Nebula", 97.728, 5.049, 1.333, 1.0, 0, "emission nebula", 6.0, "Big round Hα flower; cuts through moonlight"],
+    ["NGC 2264", "Cone & Christmas Tree", 100.243, 9.895, 0.19, 0.19, 0, "cluster with nebula", 3.9, "Cluster with Hα and the dark Cone"],
+    ["NGC 2359", "Thor's Helmet", 109.629, -13.227, 0.167, 0.083, 0, "emission nebula", 9.0, "Wolf-Rayet bubble; strong OIII"],
+    ["IC 2177", "Seagull Nebula", 106.154, -10.471, 0.333, 0.333, 0, "emission nebula", 7.0, "Large Hα wings across Monoceros"],
+    ["NGC 2392", "Eskimo Nebula", 112.295, 20.912, 0.014, 0.014, 0, "planetary nebula", 9.61, "Small bright planetary"],
+    ["NGC 2403", "Camelopardalis Spiral", 114.214, 65.603, 0.332, 0.168, 126, "galaxy", 8.43, "Bright, close spiral with pink knots"],
+    ["NGC 2903", "Leo Barred Spiral", 143.042, 21.501, 0.199, 0.088, 22, "galaxy", 8.91, "Bright barred spiral"],
+    ["NGC 3031|M 81", "Bode's Galaxy", 148.888, 69.065, 0.36, 0.188, 157, "galaxy", 6.92, "Bright grand spiral; frame with the Cigar Galaxy"],
+    ["NGC 3034|M 82", "Cigar Galaxy", 148.97, 69.679, 0.183, 0.085, 66, "galaxy", 8.3, "Starburst galaxy with red Hα plumes"],
+    ["NGC 3242", "Ghost of Jupiter", 156.192, -18.642, 0.022, 0.018, 0, "planetary nebula", 7.7, "Bright blue-green planetary"],
+    ["NGC 3587|M 97", "Owl Nebula", 168.699, 55.019, 0.06, 0.06, 0, "planetary nebula", 9.9, "Round planetary with two dark eyes"],
+    ["NGC 3627|M 66", "Leo Triplet", 170.062, 12.992, 0.171, 0.077, 168, "galaxy", 8.92, "Three bright galaxies in one frame"],
+    ["NGC 4565", "Needle Galaxy", 189.087, 25.988, 0.279, 0.048, 135, "galaxy", 10.05, "Long thin edge-on spiral"],
+    ["NGC 4594|M 104", "Sombrero Galaxy", 189.998, -11.623, 0.141, 0.082, 90, "galaxy", 8.59, "Bright edge-on with a sharp dust lane"],
+    ["NGC 4631", "Whale Galaxy", 190.533, 32.541, 0.241, 0.037, 86, "galaxy", 9.24, "Edge-on spiral with the Hockey Stick nearby"],
+    ["NGC 4826|M 64", "Black Eye Galaxy", 194.182, 21.683, 0.175, 0.089, 114, "galaxy", 8.52, "Bright galaxy with a dark dust eye"],
+    ["NGC 4736|M 94", "Croc's Eye Galaxy", 192.721, 41.12, 0.129, 0.111, 105, "galaxy", 8.24, "Bright ring galaxy"],
+    ["NGC 4258|M 106", "M106", 184.74, 47.304, 0.283, 0.121, 150, "galaxy", 9.12, "Bright spiral with extra Hα arms"],
+    ["NGC 4374|M 84", "Markarian's Chain", 186.266, 12.887, 0.123, 0.107, 133, "galaxy", 9.79, "String of Virgo galaxies; frame M84 to M88"],
+    ["NGC 5055|M 63", "Sunflower Galaxy", 198.956, 42.029, 0.197, 0.119, 103, "galaxy", 8.61, "Flocculent spiral"],
+    ["NGC 5194|M 51", "Whirlpool Galaxy", 202.47, 47.195, 0.229, 0.195, 163, "galaxy", 8.36, "Interacting spiral; arms show in 2 h+"],
+    ["NGC 5236|M 83", "Southern Pinwheel Galaxy", 204.254, -29.865, 0.227, 0.22, 45, "galaxy", 7.21, "Big bright barred spiral"],
+    ["NGC 5457|M 101", "Pinwheel Galaxy", 210.802, 54.349, 0.4, 0.385, 28, "galaxy", 7.9, "Large face-on spiral; needs dark sky"],
+    ["NGC 5272|M 3", "M3", 205.547, 28.375, 0.27, 0.27, 0, "globular cluster", 6.39, "Bright globular; fine in moonlight"],
+    ["NGC 5904|M 5", "M5", 229.641, 2.083, 0.25, 0.25, 0, "globular cluster", 5.95, "Bright globular; fine in moonlight"],
+    ["NGC 6121|M 4", "M4", 245.897, -26.526, 0.47, 0.47, 0, "globular cluster", 5.4, "Close globular beside Antares"],
+    ["NGC 6205|M 13", "Hercules Globular", 250.423, 36.461, 0.275, 0.275, 0, "globular cluster", 5.8, "Great northern globular; fine in moonlight"],
+    ["NGC 6341|M 92", "M92", 259.28, 43.137, 0.24, 0.24, 0, "globular cluster", 6.52, "Bright compact globular"],
+    ["NGC 6405|M 6", "Butterfly Cluster", 265.086, -32.254, 0.26, 0.26, 0, "open cluster", 4.2, "Bright open cluster near the Milky Way core"],
+    ["NGC 6475|M 7", "Ptolemy's Cluster", 268.463, -34.793, 0.37, 0.37, 0, "open cluster", 3.3, "Big bright open cluster"],
+    ["NGC 6523|M 8", "Lagoon Nebula", 270.922, -24.38, 0.75, 0.5, 0, "emission nebula", 5.0, "Big bright Hα nebula; frame it with the Trifid"],
+    ["NGC 6514|M 20", "Trifid Nebula", 270.675, -22.972, 0.467, 0.467, 0, "emission nebula", 6.3, "Red and blue nebula split by dark lanes"],
+    ["NGC 6611|M 16", "Eagle Nebula", 274.701, -13.807, 0.583, 0.467, 0, "emission nebula", 6.0, "Pillars of Creation; strong Hα"],
+    ["NGC 6618|M 17", "Omega Nebula", 275.196, -16.172, 0.333, 0.25, 0, "emission nebula", 6.0, "Bright swan-shaped Hα nebula"],
+    ["NGC 6656|M 22", "M22", 279.101, -23.903, 0.21, 0.21, 0, "globular cluster", 5.1, "Big bright globular"],
+    ["NGC 6705|M 11", "Wild Duck Cluster", 282.775, -6.27, 0.15, 0.15, 0, "open cluster", 5.8, "Rich, dense open cluster"],
+    ["NGC 6720|M 57", "Ring Nebula", 283.396, 33.029, 0.021, 0.021, 0, "planetary nebula", 8.8, "Small bright planetary"],
+    ["NGC 6853|M 27", "Dumbbell Nebula", 299.902, 22.721, 0.112, 0.112, 0, "planetary nebula", 7.4, "Bright planetary; Hα and OIII lobes"],
+    ["NGC 6888", "Crescent Nebula", 303.027, 38.355, 0.333, 0.167, 0, "emission nebula", 7.44, "Wolf-Rayet shell; strong Hα and OIII"],
+    ["NGC 6946", "Fireworks Galaxy", 308.718, 60.154, 0.19, 0.181, 52, "galaxy", 9.05, "Face-on spiral behind Milky Way dust"],
+    ["NGC 6960", "Western Veil", 311.492, 30.595, 3.5, 2.667, 0, "supernova remnant", 7.0, "Supernova filaments of the Cygnus Loop"],
+    ["NGC 6992", "Eastern Veil", 314.079, 31.743, 1.0, 0.133, 0, "supernova remnant", 7.0, "Bright supernova filaments"],
+    ["NGC 7000", "North America Nebula", 314.821, 44.529, 2.0, 0.5, 0, "emission nebula", 4.0, "Huge Hα cloud; a mosaic on small scopes"],
+    ["IC 5070", "Pelican Nebula", 312.753, 44.401, 1.0, 0.833, 0, "emission nebula", 8.0, "Hα pillars and fronts"],
+    ["NGC 7023", "Iris Nebula", 315.398, 68.17, 0.167, 0.133, 0, "reflection nebula", 7.2, "Blue reflection nebula in dark dust; dark sky"],
+    ["IC 5146", "Cocoon Nebula", 328.37, 47.267, 0.167, 0.167, 0, "emission nebula", 7.2, "Small Hα and blue nebula at the end of a dark lane"],
+    ["IC 1396", "Elephant's Trunk Nebula", 324.74, 57.489, 2.833, 2.333, 0, "emission nebula", 3.5, "Huge Hα region with a dark trunk"],
+    ["NGC 7089|M 2", "M2", 323.363, -0.823, 0.14, 0.14, 0, "globular cluster", 6.25, "Bright globular; fine in moonlight"],
+    ["NGC 7078|M 15", "Great Pegasus Cluster", 322.493, 12.167, 0.185, 0.185, 0, "globular cluster", 6.2, "Dense bright globular"],
+    ["NGC 7331", "Deer Lick Galaxy", 339.267, 34.416, 0.154, 0.063, 170, "galaxy", 9.41, "Bright spiral with small companions"],
+    ["NGC 7635", "Bubble Nebula", 350.19, 61.212, 0.25, 0.133, 0, "emission nebula", 10.0, "Hα bubble; frame with M52"],
+    ["NGC 7662", "Blue Snowball", 351.475, 42.535, 0.005, 0.005, 0, "planetary nebula", 8.3, "Small bright planetary"],
+    ["NGC 281", "Pacman Nebula", 13.247, 56.622, 0.583, 0.5, 0, "emission nebula", 7.4, "Bright Hα nebula with dark globules"],
+    ["IC 1805", "Heart Nebula", 38.173, 61.457, 2.5, 2.5, 0, "emission nebula", 6.5, "Large Hα heart; a mosaic on small scopes"],
+    ["IC 1848", "Soul Nebula", 42.794, 60.402, 2.5, 1.25, 0, "emission nebula", 6.5, "Large Hα region next to the Heart"],
+    ["IC 63", "Ghost of Cassiopeia", 14.87, 60.912, 0.167, 0.05, 0, "emission nebula", 11.0, "Faint Hα ghost lit by Gamma Cas"],
+    ["NGC 869", "Double Cluster", 34.744, 57.117, 1.0, 0.5, 0, "open cluster", 3.7, "Two rich clusters side by side; fine in moonlight"],
+    ["NGC 2632|M 44", "Beehive Cluster", 130.093, 19.672, 1.81, 1.81, 0, "open cluster", 3.1, "Big bright open cluster"],
+    ["NGC 2682|M 67", "M67", 132.834, 11.812, 0.55, 0.55, 0, "open cluster", 6.9, "Old golden open cluster"],
+    ["NGC 2168|M 35", "M35", 92.271, 24.339, 0.4, 0.4, 0, "open cluster", 5.3, "Rich cluster with NGC 2158 beside it"],
+    ["NGC 1912|M 38", "M38", 82.177, 35.855, 0.16, 0.16, 0, "open cluster", 6.4, "Rich open cluster in Auriga"],
+    ["NGC 2287|M 41", "Little Beehive", 101.5, -20.754, 0.2, 0.2, 0, "open cluster", 4.5, "Bright open cluster below Sirius"],
+    ["NGC 2447|M 93", "M93", 116.122, -23.853, 0.25, 0.25, 0, "open cluster", 6.2, "Bright open cluster in Puppis"],
+    ["NGC 1068|M 77", "Cetus A", 40.67, -0.013, 0.102, 0.093, 12, "galaxy", 9.29, "Bright active spiral"],
+    ["NGC 628|M 74", "Phantom Galaxy", 24.174, 15.784, 0.165, 0.155, 87, "galaxy", 9.31, "Face-on spiral; needs dark sky"],
+    ["NGC 246", "Skull Nebula", 11.764, -11.872, 0.068, 0.068, 0, "planetary nebula", 8.0, "Faint planetary with a skull face"],
+    ["NGC 1904|M 79", "Lepus Globular", 81.044, -24.524, 0.12, 0.12, 0, "globular cluster", 8.16, "Easy and bright, even in moonlight"],
+    ["NGC 4590|M 68", "Hydra Globular", 189.867, -26.743, 0.11, 0.11, 0, "globular cluster", 7.96, "Bright globular"],
+    ["NGC 6822", "Barnard's Galaxy", 296.241, -14.803, 0.29, 0.279, 27, "galaxy", 9.36, "Nearby dwarf with pink Hα knots"],
+    ["M 45", "Pleiades", 56.75, 24.12, 1.833, 1.833, 0, "reflection nebula", 1.6, "Blue reflection haze; needs dark sky"],
+    ["RCW 32", "Gum 15", 128.7, -40.6, 0.5, 0.5, 0, "emission nebula", 7.0, "Large emission cloud with a bold dark lane"],
+  ];
   // Type, rough magnitude and other names of the curated targets (their labels don't carry them).
   const CURATED_INFO = {
     'Andromeda Galaxy M31': ['galaxy', 3.4, 'NGC 224'], 'Triangulum Galaxy M33': ['galaxy', 5.7, 'NGC 598|Pinwheel'],
@@ -516,7 +671,7 @@
   };
   for (const k of Object.keys(NICKNAMES)) if (!NICKNAMES[k] || k !== k.trim()) delete NICKNAMES[k];
   // Show names as "Common name (catalogue number)" where the catalogue number leads or trails the label.
-  const CAT = String.raw`(?:M ?\d+|Cl \d+|HCG \d+|MWSC \d+|H \d+|NGC \d+|IC \d+|C \d+|Mel \d+|Cr \d+|Sh2-\d+|B \d+|Tr \d+|Stock \d+|ESO\S+|vdB \d+)`;
+  const CAT = String.raw`(?:M ?\d+|RCW \d+|Cl \d+|HCG \d+|MWSC \d+|H \d+|NGC \d+|IC \d+|C \d+|Mel \d+|Cr \d+|Sh2-\d+|B \d+|Tr \d+|Stock \d+|ESO\S+|vdB \d+)`;
   const CURATED_DISPLAY = { 'M81 & M82': "Bode's & Cigar Galaxies (M 81, M 82)", 'Lagoon & Trifid M8/M20': 'Lagoon & Trifid (M 8, M 20)' };
   const tidy = (n) => { n = n.replace(/^the\s+/i, ''); return n[0].toUpperCase() + n.slice(1); };
   function displayName(label) {
@@ -877,72 +1032,186 @@
     };
   }
 
-  // ---------- shooting schedule ----------
   // Highest altitude an object of declination `dec` reaches from latitude `lat` (deg; negative = never rises).
   const maxAltFrom = (dec, lat) => 90 - Math.abs(lat - dec);
   const decOf = (t) => (t.dec !== undefined ? t.dec : Math.asin(clamp((t.v || [0, 0, 0])[2], -1, 1)) * R2D);
-  const filterFor = (g) => (g === 'emission' ? 'Duo-Band' : 'Astro');
-  // Fill a night with back-to-back imaging slots. night: nightSamples(...) (dark samples, even steps).
-  // opts: {minAlt, bortle, frame, slotH, homeLat, homeLimit, onlyAway}. Each target is used once per night.
-  function planSchedule(targets, night, opts = {}) {
-    const { samples, moonFrac } = night;
-    const minAlt = opts.minAlt ?? 20, sinMin = Math.sin(minAlt * D2R), bortle = opts.bortle || 4, slotH = opts.slotH || 1.5;
-    if (samples.length < 2) return { slots: [], backups: [] };
-    const stepH = (samples[1].t - samples[0].t) / 3600e3, per = Math.max(1, Math.round(slotH / stepH));
-    // candidates with their altitude (sin) at every sample
-    const cands = [];
+
+  // ---------- trip shooting plan ----------
+  const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const compassOf = (az) => COMPASS[Math.round(wrap360(az) / 45) % 8];
+  // Clock-aligned sky snapshots every `stepMin` minutes through the dark part of the night that starts on the evening
+  // of `noon`: astronomical darkness (Sun 18° down), else Sun 12° down, else 8° down (summer far from the equator).
+  function darkSamples(noon, lat, lon, height, stepMin = 10) {
+    const obs = new A.Observer(lat, lon, height || 0);
+    let limit, a, b;
+    for (limit of [-18, -12, -8]) {
+      a = A.SearchAltitude('Sun', obs, -1, noon, 1, limit); b = a && A.SearchAltitude('Sun', obs, +1, a.date, 1, limit);
+      if (a && b) break;
+    }
+    const mid = a && b ? new Date((a.date.getTime() + b.date.getTime()) / 2) : new Date(noon.getTime() + 12 * 3600e3);
+    const moonFrac = A.Illumination('Moon', mid).phase_fraction;
+    if (!a || !b) return { samples: [], moonFrac, limit: null };
+    const five = 5 * 60e3, t0 = Math.ceil(a.date.getTime() / five) * five, t1 = Math.floor(b.date.getTime() / five) * five, samples = [];
+    for (let t = t0; t <= t1; t += stepMin * 60e3) {
+      const d = new Date(t), moon = bodyPosition('Moon', d, obs);
+      samples.push({ t: d, M: eqjToEnu(d, lat, lon, height), moonV: azAltToEnu(moon.az, moon.alt), moonAlt: moon.alt });
+    }
+    return { samples, moonFrac, limit, start: a.date, end: b.date };
+  }
+  // Suggested filter, exposure and gain for a target on a given smart telescope (scope id from SCOPES, or none).
+  function shotSettings(t, group, scopeId) {
+    const type = t.type || '', duo = group === 'emission', small = (t.maj || 1) < 0.15, bright = (t.mag ?? 8) <= 4;
+    if (/^s\d/.test(scopeId || '')) return duo ? { filter: 'Duo-Band', text: 'LP filter · 20s' } : { filter: 'Astro', text: 'No filter · 10s' };
+    const dwarf = /^dwarf|^draco/.test(scopeId || '');
+    let exp, gain;
+    if (duo) { exp = small ? 10 : 15; gain = bright ? 180 : 200; } else {
+      exp = 10; gain = /open cluster|star cloud/.test(type) ? 80 : /globular/.test(type) ? 100 : 90;
+    }
+    return { filter: duo ? 'Duo-Band' : 'Astro', text: `${duo ? 'Duo-Band' : 'Astro'} · ${exp}s${dwarf ? ` · G${gain}` : ''}` };
+  }
+  // Compass path of a target across a stretch of samples, e.g. 'SE → S → SW'.
+  function dirPath(z, i0, i1) {
+    let top = i0;
+    for (let i = i0; i <= i1; i++) if (z[i][2] > z[top][2]) top = i;
+    const out = [];
+    for (const i of [i0, top, i1]) { const c = compassOf(enuToAzAlt(z[i]).az); if (out[out.length - 1] !== c) out.push(c); }
+    return out.join(' → ');
+  }
+  const altOf = (e) => Math.asin(clamp(e[2], -1, 1)) * R2D;
+  const hm = (min) => { const m = Math.round(min / 10) * 10; return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} m`; };
+  // What a target is like to shoot, when the catalogue has no note for it.
+  function genericNote(t, g) {
+    const type = t.type || '';
+    if (/globular/.test(type)) return 'Globular cluster; fine in moonlight';
+    if (/open cluster|star cloud/.test(type)) return 'Star cluster; fine in moonlight';
+    if (/planetary/.test(type)) return 'Planetary nebula; small, bright and colourful';
+    if (/supernova/.test(type)) return 'Supernova remnant; narrowband shows the filaments';
+    if (g === 'emission') return 'Emission nebula; narrowband cuts through moonlight';
+    if (/reflection|dark/.test(type)) return 'Dusty nebula; needs dark sky';
+    if (g === 'galaxy') return (t.mag ?? 10) < 9.5 ? 'Bright galaxy; best in dark sky' : 'Faint galaxy; needs dark sky and 2 h+';
+    return 'Deep-sky target';
+  }
+  const SHOW_TIER = (type, g) => (/open cluster|star cloud/.test(type) ? 2 : /planetary/.test(type) ? 1 : /globular/.test(type) ? 0.8
+    : /reflection|dark/.test(type) ? 0.6 : g === 'galaxy' ? 0.3 : 0);
+  // A detailed shooting plan for a run of nights at one place: back-to-back slots (up to about 2 h with 10 minutes
+  // between them to re-aim), the best target for each slot, and backups. Targets are repeated on later nights to
+  // build up longer stacks. nights: darkSamples(...) for each night, in order.
+  // opts: {minAlt, bortle, frame {w, h}, scopeId, homeLat, homeLimit, onlyAway, slotMax, slotMin, gapMin, maxRepeat}
+  function planTrip(targets, nights, opts = {}) {
+    const minAlt = opts.minAlt ?? 20, sinMin = Math.sin(minAlt * D2R), bortle = opts.bortle || 4;
+    const slotLen = opts.slotLen || 95, slotMin = opts.slotMin || 50, gapMin = opts.gapMin ?? 10, maxRepeat = opts.maxRepeat || 2;
+    // night-independent quality of each target (lower is better)
+    const pool = [];
     for (const t of targets) {
       const dec = decOf(t), home = opts.homeLat !== undefined && opts.homeLat !== null ? maxAltFrom(dec, opts.homeLat) : null;
       if (opts.onlyAway && home !== null && home >= (opts.homeLimit ?? 20)) continue;
-      const v = t.v || raDecToVec(t.ra, t.dec);
-      const z = samples.map((s) => mulMV(s.M, v)), up = z.filter((e) => e[2] >= sinMin).length;
-      if (!up) continue;
-      const g = typeGroup(t.type), mag = t.mag ?? 8, maj = Math.max((t.maj || 0.1) * 60, 1);
-      let q = mag - 2 * Math.log10(maj);
-      const sens = g === 'galaxy' || g === 'nebula' ? 1 : g === 'emission' ? 0.35 : 0.15;
+      const g = typeGroup(t.type), type = t.type || '', maj = Math.max((t.maj || 0.1) * 60, 1);
+      // well-known showpieces rank by kind (nebulae and galaxies first, star clusters last), the rest by brightness and size
+      let q = t.showpiece ? SHOW_TIER(type, g) + 0.25 * (clamp(t.mag ?? 8, 3, 12) - 7) - 2
+        : clamp(t.mag ?? 9, 3, 12) - 1.6 * Math.log10(Math.min(maj, 60)) + (/open cluster|star cloud|star field/.test(type) ? 3.5 : 0);
+      const sens = g === 'galaxy' || /reflection|dark/.test(type) ? 1 : g === 'emission' ? 0.35 : 0.15;
       q += sens * 0.5 * Math.max(0, bortle - 3);
-      if (/open cluster|star cloud/.test(t.type || '')) q += 1;
-      if (opts.frame) { const f = Math.min(opts.frame.w, opts.frame.h); if (t.maj < 0.1 * f) q += 2; else if (t.maj < 0.25 * f) q += 0.8; }
-      cands.push({ t, v, z, up, g, q, sens, home });
-    }
-    const used = new Set(), slots = [];
-    for (let i0 = 0; i0 < samples.length - 1; i0 += per) {
-      let i1 = Math.min(i0 + per, samples.length - 1);
-      if (samples.length - 1 - i1 < per / 2) i1 = samples.length - 1; // fold a short tail into this slot
-      let best = null, bs = Infinity;
-      for (const c of cands) {
-        if (used.has(c)) continue;
-        let ok = true, sumZ = 0, moon = 0;
-        for (let i = i0; i <= i1; i++) {
-          const e = c.z[i]; if (e[2] < sinMin) { ok = false; break; }
-          sumZ += e[2]; const s = samples[i];
-          if (s.moonAlt > 0) { const sep = Math.acos(clamp(dot(e, s.moonV), -1, 1)) * R2D; moon += sep < 30 ? 1.5 : sep < 60 ? 1 : 0.6; }
-        }
-        if (!ok) continue;
-        const n = i1 - i0 + 1;
-        // higher is better; a target that is up only briefly tonight gets priority while it is
-        const score = c.q - 2.5 * (sumZ / n - sinMin) + c.sens * 2.5 * moonFrac * moon / n - 1.2 * (n / c.up);
-        if (score < bs) { bs = score; best = c; }
+      if (/dark nebula/.test(type)) q += 3;
+      if (/dwarf/i.test(t.name)) q += 3; // dwarf spheroidal galaxies are ghostly
+      if (opts.frame) {
+        const f = Math.min(opts.frame.w, opts.frame.h);
+        if (t.maj < 0.08 * f) q += 2.5; else if (t.maj < 0.2 * f) q += 1;
+        if (t.maj > 3 * Math.max(opts.frame.w, opts.frame.h)) q += 2; // a big mosaic
       }
-      const a = samples[i0], b = samples[i1];
-      if (best) {
-        used.add(best);
-        const za = best.z[i0], zb = best.z[i1], mid = best.z[Math.round((i0 + i1) / 2)];
-        const moonUp = samples.slice(i0, i1 + 1).some((s) => s.moonAlt > 0);
-        slots.push({ from: a.t, to: b.t, t: best.t, group: best.g, filter: filterFor(best.g), home: best.home, moonUp,
-          altFrom: Math.asin(clamp(za[2], -1, 1)) * R2D, altTo: Math.asin(clamp(zb[2], -1, 1)) * R2D, az: enuToAzAlt(mid).az });
-      } else slots.push({ from: a.t, to: b.t, t: null });
-      if (i1 === samples.length - 1) break;
+      pool.push({ t, v: t.v || raDecToVec(t.ra, t.dec), g, q, sens, home, set: shotSettings(t, g, opts.scopeId) });
     }
-    // backups: the best unused targets, with when they are above the minimum altitude
-    const backups = cands.filter((c) => !used.has(c)).map((c) => {
-      let maxZ = -2, at = 0, from = null, to = null;
-      c.z.forEach((e, i) => { if (e[2] > maxZ) { maxZ = e[2]; at = i; } if (e[2] >= sinMin) { if (from === null) from = i; to = i; } });
-      const hours = c.up * stepH;
-      return { t: c.t, group: c.g, filter: filterFor(c.g), home: c.home, from: samples[from].t, to: samples[to].t, maxAlt: Math.asin(clamp(maxZ, -1, 1)) * R2D,
-        az: enuToAzAlt(c.z[at]).az, hours, score: c.q - 2 * (maxZ - sinMin) - 0.4 * Math.min(hours, 5) };
-    }).filter((b) => b.hours >= 1).sort((x, y) => x.score - y.score).slice(0, 8);
-    return { slots, backups };
+    const shot = new Map(); // target -> {n: nights shot, min: total minutes}
+    return nights.map((night) => {
+      const S = night.samples || [], last = S.length - 1;
+      if (last < 2) return { slots: [], backups: [] };
+      // share the night evenly between slots of about slotLen minutes
+      const step = (S[1].t - S[0].t) / 60e3, minPer = Math.round(slotMin / step), gap = Math.round(gapMin / step);
+      const k = Math.max(1, Math.round((last + gap) / (slotLen / step + gap))), per = Math.max(minPer, Math.floor((last - gap * (k - 1)) / k));
+      const moonFrac = night.moonFrac || 0;
+      const cands = [];
+      for (const c of pool) {
+        const z = S.map((s) => mulMV(s.M, c.v));
+        let up = 0; for (const e of z) if (e[2] >= sinMin) up++;
+        if (up) cands.push(Object.assign({ z, up }, c));
+      }
+      // moonlight cost for a target over samples i0..i1; galaxies and dusty nebulae get a bonus for Moon-free sky
+      const moonCost = (c, i0, i1) => {
+        let m = 0, free = 0;
+        for (let i = i0; i <= i1; i++) {
+          const s = S[i]; if (s.moonAlt <= 0) { free++; continue; }
+          const sep = Math.acos(clamp(dot(c.z[i], s.moonV), -1, 1)) * R2D; m += sep < 30 ? 1.5 : sep < 60 ? 1 : 0.6;
+        }
+        const n = i1 - i0 + 1;
+        return c.sens * (2.5 * moonFrac * m / n - (c.sens === 1 ? 1 : 0) * free / n);
+      };
+      const used = new Set(), slots = [];
+      // part of (or the same patch of sky as) something already chosen, e.g. IC 4605 next to the Rho Ophiuchi clouds
+      const overlaps = (c) => { for (const u of used) if (Math.acos(clamp(dot(c.v, u.v || raDecToVec(u.ra, u.dec)), -1, 1)) * R2D < Math.max(0.2, 0.5 * Math.max(u.maj || 0, c.t.maj || 0))) return true; return false; };
+      let i0 = 0;
+      while (i0 < last) {
+        let best = null, bs = Infinity, bi1 = i0;
+        for (const relax of [false, true]) {
+          for (const c of cands) {
+            if (used.has(c.t) || c.z[i0][2] < sinMin || overlaps(c)) continue;
+            const sh = shot.get(c.t);
+            if (!relax && sh && sh.n >= maxRepeat) continue; // enough nights on this one
+            let run = i0; while (run < last && c.z[run + 1][2] >= sinMin) run++;
+            // fold a short end of the night into this slot rather than leave a stub
+            let i1 = last - i0 <= per + minPer && run === last ? last : Math.min(run, i0 + per);
+            if (i1 < last && last - i1 - gap < minPer && run === last) i1 = last;
+            const n = i1 - i0;
+            if (n < (relax ? 2 : Math.min(minPer, last - i0))) continue;
+            let sumZ = 0; for (let i = i0; i <= i1; i++) sumZ += c.z[i][2];
+            const score = c.q - 2.5 * (sumZ / (n + 1) - sinMin) + moonCost(c, i0, i1) - 1.2 * ((n + 1) / c.up) - 0.8 * (n / per)
+              + (sh ? (sh.n < maxRepeat ? -0.6 : 3) : 0);
+            if (score < bs) { bs = score; best = c; bi1 = i1; }
+          }
+          if (best) break;
+        }
+        if (!best) { const i1 = Math.min(last, i0 + per); slots.push({ from: S[i0].t, to: S[i1].t, t: null }); i0 = i1 + gap; continue; }
+        used.add(best.t);
+        const i1 = bi1, z = best.z, run = S.slice(i0, i1 + 1);
+        // the Moon setting just before or early in the slot means dark sky begins; later in the slot, part-way through
+        let set = -1; for (let i = Math.max(1, i0 - gap); i <= i1; i++) if (S[i - 1].moonAlt > 0 && S[i].moonAlt <= 0) set = i;
+        const moonUp = run.some((s) => s.moonAlt > 0), moonSets = set >= 0 && set <= i0 + (i1 - i0) / 3, moonSetsLate = set > i0 + (i1 - i0) / 3;
+        let maxZ = -2; for (let i = i0; i <= i1; i++) maxZ = Math.max(maxZ, z[i][2]);
+        slots.push({ from: S[i0].t, to: S[i1].t, t: best.t, group: best.g, filter: best.set.filter, settings: best.set.text, home: best.home,
+          altFrom: altOf(z[i0]), altTo: altOf(z[i1]), maxAlt: altOf([0, 0, maxZ]), az: enuToAzAlt(z[Math.round((i0 + i1) / 2)]).az,
+          dir: dirPath(z, i0, i1), moonUp, moonSets, moonSetsLate, low: altOf([0, 0, maxZ]) < minAlt + 5,
+          tight: best.up * step < 150, minutes: (i1 - i0) * step });
+        i0 = i1 + gap;
+      }
+      // stacks across nights, and the note for each slot
+      for (const s of slots) {
+        if (!s.t) continue;
+        const sh = shot.get(s.t) || { n: 0, min: 0 };
+        sh.n++; sh.min += s.minutes; shot.set(s.t, sh);
+        s.stack = sh.n; s.totalMin = sh.min;
+        const desc = s.stack > 1 ? `Stack #${s.stack} (${hm(sh.min)} total)` : s.t.note || genericNote(s.t, s.group);
+        const extra = [];
+        if (s.moonSets) extra.push('dark sky begins');
+        else if (s.moonSetsLate && (s.group === 'galaxy' || /reflection|dark/.test(s.t.type || ''))) extra.push('the Moon sets part-way through');
+        else if (s.moonUp && s.group !== 'galaxy' && !/reflection|dark/.test(s.t.type || '') && !/moonlight/.test(desc)) extra.push(s.filter === 'Duo-Band' ? 'cuts through moonlight' : 'handles moonlight');
+        else if (!s.moonUp && moonFrac > 0.25 && (s.group === 'galaxy' || /reflection|dark/.test(s.t.type || ''))) extra.push('in dark sky');
+        if (s.low) extra.push(`${s.tight ? 'tight window; ' : ''}check the ${s.dir.split(' → ').length > 1 ? s.dir.split(' → ')[1] : s.dir} horizon is clear`);
+        else if (s.tight) extra.push('tight window');
+        s.note = [desc].concat(extra).join('; ').replace(/^./, (x) => x.toUpperCase());
+      }
+      // backups: the best targets not in tonight's slots, with when they are up and which way to look
+      const backups = cands.filter((c) => !used.has(c.t) && !overlaps(c)).map((c) => {
+        let maxZ = -2, at = 0, from = -1, to = -1;
+        c.z.forEach((e, i) => { if (e[2] > maxZ) { maxZ = e[2]; at = i; } if (e[2] >= sinMin) { if (from < 0) from = i; to = i; } });
+        const minutes = c.up * step;
+        return { t: c.t, group: c.g, filter: c.set.filter, settings: c.set.text, home: c.home, from: S[from].t, to: S[to].t,
+          maxAlt: altOf([0, 0, maxZ]), at: S[at].t, az: enuToAzAlt(c.z[at]).az, dir: dirPath(c.z, from, to), minutes,
+          note: c.t.note || genericNote(c.t, c.g),
+          score: c.q - 2 * (maxZ - sinMin) - 0.4 * Math.min(minutes / 60, 5) + moonCost(c, from, to) };
+      }).filter((b) => b.minutes >= 60).sort((x, y) => x.score - y.score).filter((b, i, all) =>
+        !all.slice(0, i).some((o) => Math.acos(clamp(dot(b.t.v || raDecToVec(b.t.ra, b.t.dec), o.t.v || raDecToVec(o.t.ra, o.t.dec)), -1, 1)) * R2D < Math.max(0.2, 0.5 * Math.max(o.t.maj || 0, b.t.maj || 0))))
+        .slice(0, 10);
+      backups.sort((x, y) => x.from - y.from);
+      return { slots, backups };
+    });
   }
 
   // ---------- mosaics ----------
@@ -1079,7 +1348,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, planSchedule, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

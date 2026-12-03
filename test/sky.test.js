@@ -252,20 +252,50 @@ ok('plan ahead: a night in Panama', () => {
   const f = S.planNight(S.localNoon('2027-03-22', -82.43), 8.78, -82.43, 0);
   assert(f.moonFrac > 0.95 && f.moonFreeH < 1, 'full Moon night');
 });
-ok('plan ahead: shooting schedule for San Blas, Panama, from a Spanish home', () => {
+ok('highest altitude from home: Carina never rises from 37°N', () => {
+  assert(S.maxAltFrom(-59.9, 37.2) < 0 && Math.abs(S.maxAltFrom(10, 37.2) - 62.8) < 1e-9);
+});
+ok('plan ahead: detailed trip plan for San Blas matches the hand-made example list', () => {
   const T = S.allTargets(DATA.messier, DATA.catalog).map((t) => Object.assign(t, { v: S.raDecToVec(t.ra, t.dec) }));
-  const night = S.nightSamples(S.localNoon('2026-12-17', -78.9), 9.5, -78.9, 0, 10);
-  const r = S.planSchedule(T, night, { minAlt: 12, bortle: 2, frame: { w: 2.1, h: 1.2 }, homeLat: 37.2, onlyAway: true });
-  assert(r.slots.length >= 6, 'slots fill the night');
-  const names = r.slots.filter((x) => x.t).map((x) => x.t.name);
-  assert.strictEqual(new Set(names).size, names.length, 'no target twice in a night');
-  for (const x of r.slots) if (x.t) {
-    assert(x.altFrom >= 12 - 0.5 && x.altTo >= 12 - 0.5, x.t.name + ' above the minimum altitude');
-    assert(x.home < 20, x.t.name + ' is hard from home');
+  const EX = require(path.join(__dirname, '..', 'example-trip.js'));
+  const days = ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'];
+  const nights = days.map((d) => S.darkSamples(S.localNoon(d, -78.9), 9.5, -78.9, 0, 10));
+  const plan = S.planTrip(T, nights, { minAlt: 10, bortle: 2, frame: { w: 2.1, h: 1.2 }, scopeId: 'dwarfmini', homeLat: 37.2, onlyAway: true, homeLimit: 20 });
+  const local = (d) => (d.getUTCHours() - 5 + 24) % 24 + d.getUTCMinutes() / 60;
+  const ids = (s) => [...String(s).matchAll(/\b(M|NGC|IC|RCW) ?(\d+)/g)].map((m) => m[1] + m[2]);
+  const nums = (t) => ids(t.label + ' ' + t.name + ' ' + (t.note || '')).concat(/Carina Nebula/.test(t.name) ? ['NGC3372'] : [], /Tarantula/.test(t.name) ? ['NGC2070'] : [], /Omega Centauri/.test(t.name) ? ['NGC5139'] : []);
+  const exIds = new Set(Object.values(EX.list).flatMap((n) => n.slots.map((x) => ids(x[2])[0])));
+  let hit = 0, all = 0;
+  plan.forEach((p, k) => {
+    const sl = p.slots.filter((x) => x.t);
+    assert(sl.length >= 5, 'about six slots a night');
+    assert(local(sl[0].from) >= 19 && local(sl[0].from) < 19.6, 'starts when it gets dark');
+    assert(local(sl[sl.length - 1].to) >= 4.9 && local(sl[sl.length - 1].to) < 5.3, 'ends before dawn');
+    for (let i = 1; i < sl.length; i++) assert.strictEqual((sl[i].from - sl[i - 1].to) / 60e3, 10, '10 minutes to re-aim between slots');
+    for (const x of sl) {
+      assert(x.altFrom >= 9.5 && x.altTo >= 9.5, x.t.name + ' above 10°');
+      assert(x.home < 20, x.t.name + ' is hard from home');
+      assert(/^(Astro|Duo-Band) · \d+s · G\d+$/.test(x.settings), 'DWARF settings: ' + x.settings);
+      assert(x.note && x.dir, 'note and direction');
+      if (k && x.stack > 1) assert(/^Stack #\d \(\d h \d\d m total\)/.test(x.note), x.note);
+      all++; if (nums(x.t).some((n) => exIds.has(n))) hit++;
+    }
+    assert(p.backups.length >= 5, 'backups listed');
+  });
+  const count = {}; plan.forEach((p) => p.slots.forEach((x) => { if (x.t) count[x.t.name] = (count[x.t.name] || 0) + 1; }));
+  assert(Object.values(count).every((c) => c <= 2), 'no target on more than two nights');
+  assert(Object.values(count).some((c) => c === 2), 'some targets stacked over two nights');
+  assert(hit / all >= 0.5, `at least half the slots are targets from the hand-made list (${hit}/${all})`);
+});
+ok('plan ahead: detailed plans work anywhere (north, south, and no full darkness)', () => {
+  const T = S.allTargets(DATA.messier, DATA.catalog).map((t) => Object.assign(t, { v: S.raDecToVec(t.ra, t.dec) }));
+  for (const [lat, lon, ymd] of [[54.4, -3.0, '2027-01-12'], [-24.6, -70.4, '2027-05-10'], [28.3, -16.5, '2027-01-08'], [58.0, 10.0, '2027-06-20']]) {
+    const nights = [S.darkSamples(S.localNoon(ymd, lon), lat, lon, 0, 10)];
+    const [p] = S.planTrip(T, nights, { minAlt: 20, bortle: 3, scopeId: 's50' });
+    assert(p.slots.filter((x) => x.t).length >= (lat > 55 ? 1 : 5), `slots at ${lat}`);
+    for (const x of p.slots) if (x.t) assert(/^(No filter · 10s|LP filter · 20s)$/.test(x.settings) && x.note, 'Seestar settings and a note');
+    if (lat > 55) assert.strictEqual(nights[0].limit, -8, 'midsummer at 58N plans the bright twilight');
   }
-  assert(names.some((n) => /Carina Nebula/.test(n)), 'Carina Nebula is scheduled');
-  assert(r.slots.some((x) => x.filter === 'Duo-Band') && r.slots.some((x) => x.filter === 'Astro'), 'filters suggested');
-  assert(Math.abs(S.maxAltFrom(-59.9, 37.2)) < 1e-9 + 90 && S.maxAltFrom(-59.9, 37.2) < 0, 'Carina never rises from 37N');
 });
 ok('plan ahead: trips from a calendar file (.ics)', () => {
   const fs = require('fs');

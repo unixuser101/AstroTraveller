@@ -1171,7 +1171,7 @@
   $('wikiClose').onclick = () => { $('wikiPanel').hidden = true; $('wikiFrame').src = 'about:blank'; };
 
 
-  // Planet surface maps (Solar System Scope, CC BY 4.0), loaded once.
+  // Planet surface maps (Solar System Scope, CC BY 4.0; the Moon: NASA SVS / LRO, public domain), loaded once.
   const texCache = {};
   function planetTexture(file) {
     if (texCache[file]) return texCache[file].data ? texCache[file] : null;
@@ -1319,7 +1319,7 @@
     let v; try { v = Sky.planetView(name, now()); } catch (e) { return ''; }
     const pct = Math.round(v.frac * 100);
     const extra = [];
-    if (v.name === 'Moon') extra.push(`${Sky.moonPhaseName(Astronomy.MoonPhase(now()))}, ${pct}% lit`, `${(v.diam / 60).toFixed(1)}′ across, ${Math.round(v.distAU * 149597870.7).toLocaleString()} km away`);
+    if (v.name === 'Moon') extra.push(`${Sky.moonPhaseName(Astronomy.MoonPhase(now()))}, ${pct}% lit`, `${(v.diam / 60).toFixed(1)}′ across, ${Math.round(v.distAU * 149597870.7).toLocaleString()} km away`, 'map: NASA LRO');
     else extra.push(`${v.diam >= 10 ? Math.round(v.diam) : v.diam.toFixed(1)}″ across${pct < 98 ? `, ${pct}% lit` : ''}`);
     if (v.name === 'Saturn') extra.push(`rings tilted ${Math.abs(v.ringTilt).toFixed(0)}°`);
     if (v.name === 'Jupiter') extra.push('below: its four big moons where they are now. Tap a moon');

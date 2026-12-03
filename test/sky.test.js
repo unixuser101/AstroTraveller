@@ -366,4 +366,24 @@ ok('Saturn moons (Meeus 46): sizes, Titan period, orientation', () => {
   near(along, Math.abs(raw.X) * R, 0.01, 'along the ring line = X'); near(across, Math.abs(raw.Y) * R, 0.01, 'along the pole = Y');
   assert(S.PLANETS.includes('Neptune'), 'Neptune is drawn');
 });
+
+ok('observing weather: parse Open-Meteo, rate hours and nights', () => {
+  const t0 = Date.UTC(2026, 11, 18, 18) / 1000;
+  const N = 14, time = Array.from({ length: N }, (_, i) => t0 + i * 3600);
+  // clear until 23:00 UTC, then low cloud rolls in
+  const low = time.map((_, i) => (i < 5 ? 0 : 90));
+  const j = { hourly: { time, cloud_cover: low, cloud_cover_low: low, cloud_cover_mid: time.map(() => 0), cloud_cover_high: time.map(() => 20),
+    relative_humidity_2m: time.map(() => 70), temperature_2m: time.map(() => 8), dew_point_2m: time.map(() => 2), wind_speed_10m: time.map(() => 10), precipitation_probability: time.map(() => 0) } };
+  const hs = S.parseWeather(j);
+  assert.strictEqual(hs.length, N); assert.strictEqual(hs[0].t, t0 * 1000);
+  assert.strictEqual(S.rateHour(hs[0]).rating, 'clear');
+  assert.strictEqual(S.rateHour(hs[6]).rating, 'cloudy');
+  assert.strictEqual(S.rateHour({ low: 0, mid: 0, high: 60, total: 60, rh: 50, temp: 10, dew: 0, wind: 5, rain: 0 }).rating, 'partly', 'thin high cloud only dims');
+  assert.strictEqual(S.rateHour({ low: 0, mid: 0, high: 0, total: 0, rh: 90, temp: 5, dew: 4, wind: 5, rain: 0 }).dew, 'high');
+  const night = S.rateNight(hs, t0 * 1000, (t0 + 10 * 3600) * 1000);
+  assert.strictEqual(night.clear, 5); assert.strictEqual(night.best.h, 5); assert.strictEqual(night.verdict, 'meh');
+  assert.strictEqual(S.rateNight(hs, (t0 + 20 * 3600) * 1000, (t0 + 30 * 3600) * 1000), null, 'beyond the forecast');
+  assert.strictEqual(S.rateNight(hs, t0 * 1000, (t0 + 5 * 3600) * 1000).verdict, 'good');
+  assert(S.weatherUrl(9.93, -84.08).includes('cloud_cover_low') && S.weatherUrl(9.93, -84.08).includes('forecast_days=16'));
+});
 console.log(`\n${n} tests passed`);

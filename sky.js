@@ -1343,12 +1343,62 @@
     return [...new Set(q)].slice(0, 5);
   }
 
+
+  // ---------- observing weather (Open-Meteo forecast) ----------
+  // Hourly forecast from Open-Meteo (timeformat=unixtime) as a list of hours: t (ms), cloud cover % (total, low, mid,
+  // high), humidity %, temperature and dew point (°C), wind (km/h) and chance of rain %.
+  const WX_VARS = 'cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,relative_humidity_2m,temperature_2m,dew_point_2m,wind_speed_10m,precipitation_probability';
+  function weatherUrl(lat, lon) {
+    return `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&hourly=${WX_VARS}&forecast_days=16&timeformat=unixtime&wind_speed_unit=kmh`;
+  }
+  function parseWeather(j) {
+    const h = j && j.hourly; if (!h || !Array.isArray(h.time)) return [];
+    const g = (k, i) => (h[k] && h[k][i] !== null && h[k][i] !== undefined ? h[k][i] : null);
+    const out = [];
+    for (let i = 0; i < h.time.length; i++) {
+      const low = g('cloud_cover_low', i), mid = g('cloud_cover_mid', i), high = g('cloud_cover_high', i), total = g('cloud_cover', i);
+      if (low === null && total === null) continue;
+      out.push({ t: h.time[i] * 1000, total, low, mid, high, rh: g('relative_humidity_2m', i), temp: g('temperature_2m', i),
+        dew: g('dew_point_2m', i), wind: g('wind_speed_10m', i), rain: g('precipitation_probability', i) });
+    }
+    return out;
+  }
+  // How clear one hour is for stargazing. Low cloud blocks the most; thin high cloud the least.
+  function rateHour(x) {
+    let eff;
+    if (x.low === null || x.mid === null || x.high === null) eff = x.total || 0;
+    else eff = 100 * (1 - (1 - x.low / 100) * (1 - 0.85 * x.mid / 100) * (1 - 0.5 * x.high / 100));
+    let rating = eff < 20 ? 'clear' : eff < 50 ? 'partly' : 'cloudy';
+    if ((x.rain || 0) >= 50) rating = 'cloudy';
+    const spread = x.temp !== null && x.dew !== null ? x.temp - x.dew : 99;
+    const dew = spread <= 2 ? 'high' : spread <= 4 ? 'some' : null;
+    const fog = (x.rh || 0) >= 97 && (x.wind || 0) < 6 && (x.low || 0) < 50;
+    return { eff: Math.round(eff), rating, dew, fog };
+  }
+  // A night's forecast between from and to (ms): clear / partly / cloudy hours, the longest clear spell and a verdict
+  // (good, meh, bad). null when the forecast doesn't reach that far.
+  function rateNight(hours, from, to) {
+    const hs = hours.filter((x) => x.t >= from - 30 * 60e3 && x.t < to);
+    if (!hs.length || hs.length < Math.min(3, (to - from) / 3600e3 - 0.5)) return null;
+    let clear = 0, partly = 0, run = 0, best = null, start = null, dew = false;
+    for (const x of hs) {
+      const r = rateHour(x);
+      if (r.dew === 'high' || r.fog) dew = true;
+      if (r.rating === 'clear') { clear++; if (run === 0) start = x.t; run++; if (!best || run > best.h) best = { from: start, to: x.t + 3600e3, h: run }; } else run = 0;
+      if (r.rating === 'partly') partly++;
+    }
+    const n = hs.length, verdict = clear >= 0.6 * n ? 'good' : clear + partly >= 0.4 * n || (best && best.h >= 2) ? 'meh' : 'bad';
+    const text = verdict === 'good' ? (clear === n ? 'Clear all night' : 'Mostly clear') : verdict === 'meh' ? 'Partly clear' : 'Cloudy';
+    return { hours: n, clear, partly, cloudy: n - clear - partly, best, verdict, text, dew };
+  }
+
   const api = {
     D2R, R2D, wrap360, clamp, dot, cross, norm, raDecToVec, azAltToEnu, enuToAzAlt,
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
     BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    weatherUrl, parseWeather, rateHour, rateNight,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

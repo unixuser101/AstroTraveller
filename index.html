@@ -112,6 +112,11 @@
   table.plan tr.top td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   table.plan tr.sel td { background: rgba(255,207,110,.08); }
   .good { color: #8fe39a; } .meh { color: #ffcf6e; } .bad { color: #ff9c8c; }
+  .wx { overflow-x: auto; margin: 6px 0; -webkit-overflow-scrolling: touch; }
+  .wx table { border-collapse: collapse; font-size: 12px; }
+  .wx th { position: sticky; left: 0; background: #0c0e16; color: var(--dim); font-weight: 500; text-align: left; padding: 3px 6px 3px 0; font-size: 11px; }
+  .wx td { min-width: 28px; text-align: center; padding: 4px 0; border-left: 1px solid rgba(255,255,255,.05); }
+  .wx td.wx-clear { background: #1f6b35; color: #d8ffe0; } .wx td.wx-partly { background: #7a5d16; color: #ffe9b0; } .wx td.wx-cloudy { background: #6b2a2a; color: #ffd0c8; }
   /* Night vision: everything through a red filter */
   #redFilter { position: fixed; inset: 0; pointer-events: none; z-index: 60; background: #ff0000; mix-blend-mode: multiply; display: none; }
   html.night #redFilter { display: block; }

@@ -759,6 +759,20 @@
     S.savedPlans.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     save();
   }
+  // Cloud forecast for a saved plan, when its nights fall within the 16-day forecast.
+  function savedWx(x) {
+    const days = (Date.parse(x.date + 'T12:00:00Z') - Date.now()) / 864e5;
+    if (!(days > -x.nights - 1 && days < 16)) return '';
+    const w = getWx(x.lat, x.lon); if (!w) return '';
+    let n = 0, good = 0, any = 0;
+    for (let i = 0; i < x.nights; i++) {
+      const noon = Sky.localNoon(addDays(x.date, i), x.lon).getTime(), r = Sky.rateNight(w.hours, noon + 9 * 3600e3, noon + 16 * 3600e3);
+      if (!r) continue; n++; if (r.verdict === 'good') good++; if (r.verdict !== 'bad') any++;
+    }
+    if (!n) return '';
+    const v = good * 2 >= n ? 'good' : any ? 'meh' : 'bad';
+    return ` · <span class="${v}">${WX_ICON[v]} ${n === 1 ? (v === 'good' ? 'clear' : v === 'meh' ? 'some cloud' : 'cloudy') : `${good} of ${n} nights clear`}</span>`;
+  }
   function renderSaved() {
     const box = $('planSaved'), L = S.savedPlans;
     if (!L.length) { box.innerHTML = '<p class="small">My plans: none saved yet. Make a plan, then tap <b>Save this plan</b>; or import a trip and save every stop at once.</p>'; return; }
@@ -766,7 +780,7 @@
     box.innerHTML = `<h3>My plans (${L.length})</h3><ul class="results saved">` + L.map((x, i) => {
       const last = addDays(x.date, x.nights - 1);
       const when = x.nights > 1 ? `${fmtYmd(x.date, { weekday: 'short' })} – ${fmtYmd(last, { year: 'numeric' })}` : fmtYmd(x.date, { weekday: 'short', year: 'numeric' });
-      return `<li data-sp="${i}" class="${planKey(x) === curK ? 'sel' : ''}"><span><b>${esc(x.name)}</b><br><span class="small">${when} · ${x.nights} night${x.nights > 1 ? 's' : ''}${x.date < ymdLocal(new Date()) ? ' · past' : ''}</span></span><button data-del="${i}" title="Delete this plan" aria-label="Delete">✕</button></li>`;
+      return `<li data-sp="${i}" class="${planKey(x) === curK ? 'sel' : ''}"><span><b>${esc(x.name)}</b><br><span class="small">${when} · ${x.nights} night${x.nights > 1 ? 's' : ''}${x.date < ymdLocal(new Date()) ? ' · past' : savedWx(x)}</span></span><button data-del="${i}" title="Delete this plan" aria-label="Delete">✕</button></li>`;
     }).join('') + '</ul>';
     box.querySelectorAll('li[data-sp]').forEach((li) => { li.onclick = (ev) => {
       const del = ev.target.closest('button[data-del]');
@@ -912,6 +926,83 @@
     if (!n.darkH) return 'bad';
     const f = n.moonFreeH / n.darkH; return f >= 0.75 ? 'good' : f >= 0.35 ? 'meh' : 'bad';
   }
+
+  // ---------- observing weather: cloud forecast from Open-Meteo, kept for offline use ----------
+  const WX_KEY = 'myskyview.wx';
+  let wxStore = {}; try { wxStore = JSON.parse(localStorage.getItem(WX_KEY)) || {}; } catch (e) { wxStore = {}; }
+  const wxBusy = {}, wxFail = {};
+  const wxKey = (lat, lon) => lat.toFixed(1) + ',' + lon.toFixed(1);
+  // The forecast for a place: what we have now (maybe old, maybe null). Fetches a new one in the background when it's
+  // over an hour old; wxChanged() redraws what shows it when it arrives.
+  function getWx(lat, lon) {
+    if (!isFinite(lat) || !isFinite(lon)) return null;
+    const k = wxKey(lat, lon), c = wxStore[k];
+    const fresh = c && Date.now() - c.at < 3600e3;
+    if (!fresh && !wxBusy[k] && !(wxFail[k] && Date.now() - wxFail[k] < 5 * 60e3) && navigator.onLine !== false && typeof fetch === 'function') {
+      wxBusy[k] = true;
+      fetch(Sky.weatherUrl(lat, lon)).then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))).then((j) => {
+        const hours = Sky.parseWeather(j).filter((x) => x.t > Date.now() - 24 * 3600e3);
+        if (!hours.length) throw new Error('empty forecast');
+        wxStore[k] = { at: Date.now(), hours };
+        Object.keys(wxStore).sort((a, b) => wxStore[b].at - wxStore[a].at).slice(8).forEach((x) => delete wxStore[x]); // the 8 latest places
+        try { localStorage.setItem(WX_KEY, JSON.stringify(wxStore)); } catch (e) { /* full: keep it in memory */ }
+      }).catch(() => { wxFail[k] = Date.now(); }).finally(() => { wxBusy[k] = false; wxChanged(); });
+    }
+    return c || null;
+  }
+  const wxLoading = (lat, lon) => !!wxBusy[wxKey(lat, lon)];
+  function wxChanged() {
+    try {
+      if ($('infoSheet').classList.contains('open')) renderInfo();
+      if ($('planSheet').classList.contains('open')) { fillPlanWx(); renderSaved(); }
+    } catch (e) { /* never let the forecast break the app */ }
+  }
+  const WX_ICON = { good: '☀', meh: '⛅', bad: '☁' };
+  const wxAge = (at) => { const m = Math.round((Date.now() - at) / 60e3); return m < 2 ? 'just now' : m < 90 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+  // Hour-by-hour table, like Clear Outside: overall rating, then low / mid / high cloud, rain chance, dew and wind.
+  function wxStrip(hours, from, to, tz) {
+    const hs = hours.filter((x) => x.t >= from - 30 * 60e3 && x.t < to + 30 * 60e3);
+    if (!hs.length) return '';
+    const R = hs.map((x) => Sky.rateHour(x));
+    const hh = (t) => new Date(t).toLocaleTimeString([], Object.assign({ hour: '2-digit', hourCycle: 'h23' }, tz ? { timeZone: tz } : {}));
+    const shade = (v) => `background:rgba(200,210,230,${v === null ? 0 : (v / 100 * 0.55).toFixed(2)})`;
+    const cell = (v) => `<td style="${shade(v)}">${v === null ? '' : Math.round(v)}</td>`;
+    const row = (label, f) => `<tr><th>${label}</th>${hs.map(f).join('')}</tr>`;
+    return '<div class="wx"><table>' + row('', (x) => `<td class="small">${hh(x.t)}</td>`) +
+      row('Sky', (x, i) => `<td class="wx-${R[i].rating}" title="${R[i].eff}% cloud">${R[i].rating === 'clear' ? '✓' : R[i].rating === 'partly' ? '½' : '✕'}</td>`) +
+      row('Low', (x) => cell(x.low)) + row('Mid', (x) => cell(x.mid)) + row('High', (x) => cell(x.high)) +
+      row('Rain', (x) => `<td>${x.rain ? x.rain : ''}</td>`) +
+      row('Dew', (x, i) => `<td>${R[i].fog ? 'fog' : R[i].dew === 'high' ? '💧' : R[i].dew === 'some' ? '·' : ''}</td>`) +
+      row('Wind', (x) => `<td>${x.wind === null ? '' : Math.round(x.wind)}</td>`) + '</table></div>';
+  }
+  // The forecast box for one night at a place: verdict, clear spell, dew warning and the hourly table.
+  function wxNightHtml(lat, lon, from, to, tz) {
+    const w = getWx(lat, lon);
+    if (!w) return `<p class="small">${wxLoading(lat, lon) ? 'Getting the cloud forecast…' : 'No cloud forecast yet: it needs an internet connection once, then it is kept for offline use.'}</p>`;
+    const r = Sky.rateNight(w.hours, from, to);
+    if (!r) return `<p class="small">This night is past or beyond the 16-day cloud forecast.</p>`;
+    const T = (t) => new Date(t).toLocaleTimeString([], Object.assign({ hour: '2-digit', minute: '2-digit' }, tz ? { timeZone: tz } : {}));
+    let h = `<p><b class="${r.verdict}">${WX_ICON[r.verdict]} ${r.text}</b>`;
+    if (r.best && r.verdict !== 'good') h += `: clearest ${T(r.best.from)}–${T(r.best.to)}`;
+    else if (r.verdict !== 'bad') h += ` (${r.clear} of ${r.hours} hours clear)`;
+    h += '.' + (r.dew ? ' Dew or fog likely: bring a dew heater or lens hood.' : '') + '</p>';
+    h += wxStrip(w.hours, from, to, tz);
+    h += `<p class="small">Cloud cover in % (darker = more cloud). Low cloud blocks the most, high thin cloud the least. Rain = chance in %, wind in km/h. Forecast from Open-Meteo, updated ${wxAge(w.at)}; far-off nights are less certain.</p>`;
+    return h;
+  }
+  // One word for a night (plan table, saved plans).
+  function wxNightShort(lat, lon, from, to) {
+    const w = getWx(lat, lon), r = w && Sky.rateNight(w.hours, from, to);
+    return r ? `<span class="${r.verdict}">${WX_ICON[r.verdict]} ${r.verdict === 'good' ? 'Clear' : r.verdict === 'meh' ? 'Some cloud' : 'Cloudy'}</span>` : '';
+  }
+  // The stargazing window of a planned night: darkness, or 9 pm to 4 am where it never gets fully dark.
+  const nightWindow = (n) => [n.darkStart ? n.darkStart.getTime() : n.noon.getTime() + 9 * 3600e3, n.darkEnd ? n.darkEnd.getTime() : n.noon.getTime() + 16 * 3600e3];
+  function fillPlanWx() {
+    const p = planPlace; if (!p || !$('planBody')) return;
+    $('planBody').querySelectorAll('[data-wxn]').forEach((el) => { const n = planNights[+el.dataset.wxn]; if (n) { const [a, b] = nightWindow(n); el.innerHTML = wxNightShort(p.lat, p.lon, a, b); } });
+    const box = $('planBody').querySelector('#wxPlan'), n = planNights[planSel];
+    if (box && n) { const [a, b] = nightWindow(n); box.innerHTML = wxNightHtml(p.lat, p.lon, a, b, p.tz); }
+  }
   function makePlan() {
     const p = planPlace, first = $('planDate').value || ymdLocal(new Date()), count = +$('planNights').value || 7;
     planNights = []; planTripCache = null;
@@ -931,9 +1022,9 @@
       const g = nightGrade(n);
       const moon = `${Math.round(n.moonFrac * 100)}%<br><span class="${g}">${n.darkH ? hrs(n.moonFreeH) + ' dark' : '–'}</span>`;
       const core = n.core.hours ? `${fmtTz(n.core.from, tz)}–${fmtTz(n.core.to, tz)}<br><span class="small">${hrs(n.core.moonFree)} no Moon</span>` : '<span class="small">not up</span>';
-      h += `<tr data-n="${i}" class="${top.has(i) ? 'top' : ''}${i === planSel ? ' sel' : ''}"><td>${fmtDay(n.noon, tz)}</td><td>${n.darkStart ? fmtTz(n.darkStart, tz) + '–<br>' + fmtTz(n.darkEnd, tz) : '<span class="small">no full dark</span>'}</td><td>${moon}</td><td>${core}</td></tr>`;
+      h += `<tr data-n="${i}" class="${top.has(i) ? 'top' : ''}${i === planSel ? ' sel' : ''}"><td>${fmtDay(n.noon, tz)}<br><span class="small" data-wxn="${i}"></span></td><td>${n.darkStart ? fmtTz(n.darkStart, tz) + '–<br>' + fmtTz(n.darkEnd, tz) : '<span class="small">no full dark</span>'}</td><td>${moon}</td><td>${core}</td></tr>`;
     });
-    h += '</table><button id="planSave" style="width:100%;padding:10px;margin:4px 0"></button><p class="small">Dark = astronomical darkness (Sun 18° down). Moon column: % lit, then hours of darkness with the Moon below the horizon. MW core = Milky Way centre at least 15° up in darkness.</p><div id="planNight"></div>';
+    h += '</table><button id="planSave" style="width:100%;padding:10px;margin:4px 0"></button><p class="small">Dark = astronomical darkness (Sun 18° down). Moon column: % lit, then hours of darkness with the Moon below the horizon. MW core = Milky Way centre at least 15° up in darkness. ☀ ⛅ ☁ = cloud forecast for the dark hours (up to 16 days ahead, needs internet once).</p><div id="planNight"></div>';
     $('planBody').innerHTML = h;
     const cur = currentPlanEntry(), saved = () => S.savedPlans.some((x) => planKey(x) === planKey(cur));
     const label = () => { $('planSave').textContent = saved() ? '✓ Saved in My plans (tap to update)' : 'Save this plan'; };
@@ -944,6 +1035,7 @@
     if (planSel < 0 || planSel >= planNights.length) planSel = ranked.length ? ranked[0].i : -1;
     $('planBody').querySelectorAll('tr[data-n]').forEach((x) => x.classList.toggle('sel', +x.dataset.n === planSel));
     if (planSel >= 0) showPlanNight(est, false);
+    fillPlanWx();
     $('planBody').scrollIntoView({ behavior: 'smooth', block: 'start' }); // the results start below the Make plan button
   }
   function showPlanNight(est, scroll = true) {
@@ -951,6 +1043,7 @@
     const T = (d) => fmtTz(d, tz);
     let h = `<h3>${fmtDay(n.noon, tz)} night</h3>`;
     h += `<p>Sunset ${T(n.sunset)}. ${n.darkStart ? `Fully dark ${T(n.darkStart)} to ${T(n.darkEnd)} (${hrs(n.darkH)})` : 'It never gets fully dark'}. Sunrise ${T(n.sunrise)}.</p>`;
+    h += '<h3>Clear sky forecast</h3><div id="wxPlan"></div>';
     const mr = n.moonrise, ms = n.moonset;
     h += `<p>Moon: ${n.moonPhase}, ${Math.round(n.moonFrac * 100)}% lit. ${[mr ? ['rises', mr] : null, ms ? ['sets', ms] : null].filter(Boolean).sort((a, b) => a[1] - b[1]).map((x) => `${x[0] === 'rises' ? 'Rises' : 'Sets'} ${fmtDay(x[1], tz)} ${T(x[1])}`).join(', ')}. <span class="${nightGrade(n)}">${hrs(n.moonFreeH)} of darkness without the Moon.</span></p>`;
     h += n.core.hours ? `<p>Milky Way core: above 15° from ${T(n.core.from)} to ${T(n.core.to)}, highest ${Math.round(n.core.bestAlt)}° at ${T(n.core.best)}; ${hrs(n.core.moonFree)} of that with no Moon.</p>` : '<p>Milky Way core: not up in darkness this night.</p>';
@@ -978,6 +1071,7 @@
         `<tr data-b="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td><b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}; highest ${Math.round(x.maxAlt)}° at ${T(x.at)}</span></td><td>${esc(x.dir)}</td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`).join('') + '</table>';
     }
     $('planNight').innerHTML = h;
+    fillPlanWx();
     $('planShow').onclick = () => enterPlanView(at);
     if ($('planShowCore')) $('planShowCore').onclick = () => { enterPlanView(n.core.best); const v = Sky.raDecToVec(Sky.MW_CORE.ra, Sky.MW_CORE.dec); goTo({ name: 'Galactic Center (Milky Way core)', type: 'centre of our galaxy', maj: 20, min: 10, v }); };
     $('planNight').querySelectorAll('tr[data-e]').forEach((tr) => { tr.onclick = () => { const x = exList.rows[+tr.dataset.e]; enterPlanView(exampleTime(x[8], x[0])); goTo(exampleTarget(x[2], x[3])); }; });
@@ -1073,6 +1167,9 @@
     if (tn) {
       if (tn.noDark) h.push('<p>No full darkness tonight at this latitude (the Sun stays above −18°).</p>');
       else h.push(`<p><b>Properly dark</b> ${tn.darkStart ? 'from ' + fmtT(tn.darkStart) : 'now'} until ${fmtT(tn.darkEnd)}.</p>`);
+      // clouds from now (or sunset) until sunrise; where it never gets dark, until the darkest part is over
+      const a = Math.max(d.getTime(), tn.sunset ? tn.sunset.getTime() : d.getTime()), b = tn.sunrise ? tn.sunrise.getTime() : (tn.darkEnd ? tn.darkEnd.getTime() : a + 10 * 3600e3);
+      h.push('<h3>Clear sky forecast</h3>' + (b > a + 1800e3 ? wxNightHtml(L.lat, L.lon, a, b, null) : '<p class="small">Night is over.</p>'));
     }
     h.push(`<p><b>Moon</b>: ${Sky.moonPhaseName(moon.phaseAngle)}, ${Math.round(moon.frac * 100)}% lit, ${moon.alt > 0 ? where(moon) : 'below the horizon'}.` +
       (tn ? ` Rises ${fmtT(tn.moonrise)}, sets ${fmtT(tn.moonset)}.` : '') + '</p>');
@@ -1679,7 +1776,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.10 (3 Dec 2026: tap a constellation, Moon close-up)';
+  const APP_VERSION = '2.11 (3 Dec 2026: clear sky forecast for tonight and plans)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

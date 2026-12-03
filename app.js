@@ -853,6 +853,8 @@
     if (popupOpen) return;
     let msg = '';
     if (!loc()) msg = geoErr ? `Location: ${geoErr}.<br>Tap “Bortle” at the top to enter your location by hand.` : 'Getting your location…<br>Allow location access when asked.';
+    else if (S.view === 'follow' && !orientCam && motionState === 'tap') msg = 'Tap <b>Follow</b> to let Astro Traveller use the compass.<br><span class="small">iPhone asks for motion access first.</span>';
+    else if (S.view === 'follow' && !orientCam && motionState === 'denied') msg = 'Motion access is off, so Follow mode can’t work.<br><span class="small">On iPhone: close the app, reopen it and tap Follow, then Allow. If it doesn’t ask again, remove the app from the Home Screen and add it again.</span>';
     else if (S.view === 'follow' && !orientCam) msg = sensorOk === null ? 'This phone has no compass sensor, so Follow mode can’t work. Use N / E / S / W.' : 'Waiting for the compass…<br>Hold the phone up and move it in a figure-of-eight if nothing happens.';
     $('hint').style.top = ''; $('hint').innerHTML = msg; $('hint').style.display = msg ? 'block' : 'none';
   }
@@ -868,11 +870,17 @@
     const raw = Sky.cameraFromOrientation(alpha, e.beta, e.gamma, decl + (S.corr || 0));
     orientCam = Sky.smoothCamera(orientCam, raw, 0.25);
   }
+  // iPhone and iPad ask before sharing the compass, and only after a tap: motionState is '' (fine), 'tap' (needs a tap on Follow) or 'denied'.
+  let motionState = '';
   async function startSensors() {
     if (listening) return;
-    try {
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') await DeviceOrientationEvent.requestPermission();
-    } catch (e) { /* ignore */ }
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const r = await DeviceOrientationEvent.requestPermission();
+        if (r !== 'granted') { motionState = 'denied'; dirty = true; return; }
+      } catch (e) { motionState = 'tap'; dirty = true; return; } // not started from a tap (e.g. the app reopened in Follow mode)
+    }
+    motionState = '';
     if ('ondeviceorientationabsolute' in window) addEventListener('deviceorientationabsolute', onOrient);
     else addEventListener('deviceorientation', onOrient);
     listening = true;
@@ -2096,7 +2104,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.17 (3 Dec 2026: target thumbnails and your own photos)';
+  const APP_VERSION = '2.18 (3 Dec 2026: iPhone fixes: compass permission, home screen icon)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

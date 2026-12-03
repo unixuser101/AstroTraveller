@@ -1,0 +1,32 @@
+name: Update comets
+# Refreshes comets.json (the comets the app shows) from the Minor Planet Center's orbit list once a week.
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+  push:
+    paths: [tools/build_comets.js, .github/workflows/comets.yml]
+permissions:
+  contents: write
+concurrency:
+  group: comets-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Download comet orbits
+        run: curl -fsSL --retry 3 -o /tmp/CometEls.txt https://www.minorplanetcenter.net/iau/MPCORB/CometEls.txt
+      - name: Build comets.json
+        run: node tools/build_comets.js /tmp/CometEls.txt > comets.json
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- comets.json && git ls-files --error-unmatch comets.json >/dev/null 2>&1; then echo "No change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add comets.json
+          git commit -m "Update comets.json from the Minor Planet Center"
+          git push

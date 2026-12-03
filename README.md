@@ -71,6 +71,7 @@ Every push to `main` builds an Android app with GitHub Actions (`.github/workflo
 
 ## Credits and licences
 
+- Comet orbits: [Minor Planet Center](https://www.minorplanetcenter.net/iau/MPCORB/CometEls.txt), refreshed weekly into `comets.json` by the "Update comets" GitHub workflow (`tools/build_comets.js`).
 - Cloud forecast: [Open-Meteo](https://open-meteo.com/) (free, no key; data CC BY 4.0).
 - Planet surface maps in `planets/`: [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), based on NASA imagery; resized. The Moon map (`planets/moon.jpg`): NASA's Scientific Visualization Studio, CGI Moon Kit, from Lunar Reconnaissance Orbiter LROC images (public domain); resized.
 

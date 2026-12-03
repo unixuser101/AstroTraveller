@@ -17,12 +17,12 @@
   const LAYERS = [
     ['milkyway', 'Milky Way'], ['moon', 'Moon'], ['planets', 'Planets'], ['stars', 'Stars'],
     ['starNames', 'Star names'], ['constLines', 'Constellation lines'], ['constNames', 'Constellation names'],
-    ['dso', 'Showpiece objects'], ['targets', 'Imaging targets'], ['pictures', 'Target pictures'], ['horizon', 'Compass points'], ['grid', 'Altitude grid'],
+    ['comets', 'Comets'], ['dso', 'Showpiece objects'], ['targets', 'Imaging targets'], ['pictures', 'Target pictures'], ['horizon', 'Compass points'], ['grid', 'Altitude grid'],
   ];
   const DEFAULTS = {
     view: 'S', fov: 90, night: false, limitStars: true,
     layers: { milkyway: true, moon: true, planets: true, stars: true, starNames: true, constLines: true,
-      constNames: false, dso: true, targets: true, pictures: true, horizon: true, grid: false },
+      constNames: false, comets: true, dso: true, targets: true, pictures: true, horizon: true, grid: false },
     bortleManual: false, bortleValue: 3, locManual: false, mLat: null, mLon: null, corr: 0, lastFix: null,
     scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz', mosaic: false, mosaicMax: 'auto', startAsk: true, plan: null,
     coords: { j2000: true, jnow: false, altaz: true, gal: false, ecl: false, fmt: 'sex' },
@@ -32,6 +32,7 @@
   S.coords = Object.assign({}, DEFAULTS.coords, S.coords);
   function safeParse(t) { try { return JSON.parse(t) || {}; } catch (e) { return {}; } }
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+  if (S.layers && S.layers.comets === undefined) S.layers.comets = true; // layer added in 2.12
 
   // ---------- static data ----------
   const NSTAR = SKYDATA.stars.length / 4;
@@ -119,6 +120,52 @@
 
   // ---------- derived sky state (recomputed every few seconds) ----------
   let M = null, bodies = [], site = null, eff = null, tn = null, decl = 0, lastCalc = 0, tnKey = '';
+  // ---------- comets: comets.json (refreshed weekly from the Minor Planet Center), kept offline by the service worker ----------
+  let cometList = [], cometViews = [], cometKey = '';
+  const cometShort = (n) => { const m = String(n).match(/\(([^)]+)\)\s*$/); return m ? m[1] : n; }; // "C/2023 A3 (Tsuchinshan-ATLAS)" → "Tsuchinshan-ATLAS"
+  function loadComets() {
+    if (typeof fetch !== 'function') return;
+    fetch('comets.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j || !Array.isArray(j.list)) return;
+      cometList = j.list.filter((c) => isFinite(c.q) && isFinite(c.e) && isFinite(c.T)); cometList.updated = j.updated; cometKey = ''; recompute(true);
+    }).catch(() => { /* offline and never loaded: no comets */ });
+  }
+  function updateComets(d) {
+    const k = Math.floor(d.getTime() / 600e3) + ':' + cometList.length;
+    if (k === cometKey) return;
+    cometKey = k;
+    cometViews = [];
+    for (const c of cometList) { try { cometViews.push(Object.assign({ c, name: c.name, short: cometShort(c.name), desig: Sky.cometDesig(c.name) }, Sky.cometView(c, d))); } catch (e) { /* skip */ } }
+    cometViews.sort((a, b) => (a.mag === null ? 99 : a.mag) - (b.mag === null ? 99 : b.mag));
+  }
+  // How a comet's brightness reads: naked eye, binoculars or telescope.
+  const cometEye = (m) => (m === null ? 'brightness unknown' : `about magnitude ${m.toFixed(1)}, ${m <= 6 ? 'naked-eye from a dark site' : m <= 9 ? 'binoculars or a small telescope' : 'telescope or long exposure'}`);
+  // When a comet is up (10° or more) between from and to: first and last time, highest point. lat/lon of the place.
+  function cometUp(cv, lat, lon, from, to) {
+    let first = null, last = null, best = null;
+    for (let t = from; t <= to; t += 15 * 60e3) {
+      const d = new Date(t), a = Sky.enuToAzAlt(Sky.mulMV(Sky.eqjToEnu(d, lat, lon, 0), cv.v));
+      if (a.alt >= 10) { if (!first) first = d; last = d; if (!best || a.alt > best.alt) best = { alt: a.alt, az: a.az, at: d }; }
+    }
+    return first ? { from: first, to: last, best } : null;
+  }
+  // Comets worth a look during a night, as a short list (Tonight panel, planned nights).
+  function cometsNightHtml(lat, lon, from, to, T) {
+    if (!cometList.length) return '';
+    const lim = currentScope() ? 12 : 10, mid = new Date((from + to) / 2);
+    const rows = [];
+    for (const c of cometList) {
+      let cv; try { cv = Sky.cometView(c, mid); } catch (e) { continue; }
+      if (cv.mag === null || cv.mag > lim) continue;
+      const up = cometUp(cv, lat, lon, from, to);
+      rows.push({ m: cv.mag, html: `<li><b>${esc(c.name)}</b>: ${cometEye(cv.mag)}. ${up ? `Up ${T(up.from)}–${T(up.to)}, highest ${Math.round(up.best.alt)}° in the ${compass(up.best.az)} at ${T(up.best.at)}` : 'Not 10° up in darkness this night'}.</li>` });
+    }
+    rows.sort((a, b) => a.m - b.m);
+    return '<h3>Comets</h3>' + (rows.length ? '<ul class="vis">' + rows.slice(0, 6).map((r) => r.html).join('') + '</ul><p class="small">Comet brightness forecasts are rough: a comet can easily be a magnitude or two brighter or fainter than predicted.</p>'
+      : `<p class="small">No comets brighter than magnitude ${lim} this night.</p>`);
+  }
+  loadComets();
+
   function recompute(force) {
     const L = loc();
     if (!L) { M = null; draw(); renderStatus(); return; }
@@ -127,6 +174,7 @@
     lastCalc = Date.now();
     M = Sky.eqjToEnu(d, L.lat, L.lon, L.alt);
     bodies = Sky.solarSystem(d, L.lat, L.lon, L.alt);
+    try { updateComets(d); } catch (e) { cometViews = []; }
     const est = Sky.estimateBortle(L.lat, L.lon, SKYDATA.cities);
     site = S.bortleManual && !planView ? { manual: true, bortle: +S.bortleValue, sqm: Sky.bortleToSqm(+S.bortleValue), est } : Object.assign({ manual: false, est }, est);
     const moon = bodies.find((b) => b.kind === 'moon'), sun = bodies.find((b) => b.kind === 'sun');
@@ -346,6 +394,30 @@
         softLabel(b.name, p.x + r + 7 * DPR, p.y + 4 * DPR, seen ? '#ffcf6e' : 'rgba(255,207,110,0.55)', 'bold ' + fs(13), 9);
       }
       hits.push({ x: p.x, y: p.y, r: 28 * DPR, kind: b.kind, name: b.name, mag: b.mag, body: b, v });
+    }
+
+    // comets: a fuzzy head with its tail pointing away from the Sun
+    if (S.layers.comets !== false) {
+      const lim = S.scope || S.fov <= 40 ? 12.5 : 10;
+      for (const cv of cometViews) {
+        if (cv.mag === null || cv.mag > lim) continue;
+        const v = enu(cv.v); if (v[2] < -0.005) continue;
+        const p = P(v); if (!onScreen(p, 40)) continue;
+        const pt = P(enu(cv.tail));
+        let dx = 0, dy = -1;
+        if (pt) { const L = Math.hypot(pt.x - p.x, pt.y - p.y); if (L > 1e-6) { dx = (pt.x - p.x) / L; dy = (pt.y - p.y) / L; } }
+        const len = clamp((13 - cv.mag) * 6, 14, 80) * DPR, hw = clamp((13 - cv.mag) * 0.9, 2.5, 7) * DPR;
+        const g = ctx.createLinearGradient(p.x, p.y, p.x + dx * len, p.y + dy * len);
+        g.addColorStop(0, 'rgba(160,235,255,0.75)'); g.addColorStop(1, 'rgba(160,235,255,0)');
+        ctx.fillStyle = g; ctx.beginPath();
+        ctx.moveTo(p.x - dy * hw, p.y + dx * hw); ctx.lineTo(p.x + dx * len - dy * hw * 2.2, p.y + dy * len + dx * hw * 2.2);
+        ctx.lineTo(p.x + dx * len + dy * hw * 2.2, p.y + dy * len - dx * hw * 2.2); ctx.lineTo(p.x + dy * hw, p.y - dx * hw); ctx.closePath(); ctx.fill();
+        const rg = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, hw * 1.6);
+        rg.addColorStop(0, 'rgba(230,250,255,1)'); rg.addColorStop(1, 'rgba(160,235,255,0)');
+        ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(p.x, p.y, hw * 1.6, 0, 2 * Math.PI); ctx.fill();
+        softLabel(`☄ ${cv.short}`, p.x - dx * 10 * DPR + 8 * DPR, p.y - dy * 10 * DPR + 4 * DPR, '#a8ecff', 'bold ' + fs(12), 8);
+        hits.push({ x: p.x, y: p.y, r: 26 * DPR, kind: 'comet', name: cv.name, comet: cv, v, exact: true });
+      }
     }
 
     placeLabels();
@@ -648,6 +720,12 @@
     
   }
   let popupOpen = false;
+  // Keep the info box a readable width and wholly on screen (a tall box lower down would hide its buttons).
+  function fitHint() {
+    const el = $('hint'); el.style.width = 'min(86vw, 360px)'; el.style.boxSizing = 'border-box';
+    const h = el.offsetHeight, want = el.style.top ? 0.66 * innerHeight : 0.45 * innerHeight;
+    el.style.top = Math.round(clamp(want, h / 2 + 8, Math.max(h / 2 + 8, innerHeight - h / 2 - 8))) + 'px';
+  }
   function closePopup() { popupOpen = false; $('hint').style.display = 'none'; if (pickedCon) { pickedCon = null; dirty = true; } }
   function renderHint() {
     if (popupOpen) return;
@@ -1048,6 +1126,7 @@
     h += `<p>Moon: ${n.moonPhase}, ${Math.round(n.moonFrac * 100)}% lit. ${[mr ? ['rises', mr] : null, ms ? ['sets', ms] : null].filter(Boolean).sort((a, b) => a[1] - b[1]).map((x) => `${x[0] === 'rises' ? 'Rises' : 'Sets'} ${fmtDay(x[1], tz)} ${T(x[1])}`).join(', ')}. <span class="${nightGrade(n)}">${hrs(n.moonFreeH)} of darkness without the Moon.</span></p>`;
     h += n.core.hours ? `<p>Milky Way core: above 15° from ${T(n.core.from)} to ${T(n.core.to)}, highest ${Math.round(n.core.bestAlt)}° at ${T(n.core.best)}; ${hrs(n.core.moonFree)} of that with no Moon.</p>` : '<p>Milky Way core: not up in darkness this night.</p>';
     h += n.planets.length ? '<p>Planets (10° or more up after sunset/before sunrise):</p><ul class="vis">' + n.planets.map((q) => `<li>${q.name}: ${q.to - q.from < 30 * 60e3 ? 'around ' + T(q.from) : T(q.from) + ' to ' + T(q.to)}, highest ${Math.round(q.maxAlt)}° at ${T(q.at)}</li>`).join('') + '</ul>' : '<p>No planets well placed.</p>';
+    { const [a, b] = nightWindow(n); h += cometsNightHtml(p.lat, p.lon, a, b, T); }
     const at = n.darkStart || n.sunset || n.noon;
     h += `<button id="planShow" style="width:100%;padding:12px;margin:6px 0">Show this sky (${T(at)})</button>`;
     if (n.core.hours) h += `<button id="planShowCore" style="width:100%;padding:12px;margin:0 0 6px">Show the Milky Way core (${T(n.core.best)})</button>`;
@@ -1183,6 +1262,7 @@
       const up = b.alt > 0, seen = b.mag <= eff.nelm;
       return `<li><b>${b.name}</b> (mag ${b.mag.toFixed(1)}): ${up ? where(b) + (seen ? '' : ', too faint to see by eye') : 'below the horizon'}</li>`;
     }).join('') + '</ul>');
+    if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(cometsNightHtml(L.lat, L.lon, a, b, fmtT)); }
     // showpieces
     const dsoNow = dsos.map((o) => ({ o, a: Sky.enuToAzAlt(Sky.mulMV(M, o.v)) })).filter((x) => x.a.alt > 15);
     const seen = dsoNow.filter((x) => eff.bortle <= x.o.need), notSeen = dsoNow.filter((x) => eff.bortle > x.o.need);
@@ -1252,6 +1332,7 @@
     if (b.kind === 'moon') return 'Moon';
     if (b.kind === 'pole') return 'Celestial pole';
     if (b.kind === 'con') return n + ' (constellation)';
+    if (b.kind === 'comet') return n;
     let m = n.match(/\bM ?(\d+)\b/); if (m) return 'Messier ' + m[1];
     m = n.match(/\b(NGC|IC) ?(\d+)\b/); if (m) return m[1] + ' ' + m[2];
     m = n.match(/\bC ?(\d+)\b/); if (m) return 'Caldwell ' + m[1];
@@ -1524,9 +1605,10 @@
     for (const b of bodies) if (b.kind !== 'sun' && Sky.normName(b.name).startsWith(nq)) extra.push({ body: b });
     for (const [i, nm] of SKYDATA.starNames) if (Sky.normName(nm).startsWith(nq)) extra.push({ star: i, name: nm });
     for (const c of constNames) if (Sky.normName(c.name).startsWith(nq)) extra.push({ con: c });
+    if (nq.length >= 2 || /^comet/.test(nq)) for (const cv of cometViews) if (/^comet/.test(nq) || Sky.normName(cv.name).includes(nq)) extra.push({ comet: cv });
     const rows = extra.slice(0, 8).map((x, i) => {
-      const nm = x.body ? x.body.name : x.star !== undefined ? x.name : x.con.name;
-      const what = x.body ? (x.body.kind === 'moon' ? 'Moon' : 'Planet') : x.star !== undefined ? 'Star' : 'Constellation';
+      const nm = x.comet ? x.comet.name : x.body ? x.body.name : x.star !== undefined ? x.name : x.con.name;
+      const what = x.comet ? `Comet${x.comet.mag !== null ? ', mag ' + x.comet.mag.toFixed(1) : ''}` : x.body ? (x.body.kind === 'moon' ? 'Moon' : 'Planet') : x.star !== undefined ? 'Star' : 'Constellation';
       return `<li data-x="${i}"><b>${esc(nm)}</b><span class="small"> ${what}</span></li>`;
     }).concat(res.map((r, i) => `<li data-r="${i}"><b>${esc(r.name)}</b>${r.hit ? ` <span class="small">(${esc(r.hit)})</span>` : ''}<br><span class="small">${esc(typeLabel(r.t.type))}${r.t.maj ? ` · ${fmtSize(r.t.maj)}` : ''}${upNow(r.t)}</span></li>`));
     $('findList').innerHTML = rows.length ? rows.join('') : '<li class="small">Nothing found. Try a catalogue number like M 31, NGC 7000, IC 434 or C 14, or a name.</li>';
@@ -1534,6 +1616,7 @@
     $('findList').querySelectorAll('li[data-x]').forEach((li) => {
       li.onclick = () => {
         const x = extra[+li.dataset.x];
+        if (x.comet) { goTo({ name: x.comet.name, v: x.comet.v }, { kind: 'comet', comet: x.comet }); return; }
         if (x.body) { const e = Sky.azAltToEnu(x.body.az, x.body.alt); goTo({ name: x.body.name, v: Sky.mulMtV(M, e) }, { kind: x.body.kind, mag: x.body.mag, body: x.body }); }
         else if (x.star !== undefined) goTo({ name: x.name, v: [starVec[x.star * 3], starVec[x.star * 3 + 1], starVec[x.star * 3 + 2]] }, { kind: 'star', mag: starMag[x.star] });
         else goTo({ name: x.con.name, v: x.con.v }, { kind: 'con' });
@@ -1653,7 +1736,14 @@
   function showInfo(best, low) {
     const a = Sky.enuToAzAlt(best.v);
     let txt = `<b>${best.name}</b><br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az) % 360}° (${compass(a.az)})`;
-    if (best.mag !== undefined && best.kind !== 'dso') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
+    if (best.mag !== undefined && best.kind !== 'dso' && best.kind !== 'comet') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
+    if (best.kind === 'comet' && best.comet) {
+      const cv = best.comet, c = cv.c, Tp = new Date((c.T - 2440587.5) * 864e5);
+      txt += `<br>Comet: ${cometEye(cv.mag)}` +
+        `<br>${(cv.delta * 149.598).toFixed(cv.delta < 0.5 ? 1 : 0)} million km from Earth, ${cv.r.toFixed(2)} AU from the Sun` +
+        `<br>${Tp < now() ? 'Was closest' : 'Closest'} to the Sun on ${Tp.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })} (${c.q.toFixed(2)} AU)` +
+        (c.peak !== undefined && c.peakAt ? `<br><span class="small">Brightest about magnitude ${c.peak} around ${new Date(c.peakAt + 'T12:00:00Z').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}. Comet forecasts are rough; the tail is drawn pointing away from the Sun.</span>` : '');
+    }
     const pp = best.kind === 'planet' ? planetPanel(best.name) : best.kind === 'moon' ? planetPanel('Moon') : null;
     if (pp) txt += pp.html;
     if (best.kind === 'moon' && !pp) txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
@@ -1677,8 +1767,9 @@
     if (currentScope() && best.kind !== 'star' && best.kind !== 'con') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     const wq = wikiQuery(best);
-    txt += `<br>` + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
+    txt += `<br>` + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + (best.kind === 'comet' && best.comet ? `<button id="jplBtn" style="margin-top:8px;padding:6px 14px">NASA JPL</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
     popupOpen = true; $('hint').style.top = low ? '66%' : ''; $('hint').innerHTML = txt; $('hint').style.display = 'block';
+    fitHint();
     if (pp && $('planetCv')) {
       refreshPlanet = () => { drawPlanetClose($('planetCv'), pp.v); if ($('moonCv')) drawPlanetView($('moonCv'), pp.v); };
       refreshPlanet();
@@ -1699,6 +1790,7 @@
     }
     $('hintClose').onclick = () => { closePopup(); selected = null; dirty = true; };
     if ($('wikiBtn')) $('wikiBtn').onclick = () => openWiki(wq, best.name);
+    if ($('jplBtn')) $('jplBtn').onclick = () => window.open('https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=' + encodeURIComponent(best.comet.desig), '_blank', 'noopener');
     if ($('atBtn')) $('atBtn').onclick = () => {
       const obj = { name: best.name, v: Sky.mulMtV(M, best.v), maj: best.maj, min: best.min, pa: best.pa, type: best.type };
       tOffsetH = Math.round((vis.at - Date.now()) / 3600e3 * 4) / 4; recompute(true);
@@ -1776,7 +1868,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.11 (3 Dec 2026: clear sky forecast for tonight and plans)';
+  const APP_VERSION = '2.12 (3 Dec 2026: comets)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

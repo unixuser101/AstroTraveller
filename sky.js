@@ -1344,6 +1344,69 @@
   }
 
 
+
+  // ---------- comets ----------
+  // Positions from orbital elements (Minor Planet Center list, J2000 ecliptic): q perihelion distance (AU), e
+  // eccentricity, w argument of perihelion, N ascending node, i inclination (deg), T perihelion time (JD).
+  // Solved with the universal-variable form of Kepler's equation, so ellipses, parabolas and hyperbolas all work.
+  const GAUSS_K = 0.01720209895, OBLIQ = 23.4392911 * D2R, C_AU_DAY = 173.1446327;
+  const jdOf = (date) => date.getTime() / 864e5 + 2440587.5;
+  function stumpff(z) {
+    if (z > 1e-6) { const s = Math.sqrt(z); return [(1 - Math.cos(s)) / z, (s - Math.sin(s)) / (s * s * s)]; }
+    if (z < -1e-6) { const s = Math.sqrt(-z); return [(Math.cosh(s) - 1) / -z, (Math.sinh(s) - s) / (s * s * s)]; }
+    return [0.5 - z / 24 + z * z / 720, 1 / 6 - z / 120 + z * z / 5040];
+  }
+  // Heliocentric position (AU, J2000 equatorial) at Julian date jd.
+  function cometHelio(c, jd) {
+    const q = c.q, e = c.e, al = (1 - e) / q;
+    let dt = jd - c.T;
+    if (al > 0) { const P = 2 * Math.PI / (GAUSS_K * Math.pow(al, 1.5)); dt -= P * Math.round(dt / P); }
+    const target = GAUSS_K * dt;
+    // F(x) rises steadily (its slope is the distance r > 0), and the root lies between 0 and target / q
+    let lo = Math.min(0, target / q), hi = Math.max(0, target / q), x = target / q / 2;
+    for (let it = 0; it < 100; it++) {
+      const z = al * x * x, [C, S] = stumpff(z), f = q * x + e * x * x * x * S - target, r = q + e * x * x * C;
+      if (f > 0) hi = x; else lo = x;
+      let nx = x - f / r;
+      if (!(nx > lo && nx < hi)) nx = (lo + hi) / 2;
+      if (Math.abs(nx - x) < 1e-12 * (1 + Math.abs(x))) { x = nx; break; }
+      x = nx;
+    }
+    const z = al * x * x, [C, S] = stumpff(z);
+    const f = 1 - x * x * C / q, g = dt - x * x * x * S / GAUSS_K, v0 = GAUSS_K * Math.sqrt((1 + e) / q);
+    const a = f * q, b = g * v0; // along the perihelion direction P and the perihelion velocity direction Q
+    const w = c.w * D2R, N = c.N * D2R, inc = c.i * D2R;
+    const cw = Math.cos(w), sw = Math.sin(w), cN = Math.cos(N), sN = Math.sin(N), ci = Math.cos(inc), si = Math.sin(inc);
+    const P = [cw * cN - sw * sN * ci, cw * sN + sw * cN * ci, sw * si], Q = [-sw * cN - cw * sN * ci, -sw * sN + cw * cN * ci, cw * si];
+    const ex = a * P[0] + b * Q[0], ey = a * P[1] + b * Q[1], ez = a * P[2] + b * Q[2];
+    return [ex, ey * Math.cos(OBLIQ) - ez * Math.sin(OBLIQ), ey * Math.sin(OBLIQ) + ez * Math.cos(OBLIQ)];
+  }
+  // Where a comet is seen from Earth: v (unit vector, J2000), distance from Sun r and Earth delta (AU), a brightness
+  // estimate (m = H + 5 log delta + 2.5 K log r; comets often stray a magnitude or two from it), and tail, a
+  // direction just beside it, away from the Sun, to show which way the tail points.
+  function cometView(c, date) {
+    const ev = A.HelioVector('Earth', date), E = [ev.x, ev.y, ev.z], jd = jdOf(date);
+    let h = cometHelio(c, jd), g = [h[0] - E[0], h[1] - E[1], h[2] - E[2]], delta = Math.hypot(...g);
+    h = cometHelio(c, jd - delta / C_AU_DAY); g = [h[0] - E[0], h[1] - E[1], h[2] - E[2]]; delta = Math.hypot(...g);
+    const r = Math.hypot(...h), u = h.map((x) => x / r);
+    const mag = isFinite(c.H) && c.H !== null ? c.H + 5 * Math.log10(delta) + 2.5 * (isFinite(c.K) && c.K !== null ? c.K : 4) * Math.log10(r) : null;
+    const s = 0.02 * delta, tail = norm([g[0] + s * u[0], g[1] + s * u[1], g[2] + s * u[2]]);
+    return { v: g.map((x) => x / delta), r, delta, mag, tail };
+  }
+  // One line of the Minor Planet Center's CometEls.txt (fixed columns) as comet elements, or null.
+  function parseMpcComet(line) {
+    if (!line || line.length < 103) return null;
+    const num = (a, b) => { const t = line.slice(a, b).trim(); return t === '' ? null : +t; };
+    const y = num(14, 18), mo = num(19, 21), d = num(22, 29);
+    const c = { q: num(30, 39), e: num(41, 49), w: num(51, 59), N: num(61, 69), i: num(71, 79), H: num(91, 95), K: num(96, 100), name: line.slice(102, 158).trim() };
+    if (!(y > 1800 && y < 2300 && mo >= 1 && mo <= 12 && d >= 0 && d < 33 && c.q > 0 && c.e >= 0 && c.e < 50 && c.name)) return null;
+    if ([c.w, c.N, c.i].some((x) => x === null || !isFinite(x))) return null;
+    c.T = Date.UTC(y, mo - 1, 1) / 864e5 + 2440587.5 + (d - 1);
+    return c;
+  }
+  // Short designation for links: "12P" for numbered periodic comets, else "C/2023 A3".
+  function cometDesig(name) { const m = String(name).match(/^(\d+[PDI])\//); return m ? m[1] : String(name).replace(/\s*\(.*\)\s*$/, ''); }
+
   // ---------- observing weather (Open-Meteo forecast) ----------
   // Hourly forecast from Open-Meteo (timeformat=unixtime) as a list of hours: t (ms), cloud cover % (total, low, mid,
   // high), humidity %, temperature and dew point (°C), wind (km/h) and chance of rain %.
@@ -1399,6 +1462,7 @@
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
     BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
     weatherUrl, parseWeather, rateHour, rateNight,
+    cometHelio, cometView, parseMpcComet, cometDesig, jdOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

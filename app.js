@@ -599,25 +599,35 @@
   const tzOpt = () => (planView && planView.tz ? { timeZone: planView.tz } : {});
   const fmtT = (d) => d ? d.toLocaleTimeString([], Object.assign({ hour: '2-digit', minute: '2-digit' }, tzOpt())) : '–';
   const fmtDay = (d, tz) => d.toLocaleDateString([], Object.assign({ weekday: 'short', day: 'numeric', month: 'short' }, tz ? { timeZone: tz } : tzOpt()));
+  // A name for where you are, offline: the nearest town in the app's list, else the coordinates.
+  let placeCache = { k: '', name: '' };
+  function placeName(L) {
+    const k = L.lat.toFixed(2) + ',' + L.lon.toFixed(2);
+    if (placeCache.k === k) return placeCache.name;
+    const C = SKYDATA.cities, cl = Math.cos(L.lat * Math.PI / 180);
+    let best = -1, bd = Infinity;
+    for (let i = 0; i < C.length; i += 3) { const dy = C[i] - L.lat, dx = (((C[i + 1] - L.lon + 540) % 360) - 180) * cl, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i / 3; } }
+    const km = Math.sqrt(bd) * 111;
+    const name = best >= 0 && km < 60 ? (km < 8 ? SKYDATA.cityNames[best] : `Near ${SKYDATA.cityNames[best]}`) : `${L.lat.toFixed(2)}°, ${L.lon.toFixed(2)}°`;
+    placeCache = { k, name };
+    return name;
+  }
   function renderStatus() {
     const L = loc();
     const parts = [];
+    // Just where and when; the sky details (Bortle, faintest stars, Moon, Milky Way) are behind the Bortle button
     if (!L) parts.push('<span class="warn">Waiting for location…</span>');
     else {
-      // kept short: where and when (the planned place and its local date in plan mode), then the sky
-      const d = now();
-      if (planView) parts.push(`<span class="planwhere">${esc(planView.name)}</span>`, `<b>${fmtDay(d)}, ${fmtT(d)}</b> local time`);
-      else parts.push(`<b>${fmtT(d)}</b>${tOffsetH ? ` (${tOffsetH > 0 ? '+' : ''}${tOffsetH} h)` : ''}${L.src === 'last' ? ' · <span class="warn">last known place</span>' : ''}`);
-      if (eff) {
-        const mw = S.layers.milkyway && eff.sqm >= 19.9 ? ` · Milky Way ${Sky.milkyWayVerdict(eff.sqm).split(':')[0].toLowerCase()}` : '';
-        parts.push(`Bortle ${eff.bortle} · stars to mag ${eff.nelm.toFixed(1)}${mw}` + (eff.why.length ? `<br><span class="warn">${esc(eff.why.join(', '))}</span>` : ''));
-      }
+      const d = now(), shift = !planView && tOffsetH ? ` <span class="warn">(${tOffsetH > 0 ? '+' : ''}${tOffsetH} h)</span>` : '';
+      parts.push(`<span class="planwhere">${esc(planView ? planView.name : placeName(L))}</span>${L.src === 'last' && !planView ? ' <span class="warn">(last known)</span>' : ''}`);
+      // in plan mode the Home button takes room at the top, so the date and the (local) time get a line each
+      parts.push(planView ? `<b>${fmtDay(d)}</b><br><b>${fmtT(d)}</b>` : `<b>${fmtDay(d)} · ${fmtT(d)}</b>${shift}`);
     }
     $('status').innerHTML = parts.join('<br>');
     $('bortleChip').textContent = site ? `Bortle ${site.bortle}${site.manual ? '' : ' est.'}` : 'Bortle –';
     // one Home button brings back the sky here and now, from a planned night or a shifted time
     $('timeLbl').hidden = $('homeBtn').hidden = tOffsetH === 0 && !planView;
-    $('bortleChip').hidden = !!planView;
+
     $('timeLbl').textContent = planView ? now().toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short' }, tzOpt())) + ' ' + fmtT(now()) : (tOffsetH > 0 ? '+' : '') + tOffsetH + 'h ' + fmtT(now());
     
   }
@@ -872,7 +882,7 @@
   $('planQ').onkeydown = (e) => { if (e.key === 'Enter') searchPlace(); };
   for (const id of ['planLat', 'planLon']) $(id).onchange = () => {
     const la = parseFloat($('planLat').value), lo = parseFloat($('planLon').value);
-    if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90) setPlanPlace({ name: `${la.toFixed(2)}°, ${lo.toFixed(2)}°`, lat: la, lon: lo, tz: lonTz(lo) });
+    if (isFinite(la) && isFinite(lo) && Math.abs(la) <= 90) setPlanPlace({ name: placeName({ lat: la, lon: lo }), lat: la, lon: lo, tz: lonTz(lo) });
   };
   $('planDate').onchange = $('planNights').onchange = savePlan;
   $('planMinAlt').onchange = $('planAway').onchange = () => { savePlan(); if (planSel >= 0 && planNights.length) showPlanNight(planEst, false); };
@@ -1028,8 +1038,9 @@
     if (!site) { $('bortleBody').innerHTML = '<p>Needs a location first.</p>'; return; }
     const e = site.est, L = loc();
     const src = e.contrib.length ? 'Main light sources: ' + e.contrib.map((c) => `${SKYDATA.cityNames[c.i]} (${Math.round(c.dist)} km)`).join(', ') + '.' : 'No sizeable towns within reach.';
-    $('bortleBody').innerHTML = `
-      <p><b>Estimate for here: Bortle ${e.bortle}</b> (about ${e.sqm.toFixed(2)} mag/arcsec²). ${src}</p>
+    const sky = eff ? `<p><b>Sky now: Bortle ${eff.bortle}</b>, stars to magnitude ${eff.nelm.toFixed(1)}${eff.why.length ? ` <span class="warn">(${esc(eff.why.join(', '))})</span>` : ''}.<br>Milky Way: ${Sky.milkyWayVerdict(eff.sqm)}.</p>` : '';
+    $('bortleBody').innerHTML = sky + `
+      <p><b>Estimate for ${planView ? esc(planView.name) : 'here'}: Bortle ${e.bortle}</b> (about ${e.sqm.toFixed(2)} mag/arcsec²). ${src}</p>
       ${site.manual ? `<p>Using your setting: <b>Bortle ${site.bortle}</b>.</p>` : ''}
       <p class="small">${Sky.BORTLE_TEXT[site.bortle - 1]}</p>`;
     $('locBody').textContent = L ? `Now using ${L.lat.toFixed(4)}°, ${L.lon.toFixed(4)}° (${L.src === 'gps' ? 'GPS' : L.src === 'last' ? 'last GPS fix' : 'entered by hand'})${fix && fix.acc ? `, accuracy ±${Math.round(fix.acc)} m` : ''}. Magnetic declination ${decl.toFixed(1)}°.` : 'No location yet.';
@@ -1618,7 +1629,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.9.1 (3 Dec 2026: starts even with an older cached page)';
+  const APP_VERSION = '2.9.2 (3 Dec 2026: place and date at the top, sky details behind the Bortle button)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/MySkyView/';
   async function checkUpdate(auto) {

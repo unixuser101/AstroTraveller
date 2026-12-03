@@ -2,24 +2,50 @@
 
 (Formerly MySkyView. The repository and web address keep the old name so installed apps keep updating.)
 
-A deliberately simple night sky app for Android phones, built as an installable, offline Progressive Web App. It shows the planets, the Moon and the Milky Way, and tells you what your sky's darkness (Bortle class) lets you see. It is meant for standing under a dark sky, not for studying a star atlas.
+A night sky app for Android phones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites.
 
-<p><img src="docs/screenshot-west.png" width="260" alt="Looking west from Galloway in December"> <img src="docs/screenshot-red.png" width="260" alt="Red night-vision mode"></p>
+<p><img src="docs/readme/sky.jpg" width="200" alt="Southern sky with the Milky Way from the Atacama"> <img src="docs/readme/planet.jpg" width="200" alt="Jupiter close-up with its moons"> <img src="docs/readme/shooting-plan.jpg" width="200" alt="A night shooting plan"> <img src="docs/readme/tonight-forecast.jpg" width="200" alt="Tonight: clear sky forecast"></p>
 
 ## Install
 
-Open **https://unixuser101.github.io/MySkyView/** in Chrome on Android and choose **Add to Home screen** or **Install app** from the ⋮ menu. Allow location when asked. After that first visit the app works fully offline, so it is fine at dark sites with no signal.
+- **Web app:** open **https://unixuser101.github.io/MySkyView/** in Chrome on Android and choose **Add to Home screen** or **Install app** from the ⋮ menu.
+- **Android APK:** download **[AstroTraveller.apk](https://github.com/unixuser101/MySkyView/releases/latest/download/AstroTraveller.apk)** and open it to install. More below under [Android app](#android-app-apk).
 
-## Using it
+Allow location when asked. After the first visit the app works offline. Updates arrive by themselves when you open it online.
 
-- **N / E / S / W**: four fixed views, each looking towards that compass point with the horizon near the bottom. Drag to look around, pinch to zoom; tap the button again to snap back.
-- **Follow**: hold the phone up to the sky and the view follows it, using the compass and tilt sensors. Magnetic declination is corrected automatically (built-in World Magnetic Model). If the drawing is turned compared with the real sky, point the phone at the Moon, a planet or a bright star, tap it and choose **Line up on this**.
-- **Layers**: switch the Milky Way, Moon, planets, stars, star names, constellation lines and names, showpiece objects, compass points and altitude grid on or off. Your choices are remembered.
-- **Tonight**: when it is properly dark, the Moon's phase and rise/set, where the Milky Way is, which planets are up and which naked-eye showpieces you should see.
-- **Bortle chip** (top): the sky quality estimate, its main light sources, and a manual override.
-- **Red**: red night-vision mode, to keep your dark adaptation.
-- **−1h / +1h**: look ahead (or back) to plan the night.
-- **Smart telescope frame** (in Layers): pick a Seestar (S30, S30 Pro, S50, S50 Pro) or DWARF (II, 3, mini) and its camera frame is drawn on the sky, lined up with the horizon as an alt-az smart telescope sees it. Tap an object and choose **Put … frame here** to pin it, **Zoom** to fill the screen with it. Showpieces are drawn at their true size when zoomed in, and tapping one says whether it fits in one frame or roughly what mosaic it needs.
+## Features
+
+### The sky
+- **Live sky** with the Milky Way, stars, constellation lines and names, planets, the Moon with its real phase, comets and about 500 imaging targets. Everything is placed for your position and time.
+- **N / E / S / W** views with the horizon near the bottom. Drag to look around and pinch to zoom.
+- **Follow**: hold the phone up and the view follows it, using the compass and tilt sensors. Magnetic declination is corrected with the built-in World Magnetic Model. **Line up on this** fixes any leftover compass error using a bright object.
+- **Top bar**: where you are and the date and time. **⌂ Home** returns to here and now from a planned night or a shifted time. **Red** switches on night-vision mode and **Hide** clears the screen so it is all sky.
+- **−1h / +1h** to look ahead or back.
+- **Layers** turn each kind of object on or off. Your choices are remembered.
+
+### Tap anything
+- **Planets**: a close-up drawn from real surface maps, at the right phase, tilt and orientation. Jupiter shows its four big moons and Saturn its rings and eight main moons where they are now; tap a moon for facts. Mars, Uranus and Neptune list their moons with links.
+- **The Moon**: a close-up from NASA's Lunar Reconnaissance Orbiter map, lit to match tonight's phase, with its distance and size.
+- **Constellations**: tap a name or a line. Its stick figure lights up in yellow, with a Wikipedia link.
+- **Comets**: current comets with their tails pointing away from the Sun. Each shows brightness, distance and best date, with Wikipedia and NASA JPL links. The comet list is refreshed weekly from the Minor Planet Center.
+- **Stars and deep-sky objects**: where they are, when they rise, set and are highest, which constellation they are in, and whether your sky shows them.
+- **Coordinates** in RA/Dec (J2000 or of date), Alt/Az, galactic or ecliptic, as h m s / ° ′ ″ or decimal. Choose them in Layers.
+
+<p><img src="docs/readme/moon.jpg" width="200" alt="Moon close-up"> <img src="docs/readme/constellation.jpg" width="200" alt="Tapping a constellation"> <img src="docs/readme/comet.jpg" width="200" alt="A comet"> <img src="docs/readme/sky-details.jpg" width="200" alt="Sky details behind the Bortle button"></p>
+
+### Your sky's darkness
+- **Bortle button**: an offline estimate of your site's light pollution, from about 5,500 towns, with the main light sources. You can set it by hand if you know better.
+- **Sky now**: the site's darkness plus twilight and moonlight. This sets the faintest stars drawn, how much Milky Way you see and which showpieces should be visible (solid outline = visible, dashed = needs a darker sky). See [How the Bortle estimate works](#how-the-bortle-estimate-works).
+
+### Tonight
+- When it is properly dark, the Moon's phase and rise and set times, where the Milky Way is, and which planets, comets and naked-eye showpieces are up. Tap any of them to see it in the sky.
+- **Clear sky forecast**, like Clear Outside: an hour-by-hour table until sunrise. It shows a clear, partly or cloudy rating, low, mid and high cloud, chance of rain, dew or fog risk and wind, with a one-line verdict ("Mostly clear", "Partly clear: clearest 22:00–02:00"). The data is from Open-Meteo, and the last forecast is kept for offline use.
+- **Best targets tonight**, ranked for your darkness, the Moon and your telescope.
+
+### Smart telescopes
+Pick a Seestar or DWARF in Layers and its camera frame is drawn on the sky, level with the horizon as an alt-az smart telescope sees it (or lined up with the pole in equatorial mode).
+
+<p><img src="docs/readme/telescope-frame.jpg" width="200" alt="Telescope frame and mosaic on the Carina Nebula"></p>
 
 | Telescope | Telephoto camera | Wide-angle camera |
 |---|---|---|
@@ -35,19 +61,23 @@ Open **https://unixuser101.github.io/MySkyView/** in Chrome on Android and choos
 
 Pick **Camera → Wide-angle** for models that have one, to frame Milky Way shots.
 
-Frame tools:
-- The frame centre's **RA/Dec (J2000) and Alt/Az** are shown under the telescope name, live as you move.
-- **⟲ ⟳** rotate the frame in 15° steps (or use the Frame rotation slider in Layers). A dot marks the frame's top edge.
-- **Mount mode**: Alt-az keeps the frame level with the horizon (how Seestar and DWARF normally run); Equatorial lines the frame's top up with the celestial pole (EQ mode).
-- **Imaging targets**: about 500 of the best targets: all 110 Messier objects, all 109 Caldwell objects, the best-rated larger objects from the OpenNGC catalogue, about 20 large northern targets (Heart, Soul, California, Horsehead, Rosette, Veil, North America, Elephant's Trunk…) and about 20 big southern ones (Omega Centauri, 47 Tuc, Centaurus A, Sculptor Galaxy, Tarantula, Running Chicken, Prawn, Cat's Paw, Rho Ophiuchi, Jewel Box, Southern Pleiades, Coalsack, Helix, Thor's Helmet, Seagull, Vela SNR, Magellanic Clouds…) are outlined at true size and angle once you pick a telescope or zoom in. With **Target pictures** on, a real survey photo (Digitized Sky Survey colour, via the CDS hips2fits service) is laid under the outline at the right size and orientation, so you can see straight away whether one frame covers it or you need a mosaic. Pictures load when online; use **Download** in Layers before a trip to keep them for offline use. Tapping a target also estimates the mosaic size.
-- **Hide / Show** (top right): hides every button and the status text so the whole screen is sky; tap Show to bring them back.
-- **Find**: search by name or catalogue number (M 31, Messier 31, NGC 224, IC 434, C 14, Sh2-…, B 33, Mel 111), or a star, planet or constellation. About 2,700 objects can be found (all the imaging targets plus every NGC/IC object brighter than about magnitude 12.5). Picking one turns the view to it and rings it in yellow; in Follow mode an arrow at the screen edge shows which way to point the phone. The info box says when it rises, sets and is highest in darkness, with a button to jump the sky to that time.
-- **Best targets tonight** (in Find, and the top 8 in Tonight): the imaging targets ranked for tonight's darkness at your place: hours above 30°, how high they get, brightness and size, the Moon (phase and distance) and your site's Bortle class. Galaxies and dusty nebulae drop in moonlit or light-polluted skies; emission nebulae less so, since they can be shot with a filter. With a telescope picked it also says whether each fits one frame or needs a mosaic. Filter by galaxies, nebulae or clusters.
-- **Best framing and Mosaic**: with a frame pinned to an object, **Best framing** turns the frame to suit the object's long axis, switches on a mosaic if one frame is too small, and zooms to fit. **Mosaic** shows or hides the mosaic panels (15% overlap). Each telescope has a largest mosaic: Seestar about 2× the single frame each way, DWARF up to 4×4 panels (the DWARF II, mini and Draco limits are assumed to match the DWARF 3). If a mosaic is bigger than that, the outline turns orange and the panel says so. Change the limit under Layers → **Largest mosaic** if your firmware allows more.
+- **Put … frame here** pins the frame to an object. **Best framing** turns it to suit the object and switches on a **mosaic** if one frame is too small (15% overlap, within each telescope's mosaic limit). **⟲ ⟳** rotate the frame in 15° steps.
+- The frame centre's **RA/Dec and Alt/Az** are shown live.
+- **Imaging targets**: about 500 of the best: all Messier and Caldwell objects, the best-rated larger OpenNGC objects, and about 40 big northern and southern favourites (Heart, Soul, California, Horsehead, Rosette, Veil, North America, Omega Centauri, Carina, Running Chicken, Magellanic Clouds…). Each is outlined at true size and angle.
+- **Target pictures**: a real survey photo (Digitized Sky Survey colour, via CDS hips2fits) under each outline. Use **Download** in Layers before a trip to keep them offline.
+- **Find**: search about 2,700 objects by name or catalogue number (M 31, NGC 7000, IC 434, C 14, Sh2-…, B 33, Mel 111), plus stars, planets, constellations and comets.
 
-Fields of view are worked out from focal length and sensor size where those are published, otherwise split from the published diagonal assuming a 16:9 frame (S30 Plus, DWARF mini wide, Draco wide). They agree with the makers' figures to within about 0.05° for the telephoto cameras; the wide-angle figures are less certain (a few degrees). Single frame, no mosaic.
+Fields of view come from focal length and sensor size where those are published. Otherwise they are split from the published diagonal assuming a 16:9 frame. The telephoto figures agree with the makers' to within about 0.05°; the wide-angle ones are less certain.
 
-Planets are drawn in gold, the Moon with its real phase, and showpieces (M31, Pleiades, Orion Nebula, Double Cluster and so on) as green ovals: solid if your sky should show them, dashed if they need darker skies.
+### Plan ahead
+- **Plan** any place and dates (1 to 30 nights). Search for a place by name, type its coordinates, or **import a trip from a calendar file (.ics)** and plan every stop. Times are shown in the place's own time zone.
+- **Each night**: darkness, Moon phase and hours of moonless dark, Milky Way core times, planets and comets. The **cloud forecast** (☀ ⛅ ☁, up to 16 days ahead) appears for each night. Gold bars mark the best nights.
+- **Shooting plan** for the chosen telescope. The night is split into slots with a target each, plus filter (Duo-Band or none), exposure and gain, target altitude and direction, and backups for when trees or hills block part of the sky. Targets can be stacked over several nights, and **Only targets I can't get at home** picks things that never rise, or stay low, where you live.
+- **Tap anything in a plan**, whether a shooting slot, backup, planet or comet, to see it in that night's sky at that time. **◂ Back to plan** returns you to the plan.
+- **My plans**: save plans and pick them again later, for example a 20-night trip across several places. Saved trips in the next 16 days show how many nights look clear.
+- **Example trip**: a built-in San Blas Islands, Panama shooting list (17–21 Dec 2026) that shows what a full plan looks like.
+
+<p><img src="docs/readme/plan-nights.jpg" width="200" alt="Planned nights with cloud forecast"> <img src="docs/readme/shooting-plan.jpg" width="200" alt="Shooting plan"> <img src="docs/readme/my-plans.jpg" width="200" alt="Saved plans"></p>
 
 ## How the Bortle estimate works
 
@@ -83,4 +113,4 @@ Every push to `main` builds an Android app with GitHub Actions (`.github/workflo
 - Magnetic declination: World Magnetic Model WMM2025 (NOAA/BGS, public domain).
 - Target pictures (fetched at run time, not stored in this repo): Digitized Sky Survey II colour images via the [CDS hips2fits](https://alasky.cds.unistra.fr/hips-image-services/hips2fits) service. The DSS was produced at the Space Telescope Science Institute; please see its acknowledgement terms.
 
-Everything runs on the phone; no data leaves it.
+Everything is worked out on the phone. The only things sent anywhere are a place name when you search for one (Open-Meteo geocoding), your rounded position for the cloud forecast (Open-Meteo), and the sky position of a target when its picture is fetched (CDS). Nothing is sent to us.

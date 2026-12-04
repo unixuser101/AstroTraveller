@@ -25,7 +25,7 @@
     add('scopeSat', $('scopeBar'), '<span id="scopeSat" style="flex-basis:100%;font-size:12px;color:#d0ffd8;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px"></span>', $('rotL'));
     const lg = $('logOpts'); add('hzOpts', lg && lg.parentNode, '<div id="hzOpts"></div>', lg && lg.nextSibling);
     if ($('hzOpts') && !$('hzOptsH')) { const h3 = document.createElement('h3'); h3.id = 'hzOptsH'; h3.textContent = 'Your horizon (trees, roofs, hills)'; $('hzOpts').before(h3); }
-    add('hzBar', document.body, '<div id="hzBar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-wrap:wrap;gap:6px"><span id="hzLbl"></span><button id="hzMark">Mark centre</button><button id="hzCamBtn">Camera</button><button id="hzSnap" hidden>Photo</button><button id="hzUndo">Undo</button><button id="hzClear">Clear</button><button id="hzCancel">Cancel</button><button id="hzDone">Save</button></div>', $('hint'));
+    add('hzBar', document.body, '<div id="hzBar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-wrap:wrap;gap:6px"><span id="hzLbl"></span><button id="hzMark">Mark centre</button><button id="hzCamBtn">Camera</button><button id="hzSnap" hidden>Photo</button><button id="hzTrace" hidden>Trace skyline</button><button id="hzUndo">Undo</button><button id="hzClear">Clear</button><button id="hzCancel">Cancel</button><button id="hzDone">Save</button></div>', $('hint'));
     add('hzCamRow', $('hzBar'), '<div id="hzCamRow" hidden style="flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:8px"><span>Camera field</span><input type="range" id="hzFov" min="35" max="85" step="0.5" style="flex:1"><span id="hzFovLbl"></span></div>', $('hzUndo'));
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
@@ -2161,12 +2161,13 @@
   function hzAdd(az, alt) { hzPush(); hzDraft(hzEdit.pts.concat([[Math.round(wrap360(az) * 10) / 10, Math.round(clamp(alt, -2, 89) * 10) / 10]])); }
   function hzLabel() {
     const n = hzEdit.pts.length, hz = hzEdit.hz, ph = hzEdit.shots.length;
+    $('hzTrace').hidden = !hzEdit.panoPx || !!hzCam;
     if (hzCam) {
       $('hzLbl').innerHTML = `<b>${esc(hzEdit.rec.name)}</b>: ${ph} photo${ph === 1 ? '' : 's'} this time. Stand at the telescope and hold the phone upright at eye height over the same spot. Follow the arrow to each circle and hold still: the photo is taken by itself (or press <b>Photo</b>). Best in daylight. When done, tap Camera to stop and mark the skyline on the photo.`;
       return;
     }
     $('hzLbl').innerHTML = `<b>${esc(hzEdit.rec.name)}</b>: ${n} mark${n === 1 ? '' : 's'}${n ? `, highest ${Math.round(hz.max)}°` : ''}${hzEdit.panoPx ? ', on your 360° photo' : ''}. Mark the top and corners of each tree, roof or hill, and where it starts and ends, in any order. Tap a mark to remove it. ` +
-      (hzEdit.panoPx ? '' : 'Or tap <b>Camera</b> to take photos all round and mark the skyline on them. ') + (S.view === 'follow' ? 'Aim the circle at the skyline and press <b>Mark centre</b>.' : 'Tap on the sky, or drag the cross onto the skyline and press <b>Mark centre</b>. Follow mode lets you aim the phone at the real skyline.');
+      (hzEdit.panoPx ? '<b>Trace skyline</b> finds it on the photo for you; then add or remove marks where it went wrong. ' : 'Or tap <b>Camera</b> to take photos all round and mark the skyline on them. ') + (S.view === 'follow' ? 'Aim the circle at the skyline and press <b>Mark centre</b>.' : 'Tap on the sky, or drag the cross onto the skyline and press <b>Mark centre</b>. Follow mode lets you aim the phone at the real skyline.');
   }
   function hzTap(x, y) {
     if (!lastView) return;
@@ -2333,6 +2334,12 @@
     label(sub, cx, y + 22 * DPR, '#d8dde8', fs(13));
     ctx.textAlign = 'left';
   }
+  $('hzTrace').onclick = () => {
+    if (!hzEdit || !hzEdit.panoPx) return;
+    const pts = Sky.traceSkyline(hzEdit.panoPx);
+    if (!pts.length) { $('hzLbl').textContent = 'Could not find the sky on the photo: it needs daylight photos with open sky in their upper part. Mark the skyline by tapping instead.'; return; }
+    hzPush(); hzDraft(pts.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]));
+  };
   $('hzCamBtn').onclick = () => { if (hzCam) hzCamStop(); else hzCamStart(); };
   $('hzSnap').onclick = () => hzSnap();
   document.addEventListener('visibilitychange', () => { if (document.hidden) hzCamStop(); });

@@ -1101,6 +1101,45 @@
     return (j * PANO.w + i) * 4;
   }
 
+  // The skyline traced from a daylight panorama: in each column, from the top down, the first place where the sky (bright,
+  // and the colour of the sky high up) gives way to something solid for at least a degree. Returns [az, alt] points,
+  // thinned to the corners, for makeHorizon. Columns with no photo are skipped (straight lines bridge them).
+  function traceSkyline(px, tolDeg = 0.35) {
+    const { w, h, top, bot } = PANO, dH = (top - bot) / h, lum = (o) => 0.3 * px[o] + 0.55 * px[o + 1] + 0.15 * px[o + 2];
+    // the sky's colour: the brighter half of what the photos show above 40°
+    const hi = [];
+    for (let j = 0; j < Math.floor((top - 40) / dH); j++) for (let i = 0; i < w; i += 2) { const o = (j * w + i) * 4; if (px[o + 3]) hi.push(o); }
+    if (hi.length < 200) return [];
+    hi.sort((a, b) => lum(b) - lum(a));
+    const ref = [0, 0, 0], half = hi.slice(0, Math.ceil(hi.length / 2));
+    for (const o of half) for (let c = 0; c < 3; c++) ref[c] += px[o + c] / half.length;
+    const refL = 0.3 * ref[0] + 0.55 * ref[1] + 0.15 * ref[2];
+    const sky = (o) => {
+      const L = lum(o); if (L < 0.55 * refL) return false;
+      const d = Math.hypot(px[o] - ref[0], px[o + 1] - ref[1], px[o + 2] - ref[2]);
+      // close to the sky's colour, or brighter and no yellower (the sky gets paler towards the horizon)
+      return d < 0.22 * refL + 18 || (L >= 0.9 * refL && px[o + 2] >= 0.8 * px[o]);
+    };
+    const run = Math.max(3, Math.round(1 / dH)), alt = new Float32Array(w).fill(NaN);
+    for (let i = 0; i < w; i++) {
+      let solid = 0, first = -1, seen = false;
+      for (let j = 0; j < h; j++) {
+        const o = (j * w + i) * 4; if (!px[o + 3]) { if (seen) break; continue; }
+        if (!seen) { seen = true; if (!sky(o)) { first = j; break; } } // something solid right at the top of the photo
+        if (sky(o)) solid = 0; else if (++solid >= run) { first = j - run + 1; break; }
+      }
+      if (first >= 0) alt[i] = top - first * dH;
+    }
+    // smooth single-column noise with a median of 5
+    const out = [];
+    for (let i = 0; i < w; i++) {
+      if (isNaN(alt[i])) continue;
+      const win = []; for (let k = -2; k <= 2; k++) { const a = alt[(i + k + w) % w]; if (!isNaN(a)) win.push(a); }
+      win.sort((a, b) => a - b);
+      out.push([(i + 0.5) * 360 / w, Math.max(-5, win[win.length >> 1])]);
+    }
+    return simplifyHorizon(out, tolDeg);
+  }
   // Distance in km between two places (haversine).
   function distKm(lat1, lon1, lat2, lon2) {
     const a = Math.sin((lat2 - lat1) * D2R / 2) ** 2 + Math.cos(lat1 * D2R) * Math.cos(lat2 * D2R) * Math.sin((lon2 - lon1) * D2R / 2) ** 2;
@@ -1758,7 +1797,7 @@
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
     BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, wikiCandidates, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
-    weatherUrl, parseWeather, rateHour, rateNight, makeHorizon, simplifyHorizon, distKm, HZ_N, HZ_STEP, PANO, newPano, panoAdd, panoPixels, panoFromPixels, panoAt,
+    weatherUrl, parseWeather, rateHour, rateNight, makeHorizon, simplifyHorizon, distKm, HZ_N, HZ_STEP, PANO, newPano, panoAdd, panoPixels, panoFromPixels, panoAt, traceSkyline,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf, asteroidElements, hgMag, asteroidView, asteroidDesig,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -670,3 +670,16 @@ ok('horizon panorama: photos placed by the sensors land at the right azimuth and
   const q = S.newPano(); S.panoAdd(q, { data, w: fw, h: fh, f, cam: S.cameraLookAt(0, 0) });
   const qp = S.panoPixels(q); assert(qp[S.panoAt(S.azAltToEnu(359, 0)) + 3] && qp[S.panoAt(S.azAltToEnu(1, 0)) + 3], 'wraps through north');
 });
+ok('horizon panorama: the skyline traced from a daylight photo finds the palms and the house', () => {
+  const P = S.PANO, px = new Uint8ClampedArray(P.w * P.h * 4), rows = P.h, dH = (P.top - P.bot) / P.h;
+  // blue sky getting paler down to the horizon; green ground below 0°; two palms in the south (up to 30° and 34°) and a roof at 12° in the north
+  const solidTo = (az) => (Math.abs(az - 170) < 4 ? 30 - 1.5 * Math.abs(az - 170) : Math.abs(az - 188) < 3 ? 34 : az > 330 || az < 25 ? 12 : 0.5);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < P.w; i++) {
+    const alt = P.top - (j + 0.5) * dH, az = (i + 0.5) * 360 / P.w, o = (j * P.w + i) * 4, n = (i * 7 + j * 13) % 9;
+    if (alt < solidTo(az)) { px[o] = 40 + n; px[o + 1] = 60 + n; px[o + 2] = 35; } else { const p = Math.max(0, 1 - alt / 60); px[o] = 90 + 110 * p + n; px[o + 1] = 150 + 70 * p + n; px[o + 2] = 235; }
+    px[o + 3] = 255;
+  }
+  const pts = S.traceSkyline(px), hz = S.makeHorizon(pts);
+  assert(pts.length > 6 && pts.length < 60, 'a handful of corners: ' + pts.length);
+  near(hz.altAt(170), 30, 1, 'palm 1'); near(hz.altAt(188), 34, 1, 'palm 2'); near(hz.altAt(0), 12, 1, 'roof'); near(hz.altAt(90), 0.5, 1, 'open east');
+});

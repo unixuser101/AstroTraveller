@@ -29,7 +29,7 @@
     scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz', mosaic: false, mosaicMax: 'auto', startAsk: true, plan: null, rigs: [],
     coords: { j2000: true, jnow: false, altaz: true, gal: false, ecl: false, fmt: 'sex' },
     // Which imaging targets are drawn on the sky (Layers › Which targets on the sky)
-    tfilt: { cat: { core: true, ngc: true, sh2: true, b: true, abell: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
+    tfilt: { qmag: 0, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
   S.layers = Object.assign({}, DEFAULTS.layers, S.layers);
@@ -72,8 +72,11 @@
   const targetByName = new Map(targets.map((t) => [t.name, t]));
   const baseTargets = targets.slice(); // the built-in targets, without the All you can eat pack
   // The All you can eat pack's extra objects (extra.js) join the target list once that pack has been downloaded.
+  // The brightest quasars: always in the list, with their own switch in Layers (not in packs, Tonight or plans).
+  if (typeof SKYQUASARS !== 'undefined') for (const t of Sky.quasarTargets(SKYQUASARS)) { t.v = Sky.raDecToVec(t.ra, t.dec); targets.push(t); targetByName.set(t.name, t); }
+  const planTargets = () => targets.filter((t) => !t.quasar);
   function addExtras() {
-    if (targets.length > baseTargets.length || typeof SKYEXTRA === 'undefined') return [];
+    if (targets.some((t) => t.extra) || typeof SKYEXTRA === 'undefined') return [];
     const add = Sky.extraTargets(SKYEXTRA, targets).map((t) => Object.assign(t, { v: Sky.raDecToVec(t.ra, t.dec) }))
       .filter((t) => !targetByName.has(t.name));
     for (const t of add) { targets.push(t); targetByName.set(t.name, t); }
@@ -611,6 +614,7 @@
       const v = enu(t.v); if (v[2] < 0.02) continue;
       const p = P(v); const rpx = t.maj / 2 * D2R * k; if (!onScreen(p, rpx + 20)) continue;
       const ax = localAxes(t.v, P); if (!ax) continue;
+      const col = t.quasar ? '255,140,220' : '170,190,255';
       if (showPics) {
         const ti = Sky.targetImage(t, picPx(t)), im = picture(ti.url);
         if (im) {
@@ -624,12 +628,12 @@
         }
       }
       if (rpx > 6 * DPR) {
-        ctx.strokeStyle = 'rgba(170,190,255,0.55)'; ctx.lineWidth = 1.1 * DPR; ctx.setLineDash([5 * DPR, 4 * DPR]);
+        ctx.strokeStyle = `rgba(${col},0.55)`; ctx.lineWidth = 1.1 * DPR; ctx.setLineDash([5 * DPR, 4 * DPR]);
         ctx.beginPath(); ctx.ellipse(p.x, p.y, rpx, Math.max(t.min / 2 * D2R * k, 2), paAngle(ax, t.pa), 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
       }
       const dup = S.layers.dso && dsos.some((o) => Sky.dot(o.v, t.v) > Math.cos(0.3 * D2R));
-      if (!dup && (t.maj >= 0.4 || S.fov <= 20)) softLabel(t.name, p.x + Math.max(rpx * 0.7, 8 * DPR), p.y - Math.max(rpx * 0.7, 8 * DPR), 'rgba(170,190,255,0.85)', fs(11), 3 + Math.min(t.maj, 3));
-      if (rpx <= 6 * DPR) { ctx.strokeStyle = 'rgba(170,190,255,0.55)'; ctx.lineWidth = 1.1 * DPR; ctx.beginPath(); ctx.arc(p.x, p.y, 3 * DPR, 0, 2 * Math.PI); ctx.stroke(); }
+      if (!dup && (t.maj >= 0.4 || S.fov <= 20)) softLabel(t.name, p.x + Math.max(rpx * 0.7, 8 * DPR), p.y - Math.max(rpx * 0.7, 8 * DPR), `rgba(${col},0.85)`, fs(11), 3 + Math.min(t.maj, 3));
+      if (rpx <= 6 * DPR) { ctx.strokeStyle = `rgba(${col},0.55)`; ctx.lineWidth = 1.1 * DPR; ctx.beginPath(); ctx.arc(p.x, p.y, 3 * DPR, 0, 2 * Math.PI); ctx.stroke(); }
       hits.push({ x: p.x, y: p.y, r: Math.max(24 * DPR, Math.min(rpx, 80 * DPR)), kind: 'dso', target: true, name: t.name, type: t.type, maj: t.maj, min: t.min, pa: t.pa, v });
     }
   }
@@ -1318,13 +1322,13 @@
     if (sch.slots.length) {
       h += `<h3>${exList.html ? 'Astro Traveller\'s own plan' : 'Shooting plan'}</h3><p class="small"><b style="color:var(--fg)">${esc(moonNote(n, T))}.</b> ${sc ? scopeTitle(sc) + ', ' : ''}${minAlt}° minimum altitude${away ? '; every target either never rises at home or stays under 20° there' : ''}. Alt is the altitude at the start → end of the slot, then the direction to look. ${sc && sc.rig ? `Times are suggested sub-exposures for your f/${sc.info.fRatio.toFixed(1)} rig at about unity gain. ${sc.rig.mono ? 'Hα + OIII = narrowband filters for emission nebulae; LRGB for the rest.' : 'Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); No filter = UV/IR cut only.'}` : 'Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); Astro = no filter.'}${sc && /^dwarf|^draco/.test(sc.id) ? ' G = gain.' : ''} Stack #2 = the same target again on a later night, for a longer total exposure.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
       h += `<table class="plan"><tr><th>Time</th><th>Target</th><th>Alt</th>${home ? '<th>Home</th>' : ''}</tr>` + sch.slots.map((x, i) => x.t
-        ? `<tr data-s="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td>${thumbHtml(x.t, 44)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}${fitShort(x.t)}</span></td><td>${altTxt(x.altFrom)}→<br>${altTxt(x.altTo)}<br><span class="small">${esc(x.dir)}</span></td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`
+        ? `<tr data-s="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td>${thumbHtml(x.t, 44)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj >= 0.01 ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}${fitShort(x.t)}</span></td><td>${altTxt(x.altFrom)}→<br>${altTxt(x.altTo)}<br><span class="small">${esc(x.dir)}</span></td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`
         : `<tr><td>${T(x.from)}–<br>${T(x.to)}</td><td colspan="${home ? 3 : 2}" class="small">Nothing suitable above ${minAlt}°</td></tr>`).join('') + '</table>';
     } else h += `<p class="small">${esc(moonNote(n, T))}. No targets clear ${minAlt}° in darkness this night.</p>`;
     if (sch.backups.length) {
       h += `<p class="small">Backups, if trees, buildings or hills block part of the sky. Window = when it is above ${minAlt}° in darkness; tap one to see it at its highest.</p>`;
       h += `<table class="plan"><tr><th>Window</th><th>Target</th><th>Dir.</th>${home ? '<th>Home</th>' : ''}</tr>` + sch.backups.map((x, i) =>
-        `<tr data-b="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td>${thumbHtml(x.t, 44)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}; highest ${Math.round(x.maxAlt)}° at ${T(x.at)}</span></td><td>${esc(x.dir)}</td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`).join('') + '</table>';
+        `<tr data-b="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td>${thumbHtml(x.t, 44)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj >= 0.01 ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}; highest ${Math.round(x.maxAlt)}° at ${T(x.at)}</span></td><td>${esc(x.dir)}</td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`).join('') + '</table>';
     }
     $('planNight').innerHTML = h;
     wireGo($('planNight'), true);
@@ -1353,7 +1357,7 @@
     let plan = null;
     try {
       const nights = planNights.map((n) => Sky.darkSamples(n.noon, p.lat, p.lon, 0, 10));
-      plan = Sky.planTrip(targets, nights, { minAlt, bortle: est.bortle, frame: sc ? scopeDims(sc) : null, scopeId: sc ? sc.id : '', rig: sc && sc.rig,
+      plan = Sky.planTrip(planTargets(), nights, { minAlt, bortle: est.bortle, frame: sc ? scopeDims(sc) : null, scopeId: sc ? sc.id : '', rig: sc && sc.rig,
         homeLat: home ? home.lat : null, onlyAway: !!away, homeLimit: 20 });
     } catch (e) { /* leave empty */ }
     planTripCache = { key, plan };
@@ -1392,7 +1396,7 @@
   const TCATS = [['core', 'Built-in targets (Messier, Caldwell, best NGC/IC)'], ['ngc', 'More NGC/IC objects'], ['sh2', 'Sharpless nebulae'], ['b', 'Barnard dark nebulae'], ['abell', 'Abell planetary nebulae']];
   const TKINDS = [['galaxy', 'Galaxies'], ['cluster', 'Star clusters'], ['nebula', 'Nebulae'], ['planetary', 'Planetary nebulae'], ['dark', 'Dark nebulae']];
   function renderTargetFilter() {
-    const f = S.tfilt, nExtra = targets.length - baseTargets.length;
+    const f = S.tfilt, nExtra = targets.filter((t) => t.extra).length, nQso = targets.filter((t) => t.quasar).length;
     const box = (grp, k, t) => `<label><input type="checkbox" data-tf="${grp}" data-k="${k}"${f[grp][k] !== false ? ' checked' : ''}> ${t}</label>`;
     const shown = targets.filter((t) => Sky.targetShown(t, f)).length;
     $('tfilt').innerHTML = `<p class="small">Catalogues${nExtra ? '' : ' (the last four come with the All you can eat download)'}</p>
@@ -1400,10 +1404,14 @@
       <p class="small">Kinds of object</p><div class="toggles">${TKINDS.map(([k, t]) => box('kind', k, t)).join('')}</div>
       <div class="row"><span>Hide fainter than</span><select id="tfMag" style="width:auto">${[[0, 'Show all'], [8, 'mag 8'], [9, 'mag 9'], [10, 'mag 10'], [11, 'mag 11'], [12, 'mag 12']].map(([v, t]) => `<option value="${v}"${+f.mag === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="row"><span>Hide smaller than</span><select id="tfSize" style="width:auto">${[[0, 'Show all'], [2, '2′'], [5, '5′'], [10, '10′'], [20, '20′'], [60, '1°']].map(([v, t]) => `<option value="${v}"${+f.size === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+      <h3>Quasars</h3><p class="small">The ${nQso} brightest quasars (to magnitude 16), drawn in pink: the cores of galaxies billions of light years away, powered by giant black holes. 3C 273 (magnitude 12.9) is the brightest; tap one for its redshift and how long its light has travelled.</p>
+      <div class="toggles">${box('cat', 'qso', 'Show quasars')}</div>
+      <div class="row"><span>Quasars brighter than</span><select id="tfQmag" style="width:auto">${[[0, 'mag 16 (all)'], [15, 'mag 15'], [14.5, 'mag 14.5'], [14, 'mag 14']].map(([v, t]) => `<option value="${v}"${+f.qmag === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
       <p class="small">Showing <b>${shown.toLocaleString('en')}</b> of ${targets.length.toLocaleString('en')} targets on the sky. Search, Tonight and the shooting plans still use them all. Nebulae and dark clouds with no known brightness are kept by the brightness limit.</p>`;
     $('tfilt').querySelectorAll('[data-tf]').forEach((el) => { el.onchange = () => { f[el.dataset.tf][el.dataset.k] = el.checked; save(); dirty = true; renderTargetFilter(); }; });
     $('tfMag').onchange = () => { f.mag = +$('tfMag').value; save(); dirty = true; renderTargetFilter(); };
     $('tfSize').onchange = () => { f.size = +$('tfSize').value; save(); dirty = true; renderTargetFilter(); };
+    $('tfQmag').onchange = () => { f.qmag = +$('tfQmag').value; save(); dirty = true; renderTargetFilter(); };
   }
   renderTargetFilter();
   $('limitStars').checked = !!S.limitStars;
@@ -1807,7 +1815,7 @@
       const nm = x.comet ? x.comet.name : x.body ? x.body.name : x.star !== undefined ? x.name : x.con.name;
       const what = x.comet ? `Comet${x.comet.mag !== null ? ', mag ' + x.comet.mag.toFixed(1) : ''}` : x.body ? (x.body.kind === 'moon' ? 'Moon' : 'Planet') : x.star !== undefined ? 'Star' : 'Constellation';
       return `<li data-x="${i}"><b>${esc(nm)}</b><span class="small"> ${what}</span></li>`;
-    }).concat(res.map((r, i) => `<li data-r="${i}"><b>${esc(r.name)}</b>${r.hit ? ` <span class="small">(${esc(r.hit)})</span>` : ''}<br><span class="small">${esc(typeLabel(r.t.type))}${r.t.maj ? ` · ${fmtSize(r.t.maj)}` : ''}${upNow(r.t)}</span></li>`));
+    }).concat(res.map((r, i) => `<li data-r="${i}"><b>${esc(r.name)}</b>${r.hit ? ` <span class="small">(${esc(r.hit)})</span>` : ''}<br><span class="small">${esc(typeLabel(r.t.type))}${r.t.maj >= 0.01 ? ` · ${fmtSize(r.t.maj)}` : ''}${upNow(r.t)}</span></li>`));
     $('findList').innerHTML = rows.length ? rows.join('') : '<li class="small">Nothing found. Try a catalogue number like M 31, NGC 7000, IC 434 or C 14, or a name.</li>';
     $('findList').querySelectorAll('li[data-r]').forEach((li) => { li.onclick = () => { const t = res[+li.dataset.r].t; goTo(Object.assign({}, t, { v: t.v || Sky.raDecToVec(t.ra, t.dec) })); }; });
     $('findList').querySelectorAll('li[data-x]').forEach((li) => {
@@ -1831,7 +1839,7 @@
     if (key !== bestKey) {
       bestKey = key;
       const night = Sky.nightSamples(d, L.lat, L.lon, L.alt);
-      bestCache = { night, list: Sky.bestTonight(targets, night, { bortle: site.bortle, frame: sc ? scopeDims(sc) : null }) };
+      bestCache = { night, list: Sky.bestTonight(planTargets(), night, { bortle: site.bortle, frame: sc ? scopeDims(sc) : null }) };
     }
     return bestCache;
   }
@@ -1847,7 +1855,7 @@
     const b = bestList(); if (!b) return { html: '<p>Needs a location first.</p>', items: [] };
     const items = b.list.filter((x) => filter === 'all' || (filter === 'nebula' ? x.group === 'emission' || x.group === 'nebula' : x.group === filter)).slice(0, n);
     if (!items.length) return { html: '<p class="small">Nothing suitable above 30° in darkness tonight.</p>', items };
-    const html = '<ol class="best">' + items.map((x, i) => `<li data-b="${i}">${thumbHtml(x.t, 56)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj ? ` · ${fmtSize(x.t.maj)}` : ''} · highest ${fmtT(x.bestTime)} at ${Math.round(x.maxAlt)}° · ${x.hours.toFixed(1)} h above 30°${fitShort(x.t)}</span></li>`).join('') + '</ol>';
+    const html = '<ol class="best">' + items.map((x, i) => `<li data-b="${i}">${thumbHtml(x.t, 56)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj >= 0.01 ? ` · ${fmtSize(x.t.maj)}` : ''} · highest ${fmtT(x.bestTime)} at ${Math.round(x.maxAlt)}° · ${x.hours.toFixed(1)} h above 30°${fitShort(x.t)}</span></li>`).join('') + '</ol>';
     return { html, items };
   }
   function wireBest(el, items) {
@@ -1959,7 +1967,8 @@
       const q = Sky.mulMtV(M, best.v), raH = ((Math.atan2(q[1], q[0]) * R2D + 360) % 360) / 15, dec = Math.asin(clamp(q[2], -1, 1)) * R2D;
       try { txt += `<br><span class="small">In ${Astronomy.Constellation(raH, dec).name}</span>`; } catch (e) { /* ignore */ }
     }
-    if (best.kind === 'dso') txt += (best.target ? `<br>${best.type ? best.type[0].toUpperCase() + best.type.slice(1) + ', s' : 'S'}ize about ${fmtSize(best.maj)} × ${fmtSize(best.min)}` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
+    if (best.kind === 'dso' && tgt && tgt.quasar) txt += `<br>Quasar, magnitude ${(Math.round(tgt.mag * 10 + 1e-6) / 10).toFixed(1)}, redshift ${tgt.z.toFixed(3)}<br><span class="small">Its light set out about ${Sky.lookbackGyr(tgt.z).toFixed(1)} billion years ago. It shows as a faint star; the picture is ${Math.round(tgt.fov * 60)}′ across.</span>`;
+    else if (best.kind === 'dso') txt += (best.target ? `<br>${best.type ? best.type[0].toUpperCase() + best.type.slice(1) + ', s' : 'S'}ize about ${fmtSize(best.maj)} × ${fmtSize(best.min)}` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
     const vis = best.kind === 'dso' || best.kind === 'star' || best.kind === 'search' ? visibility(Sky.mulMtV(M, best.v)) : null;
     if (vis) txt += `<br>${vis.text}` + (vis.at ? `<br><button id="atBtn" style="margin-top:6px">Show the sky at ${fmtT(vis.at)}</button>` : '');
     if (currentScope() && best.kind !== 'star' && best.kind !== 'con') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
@@ -2144,7 +2153,7 @@
   };
   // All you can eat: adds about 2,000 more objects to the catalogue (brighter NGC/IC galaxies, clusters and nebulae from
   // OpenNGC, every Sharpless HII region, Barnard dark nebula and Abell planetary nebula), with a picture of each.
-  const extraList = () => (targets.length > baseTargets.length ? targets.slice(baseTargets.length)
+  const extraList = () => (targets.some((t) => t.extra) ? targets.filter((t) => t.extra)
     : Sky.extraTargets(typeof SKYEXTRA === 'undefined' ? [] : SKYEXTRA, baseTargets).filter((t) => !targetByName.has(t.name)));
   PACKS.all = { label: 'All you can eat', what: '', px: 1024, extra: true, list: extraList() };
   PACKS.all.what = `adds ${PACKS.all.list.length.toLocaleString('en')} more objects to the catalogue, with sharp 1024 px pictures like the Large pack: brighter NGC/IC galaxies, clusters and nebulae, every Sharpless nebula, Barnard dark nebula and Abell planetary nebula`;
@@ -2219,7 +2228,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.23 (4 Dec 2026: choose which targets show on the sky, by catalogue, kind, brightness and size)';
+  const APP_VERSION = '2.24 (4 Dec 2026: the 258 brightest quasars, with their own switch in Layers)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

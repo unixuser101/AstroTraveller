@@ -46,6 +46,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **−1h / +1h** to look ahead or back.
 - **Layers** turn each kind of object on or off. Your choices are remembered.
 - **Which targets on the sky** (in Layers): switch imaging targets on or off by catalogue (built-in targets, more NGC/IC, Sharpless, Barnard, Abell) and by kind (galaxies, star clusters, nebulae, planetary nebulae, dark nebulae), and hide those fainter or smaller than a limit. It shows how many are left on the sky. Search, Tonight and the shooting plans still use every target.
+- **Quasars**: the 258 brightest quasars (to magnitude 16, led by 3C 273) are drawn in pink, with their own switch and brightness limit in Layers. Tap one for its redshift and how many billion years its light has travelled. They are not put into Tonight or the shooting plans.
 
 ### Tap anything
 - **Planets**: a close-up drawn from real surface maps, at the right phase, tilt and orientation. Jupiter shows its four big moons and Saturn its rings and eight main moons where they are now; tap a moon for facts. Mars, Uranus and Neptune list their moons with links.
@@ -134,6 +135,7 @@ Every push to `main` builds an Android app with GitHub Actions (`.github/workflo
 - Planet surface maps in `planets/`: [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), based on NASA imagery; resized. The Moon map (`planets/moon.jpg`): NASA's Scientific Visualization Studio, CGI Moon Kit, from Lunar Reconnaissance Orbiter LROC images (public domain); resized.
 
 - Extra targets: [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga, CC BY-SA 4.0 (positions, sizes and angles in `data.js` and `extra.js`).
+- Quasars (`quasars.js`, built by `tools/build_quasars.py`): the brightest quasars from Véron-Cetty & Véron (2010), *Quasars and Active Galactic Nuclei*, 13th edition (A&A 518, A10; VizieR VII/258), via the copy kept by Stellarium.
 - All you can eat pack (`extra.js`, built by `tools/build_extra.py`): Sharpless (1959) HII regions and Barnard (1927) dark nebulae with positions, sizes and cross-identifications from the [Stellarium](https://github.com/Stellarium/stellarium) deep-sky catalogue; Abell (1966) planetary nebulae, each position checked against Stellarium's catalogue.
 
 - Star, constellation and Milky Way data: [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn (BSD-3-Clause); star positions originate from the HYG database (CC BY-SA 4.0).

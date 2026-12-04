@@ -1347,7 +1347,7 @@
   // px: picture size in pixels, 512 normally, 1024 for the sharper Large download pack.
   const SURVEYS = { d: 'CDS%2FP%2FDSS2%2Fcolor', p: 'CDS%2FP%2FPanSTARRS%2FDR1%2Fcolor-z-zg-g' };
   function targetImage(t, px = 512) {
-    const fov = Math.max(t.maj * 1.5, 0.6), survey = t.survey === 'p' ? 'p' : 'd';
+    const fov = t.fov || Math.max(t.maj * 1.5, 0.6), survey = t.survey === 'p' ? 'p' : 'd';
     return { fov, survey: survey === 'p' ? 'Pan-STARRS' : 'Digitized Sky Survey',
       url: `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=${SURVEYS[survey]}&width=${px}&height=${px}&projection=TAN&fov=${fov.toFixed(2)}&ra=${t.ra}&dec=${t.dec}&format=jpg` };
   }
@@ -1356,6 +1356,7 @@
   // pack 'ngc' (more NGC/IC objects), 'sh2' (Sharpless), 'b' (Barnard), 'abell' (Abell planetary nebulae).
   // kind: 'galaxy', 'cluster', 'nebula', 'planetary' or 'dark'.
   function targetGroups(t) {
+    if (t.quasar) return { cat: 'qso', kind: 'quasar' };
     const label = t.label || t.name || '', type = t.type || '';
     const cat = !t.extra ? 'core' : /^Sh2-/.test(label) ? 'sh2' : /^B \d/.test(label) ? 'b' : /^Abell /.test(label) ? 'abell' : 'ngc';
     const kind = /galax/.test(type) ? 'galaxy' : /planetary/.test(type) ? 'planetary' : /dark/.test(type) ? 'dark'
@@ -1367,11 +1368,25 @@
   function targetShown(t, f) {
     if (!f) return true;
     const g = t._grp || (t._grp = targetGroups(t));
+    // Quasars have their own switch and brightness limit
+    if (g.cat === 'qso') return f.cat.qso !== false && !(f.qmag && t.mag > f.qmag);
     if (f.cat && f.cat[g.cat] === false) return false;
     if (f.kind && f.kind[g.kind] === false) return false;
     if (f.mag && t.mag !== null && t.mag !== undefined && t.mag > f.mag) return false;
     if (f.size && t.maj * 60 < f.size) return false;
     return true;
+  }
+  // The brightest quasars (rows of quasars.js) as targets: points, with a small picture around them.
+  function quasarTargets(rows) {
+    return (rows || []).map(([name, ra, dec, mag, z]) => ({ label: name, name: `${name} (quasar)`, ra, dec, maj: 0.004, min: 0.004, pa: 0,
+      type: 'quasar', mag, z, quasar: true, survey: dec > -29 ? 'p' : 'd', fov: 0.25 }));
+  }
+  // How long ago the light we see left an object at redshift z, in billions of years (flat universe, H0 70, matter 0.3).
+  function lookbackGyr(z) {
+    const H0 = 70 / 977.8, om = 0.3, ol = 0.7, n = 400; // H0 in 1/Gyr
+    let s = 0;
+    for (let i = 0; i < n; i++) { const zz = (i + 0.5) * z / n; s += 1 / ((1 + zz) * Math.sqrt(om * (1 + zz) ** 3 + ol)); }
+    return s * z / n / H0;
   }
   // The All you can eat pack's objects (rows of extra.js) as targets, leaving out any the list already has by name.
   function extraTargets(rows, have) {
@@ -1584,7 +1599,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
     weatherUrl, parseWeather, rateHour, rateNight,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf,
   };

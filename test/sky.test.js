@@ -488,4 +488,18 @@ ok('quasars: brightest list, their own switch, redshift and light travel time', 
   assert.strictEqual(Q.filter((x) => S.targetShown(x, Object.assign({}, f, { qmag: 14 }))).length, Q.filter((x) => x.mag <= 14).length, 'own brightness limit');
   assert(/PanSTARRS/.test(S.targetImage(q).url) && S.targetImage(q).fov === 0.25, 'close-up Pan-STARRS picture');
 });
+ok('Wikipedia: likely article titles for every catalogue', () => {
+  const EXTRA = require(path.join(__dirname, '..', 'extra.js')), QSO = require(path.join(__dirname, '..', 'quasars.js'));
+  const T = S.allTargets(DATA.messier, DATA.catalog), all = T.concat(S.extraTargets(EXTRA, T), S.quasarTargets(QSO));
+  const c = (re) => { const t = all.find((x) => re.test(x.label)); return S.wikiCandidates(t.name, t); };
+  const titles = (re) => c(re).map((x) => x.title);
+  assert.deepStrictEqual(titles(/^Sh2-129/).slice(0, 2), ['Flying Bat Nebula', 'Sh2-129']);
+  assert(titles(/^Sh2-1$/).includes('Sh2-1') && titles(/^Sh2-1$/).includes('Sharpless 2-1'));
+  assert.strictEqual(titles(/^B 33\b/)[0], 'Horsehead Nebula');
+  assert.deepStrictEqual(c(/^Abell 39/), [{ title: 'Abell 39', need: 'nebula' }], 'Abell PN must be a nebula, not a galaxy cluster');
+  assert.strictEqual(titles(/^3C 273/)[0], '3C 273');
+  assert.strictEqual(titles(/Andromeda/)[0], 'Messier 31');
+  assert(titles(/Horsehead & Flame/).includes('Barnard 33'), 'curated other names are used');
+  assert(all.every((t) => S.wikiCandidates(t.name, t).length), 'every target has a title to try');
+});
 console.log(`\n${n} tests passed`);

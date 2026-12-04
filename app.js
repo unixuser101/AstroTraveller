@@ -1543,13 +1543,36 @@
     m = n.match(/\bC ?(\d+)\b/); if (m) return 'Caldwell ' + m[1];
     return n.replace(/\s*\(.*\)\s*$/, '') || null;
   }
-  function openWiki(q, title) {
-    const url = 'https://en.m.wikipedia.org/w/index.php?search=' + encodeURIComponent(q) + '&title=Special:Search&go=Go';
+  // Open Wikipedia. For deep-sky objects (cands from Sky.wikiCandidates) ask Wikipedia which of the likely titles has a
+  // real article (following redirects, skipping disambiguation pages) and open that one; otherwise fall back to a search.
+  let wikiSeq = 0;
+  async function openWiki(q, title, cands) {
+    const seq = ++wikiSeq, show = (url) => {
+      if (seq !== wikiSeq) return;
+      $('wikiFrame').src = navigator.onLine === false ? 'about:blank' : url;
+      $('wikiExt').href = url.replace('en.m.', 'en.');
+    };
     $('wikiTitle').textContent = title || q;
-    $('wikiFrame').src = navigator.onLine === false ? 'about:blank' : url;
     $('wikiOff').hidden = navigator.onLine !== false;
-    $('wikiExt').href = url.replace('en.m.', 'en.');
     $('wikiPanel').hidden = false;
+    const search = 'https://en.m.wikipedia.org/w/index.php?search=' + encodeURIComponent(q) + '&title=Special:Search&go=Go';
+    if (!cands || !cands.length || navigator.onLine === false) { show(search); return; }
+    $('wikiFrame').src = 'about:blank';
+    try {
+      const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 5000);
+      const api = 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=description%7Cpageprops&ppprop=disambiguation&titles=' +
+        encodeURIComponent(cands.slice(0, 40).map((c) => c.title).join('|'));
+      const j = await (await fetch(api, { signal: ctrl.signal })).json(); clearTimeout(timer);
+      const qy = j.query || {}, hop = (list, x) => ((list || []).find((r) => r.from === x) || {}).to || x;
+      const pages = new Map((qy.pages || []).map((p) => [p.title, p]));
+      for (const c of cands) {
+        const p = pages.get(hop(qy.redirects, hop(qy.normalized, c.title)));
+        if (!p || p.missing || p.invalid || (p.pageprops && 'disambiguation' in p.pageprops)) continue;
+        if (c.need && !new RegExp(c.need, 'i').test((p.description || '') + ' ' + p.title)) continue;
+        show('https://en.m.wikipedia.org/wiki/' + encodeURIComponent(p.title.replace(/ /g, '_'))); return;
+      }
+    } catch (e) { /* offline or slow: search instead */ }
+    show(search);
   }
   $('wikiClose').onclick = () => { $('wikiPanel').hidden = true; $('wikiFrame').src = 'about:blank'; };
 
@@ -1997,7 +2020,7 @@
       document.querySelectorAll('#hint .moonChip').forEach((b) => { b.onclick = () => { document.querySelectorAll('#hint .moonChip').forEach((x) => x.classList.toggle('on', x === b)); showMoonInfo(b.dataset.m, pp.v.name, ''); }; });
     }
     $('hintClose').onclick = () => { closePopup(); selected = null; dirty = true; };
-    if ($('wikiBtn')) $('wikiBtn').onclick = () => openWiki(wq, best.name);
+    if ($('wikiBtn')) $('wikiBtn').onclick = () => openWiki(wq, best.name, best.kind === 'dso' || best.kind === 'search' ? Sky.wikiCandidates(best.name, tgt || (best.t && best.t)) : null);
     if ($('hintPlan')) $('hintPlan').onclick = backToPlan;
     if ($('jplBtn')) $('jplBtn').onclick = () => window.open('https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=' + encodeURIComponent(best.comet.desig), '_blank', 'noopener');
     if ($('atBtn')) $('atBtn').onclick = () => {
@@ -2228,7 +2251,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.24 (4 Dec 2026: the 258 brightest quasars, with their own switch in Layers)';
+  const APP_VERSION = '2.25 (4 Dec 2026: Wikipedia opens the object\'s own article for Sharpless, Barnard, Abell, quasars and more)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

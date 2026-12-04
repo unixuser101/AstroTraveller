@@ -9,6 +9,8 @@ const Sky = require(path.join(__dirname, '..', 'sky.js'));
 const LIMIT = 12, NEO_LIMIT = 15, MAX = 150, MAX_NEO = 25;
 // The IAU's dwarf planets, kept whatever their brightness (SBDB primary designations)
 const DWARF = { 1: 'Ceres', 134340: 'Pluto', 136108: 'Haumea', 136199: 'Eris', 136472: 'Makemake' };
+// Sizes (km) where the database has none: Pluto and Eris from New Horizons and occultations, Haumea's mean, Makemake
+const SIZE = { 134340: 2377, 136199: 2326, 136108: 1560, 136472: 1430 };
 const CLASS = { MBA: 'main belt', IMB: 'inner main belt', OMB: 'outer main belt', MCA: 'Mars-crosser', APO: 'near-Earth (Apollo)', ATE: 'near-Earth (Aten)',
   AMO: 'near-Earth (Amor)', IEO: 'near-Earth (Atira)', TJN: 'Jupiter trojan', CEN: 'centaur', TNO: 'trans-Neptunian', AST: 'asteroid', HYA: 'hyperbolic' };
 
@@ -48,7 +50,7 @@ const r = (x, k) => (x === null || !isFinite(x) ? null : +x.toFixed(k));
 const list = keep.map(({ o, m, best, at, neo, dwarf, n, nm, desig }) => {
   const x = { name: n ? (nm ? `${n} ${nm}` : `(${n}) ${desig}`) : desig, short: nm || desig, num: n, desig, kind: dwarf ? 'dwarf' : neo ? 'neo' : 'asteroid',
     cls: CLASS[o.class] || o.class || null, q: r(m.q, 7), e: r(m.e, 7), w: r(m.w, 5), N: r(m.N, 5), i: r(m.i, 5), T: r(m.T, 5), H: r(m.H, 2), G: r(m.G, 2),
-    diam: r(num(o.diameter), 1), peak: r(best, 1), peakAt: at.toISOString().slice(0, 10) };
+    diam: r(num(o.diameter) || SIZE[o.pdes] || null, 1), peak: r(best, 1), peakAt: at.toISOString().slice(0, 10) };
   if (o.pha === 'Y') x.pha = true;
   for (const k of Object.keys(x)) if (x[k] === null) delete x[k];
   return x;

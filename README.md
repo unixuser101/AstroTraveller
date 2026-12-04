@@ -39,7 +39,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 ## Features
 
 ### The sky
-- **Live sky** with the Milky Way, stars, constellation lines and names, planets, the Moon with its real phase, comets and about 500 imaging targets (about 2,500 with the All you can eat download). Everything is placed for your position and time.
+- **Live sky** with the Milky Way, stars, constellation lines and names, planets, the Moon with its real phase, comets, minor planets and about 500 imaging targets (about 2,500 with the All you can eat download). Everything is placed for your position and time.
 - **N / E / S / W** views with the horizon near the bottom. Drag to look around and pinch to zoom.
 - **Follow**: hold the phone up and the view follows it, using the compass and tilt sensors. Magnetic declination is corrected with the built-in World Magnetic Model. **Line up on this** fixes any leftover compass error using a bright object.
 - **Top bar**: where you are and the date and time. **⌂ Home** returns to here and now from a planned night or a shifted time. **Red** switches on night-vision mode and **Hide** clears the screen so it is all sky.
@@ -47,6 +47,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **Layers** turn each kind of object on or off. Your choices are remembered.
 - **Which targets on the sky** (in Layers): switch imaging targets on or off by catalogue (built-in targets, more NGC/IC, Sharpless, Barnard, Abell) and by kind (galaxies, star clusters, nebulae, planetary nebulae, dark nebulae), and hide those fainter or smaller than a limit. It shows how many are left on the sky. Search, Tonight and the shooting plans still use every target.
 - **Quasars**: the 258 brightest quasars (to magnitude 16, led by 3C 273) are drawn in pink, with their own switch and brightness limit in Layers. Tap one for its redshift and how many billion years its light has travelled. Its info box links to SIMBAD and NED (searched at its position), plus Wikipedia when it has an article. They are not put into Tonight or the shooting plans.
+- **Minor planets and asteroids**: the dwarf planets (Ceres, Pluto, Eris, Haumea, Makemake), the asteroids that get brighter than magnitude 12 in the coming year (Vesta, Pallas, Juno, Hygiea, Hebe, Iris…) and near-Earth asteroids passing close enough to reach magnitude 15, about 170 in all, drawn as orange points. In Layers they have their own switch, a brightness limit (magnitude 12 by default), a switch to always show the dwarf planets however faint, and one for near-Earth asteroids. Tap one for its kind, brightness, distance, size and how fast it moves against the stars, with links to JPL's Small-Body Database and the Minor Planet Center (plus Wikipedia when it has an article). Search finds them by name or number, or type *asteroid*, *dwarf* or *NEO* for the list.
 
 ### Tap anything
 - **Planets**: a close-up drawn from real surface maps, at the right phase, tilt and orientation. Jupiter shows its four big moons and Saturn its rings and eight main moons where they are now; tap a moon for facts. Mars, Uranus and Neptune list their moons with links.
@@ -63,7 +64,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **Sky now**: the site's darkness plus twilight and moonlight. This sets the faintest stars drawn, how much Milky Way you see and which showpieces should be visible (solid outline = visible, dashed = needs a darker sky). See [How the Bortle estimate works](#how-the-bortle-estimate-works).
 
 ### Tonight
-- When it is properly dark, the Moon's phase and rise and set times, where the Milky Way is, and which planets, comets and naked-eye showpieces are up. Tap any of them to see it in the sky.
+- When it is properly dark, the Moon's phase and rise and set times, where the Milky Way is, and which planets, comets, minor planets and naked-eye showpieces are up. Tap any of them to see it in the sky.
 - **Clear sky forecast**, like Clear Outside: an hour-by-hour table until sunrise. It shows a clear, partly or cloudy rating, low, mid and high cloud, chance of rain, dew or fog risk and wind, with a one-line verdict ("Mostly clear", "Partly clear: clearest 22:00–02:00"). The data is from Open-Meteo, and the last forecast is kept for offline use.
 - **Best targets tonight**, ranked for your darkness, the Moon and your telescope.
 
@@ -94,15 +95,15 @@ Choose **＋ Add my own telescope…** in Layers to add your own rig: a name, ap
 - **Imaging targets**: about 500 of the best: all Messier and Caldwell objects, the best-rated larger OpenNGC objects, and about 40 big northern and southern favourites (Heart, Soul, California, Horsehead, Rosette, Veil, North America, Omega Centauri, Carina, Running Chicken, Magellanic Clouds…). Each is outlined at true size and angle.
 - **Target pictures**: a real survey photo (Digitized Sky Survey colour, via CDS hips2fits) under each outline. Before a trip, download a pack in Layers to keep them offline: **Small** (141 pictures: Messier objects and the big favourites), **Medium** (all 513 targets) or **Large** (all 513 at 1024 px, sharper when zoomed in). At the bottom, **All you can eat** (2,007 pictures at 1024 px, as sharp as Large; about 294 MB) adds 2,007 more objects to the catalogue: the brighter NGC/IC galaxies (to magnitude 12), globular and open clusters, planetary and bright nebulae from OpenNGC, every Sharpless HII region, every Barnard dark nebula and every Abell planetary nebula. They join the sky, search, Best targets tonight and the shooting plans as soon as the download starts. Compact northern objects get sharper Pan-STARRS pictures; big nebulae, dark clouds and the far south use the Digitized Sky Survey. Each shows its download size first (an estimate, replaced by the real average once the phone has downloaded some), and once saved it gets a green tick and its button greys out.
 - **Thumbnails** of each target in **Best targets tonight**, the shooting plans and the info box. These are the same survey pictures, kept for offline use. **Long-press any picture** to use your own photo, picked from your gallery, files or downloads. Your photo is kept on the phone and shown wherever that object appears, and you can go back to the survey picture at any time. The sky overlay keeps the survey picture, because that one is lined up north-up at true size.
-- **Find**: search about 2,700 objects by name or catalogue number (M 31, NGC 7000, IC 434, C 14, Sh2-…, B 33, Mel 111), plus stars, planets, constellations and comets.
+- **Find**: search about 2,700 objects by name or catalogue number (M 31, NGC 7000, IC 434, C 14, Sh2-…, B 33, Mel 111), plus stars, planets, constellations, comets and minor planets.
 
 Fields of view come from focal length and sensor size where those are published. Otherwise they are split from the published diagonal assuming a 16:9 frame. The telephoto figures agree with the makers' to within about 0.05°; the wide-angle ones are less certain.
 
 ### Plan ahead
 - **Plan** any place and dates (1 to 30 nights). Search for a place by name, type its coordinates, or **import a trip from a calendar file (.ics)** and plan every stop. Times are shown in the place's own time zone.
-- **Each night**: darkness, Moon phase and hours of moonless dark, Milky Way core times, planets and comets. The **cloud forecast** (☀ ⛅ ☁, up to 16 days ahead) appears for each night. Gold bars mark the best nights.
+- **Each night**: darkness, Moon phase and hours of moonless dark, Milky Way core times, planets, comets and minor planets. The **cloud forecast** (☀ ⛅ ☁, up to 16 days ahead) appears for each night. Gold bars mark the best nights.
 - **Shooting plan** for the chosen telescope. The night is split into slots with a target each, plus filter (Duo-Band or none), exposure and gain, target altitude and direction, and backups for when trees or hills block part of the sky. Targets can be stacked over several nights, and **Only targets I can't get at home** picks things that never rise, or stay low, where you live.
-- **Tap anything in a plan**, whether a shooting slot, backup, planet or comet, to see it in that night's sky at that time. **◂ Back to plan** returns you to the plan.
+- **Tap anything in a plan**, whether a shooting slot, backup, planet, comet or asteroid, to see it in that night's sky at that time. **◂ Back to plan** returns you to the plan.
 - **My plans**: save plans and pick them again later, for example a 20-night trip across several places. Saved trips in the next 16 days show how many nights look clear.
 - **Example trip**: a built-in San Blas Islands, Panama shooting list (17–21 Dec 2026) that shows what a full plan looks like.
 
@@ -131,6 +132,7 @@ Every push to `main` builds an Android app with GitHub Actions (`.github/workflo
 ## Credits and licences
 
 - Comet orbits: [Minor Planet Center](https://www.minorplanetcenter.net/iau/MPCORB/CometEls.txt), refreshed weekly into `comets.json` by the "Update comets" GitHub workflow (`tools/build_comets.js`).
+- Minor planet orbits: [JPL Small-Body Database](https://ssd.jpl.nasa.gov/tools/sbdb_query.html) (NASA/JPL-Caltech), refreshed weekly into `asteroids.json` by the "Update asteroids" GitHub workflow (`tools/build_asteroids.js`). Positions are worked out from the osculating elements (Pluto from Astronomy Engine) and brightness from the IAU H, G system.
 - Cloud forecast: [Open-Meteo](https://open-meteo.com/) (free, no key; data CC BY 4.0).
 - Planet surface maps in `planets/`: [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), based on NASA imagery; resized. The Moon map (`planets/moon.jpg`): NASA's Scientific Visualization Studio, CGI Moon Kit, from Lunar Reconnaissance Orbiter LROC images (public domain); resized.
 

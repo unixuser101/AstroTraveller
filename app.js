@@ -29,7 +29,7 @@
     scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz', mosaic: false, mosaicMax: 'auto', startAsk: true, plan: null, rigs: [],
     coords: { j2000: true, jnow: false, altaz: true, gal: false, ecl: false, fmt: 'sex' },
     // Which imaging targets are drawn on the sky (Layers › Which targets on the sky)
-    tfilt: { qmag: 0, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
+    tfilt: { qmag: 0, amag: 12, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true, ast: true, dwarf: true, neo: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
   S.layers = Object.assign({}, DEFAULTS.layers, S.layers);
@@ -303,6 +303,51 @@
   }
   loadComets();
 
+  // ---------- minor planets: asteroids.json (dwarf planets and bright asteroids, refreshed weekly from JPL's Small-Body Database) ----------
+  let astList = [], astViews = [], astKey = '';
+  function loadAsteroids() {
+    if (typeof fetch !== 'function') return;
+    fetch('asteroids.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j || !Array.isArray(j.list)) return;
+      astList = j.list.filter((a) => isFinite(a.q) && isFinite(a.e) && isFinite(a.T) && isFinite(a.H)); astList.updated = j.updated; astKey = ''; recompute(true); renderTargetFilter();
+    }).catch(() => { /* offline and never loaded: no asteroids */ });
+  }
+  function astViewsAt(d) {
+    const ev = Astronomy.HelioVector('Earth', d), E = [ev.x, ev.y, ev.z], out = [];
+    for (const a of astList) { try { out.push(Object.assign({ a, name: a.name, short: a.short || a.name, desig: Sky.asteroidDesig(a) }, Sky.asteroidView(a, d, E))); } catch (e) { /* skip */ } }
+    return out.sort((x, y) => x.mag - y.mag);
+  }
+  function updateAsteroids(d) {
+    const k = Math.floor(d.getTime() / 600e3) + ':' + astList.length;
+    if (k === astKey) return;
+    astKey = k; astViews = astViewsAt(d);
+  }
+  // Which minor planets are drawn (Layers › Which targets on the sky): the dwarf planets always if chosen, near-Earth
+  // asteroids by their own switch, and all of them down to the brightness limit.
+  function astShown(av) {
+    const c = S.tfilt.cat;
+    if (c.ast === false) return false;
+    if (av.a.kind === 'neo' && c.neo === false) return false;
+    if (av.a.kind === 'dwarf' && c.dwarf !== false) return true;
+    return av.mag <= (+S.tfilt.amag || 99);
+  }
+  const astKind = (a) => (a.kind === 'dwarf' ? 'Dwarf planet' : a.kind === 'neo' ? `Near-Earth asteroid${a.cls && /\(/.test(a.cls) ? ' ' + a.cls.replace(/^.*\(/, '(') : ''}${a.pha ? ', potentially hazardous' : ''}` : `Asteroid${a.cls ? ', ' + a.cls : ''}`);
+  // Minor planets worth a look during a night (Tonight panel, planned nights): those bright enough for binoculars or
+  // your telescope, plus the dwarf planets with a telescope.
+  function asteroidsNightHtml(lat, lon, from, to, T) {
+    if (!astList.length) return '';
+    const lim = currentScope() ? 12 : 10, mid = new Date((from + to) / 2), rows = [];
+    for (const av of astViewsAt(mid)) {
+      if (!(av.mag <= lim || (av.a.kind === 'dwarf' && currentScope() && av.mag <= 15.5))) continue;
+      const up = cometUp(av, lat, lon, from, to);
+      rows.push({ m: av.mag, html: `<li${up ? ` data-go="asteroid" data-name="${esc(av.name)}" data-at="${up.best.at.getTime()}" style="cursor:pointer"` : ''}><b>${esc(av.name)}</b> (${av.a.kind === 'dwarf' ? 'dwarf planet' : av.a.kind === 'neo' ? 'near-Earth asteroid' : 'asteroid'}): ${cometEye(av.mag)}. ${up ? `Up ${T(up.from)}–${T(up.to)}, highest ${Math.round(up.best.alt)}° in the ${compass(up.best.az)} at ${T(up.best.at)}${goMark}` : 'Not 10° up in darkness this night'}.</li>` });
+    }
+    const upFirst = rows.filter((r) => /data-go/.test(r.html)).concat(rows.filter((r) => !/data-go/.test(r.html)));
+    return '<h3>Minor planets</h3>' + (rows.length ? '<ul class="vis">' + upFirst.slice(0, 8).map((r) => r.html).join('') + '</ul><p class="small">Asteroids look like stars: they show up by moving against the stars from night to night, or within an hour for near-Earth ones.</p>'
+      : `<p class="small">No asteroids brighter than magnitude ${lim} this night.</p>`);
+  }
+  loadAsteroids();
+
   function recompute(force) {
     const L = loc();
     if (!L) { M = null; draw(); renderStatus(); return; }
@@ -312,6 +357,7 @@
     M = Sky.eqjToEnu(d, L.lat, L.lon, L.alt);
     bodies = Sky.solarSystem(d, L.lat, L.lon, L.alt);
     try { updateComets(d); } catch (e) { cometViews = []; }
+    try { updateAsteroids(d); } catch (e) { astViews = []; }
     const est = Sky.estimateBortle(L.lat, L.lon, SKYDATA.cities);
     site = S.bortleManual && !planView ? { manual: true, bortle: +S.bortleValue, sqm: Sky.bortleToSqm(+S.bortleValue), est } : Object.assign({ manual: false, est }, est);
     const moon = bodies.find((b) => b.kind === 'moon'), sun = bodies.find((b) => b.kind === 'sun');
@@ -554,6 +600,22 @@
         ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(p.x, p.y, hw * 1.6, 0, 2 * Math.PI); ctx.fill();
         softLabel(`☄ ${cv.short}`, p.x - dx * 10 * DPR + 8 * DPR, p.y - dy * 10 * DPR + 4 * DPR, '#a8ecff', 'bold ' + fs(12), 8);
         hits.push({ x: p.x, y: p.y, r: 26 * DPR, kind: 'comet', name: cv.name, comet: cv, v, exact: true });
+      }
+    }
+
+    // minor planets: small orange points; names on the bright ones (all of them once zoomed in or with a telescope)
+    if (S.tfilt.cat.ast !== false) {
+      const zoomed = S.scope || S.fov <= 40;
+      for (const av of astViews) {
+        if (!astShown(av) && !(selected && selected.name === av.name)) continue;
+        const v = enu(av.v); if (v[2] < -0.005) continue;
+        const p = P(v); if (!onScreen(p, 30)) continue;
+        const r = clamp(1.6 + (11 - av.mag) * 0.35, 1.6, 3.6) * DPR, dwarf = av.a.kind === 'dwarf';
+        ctx.fillStyle = 'rgba(255,176,112,0.95)'; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 2 * Math.PI); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,176,112,0.55)'; ctx.lineWidth = 1 * DPR;
+        ctx.beginPath(); ctx.moveTo(p.x, p.y - r - 5 * DPR); ctx.lineTo(p.x + r + 5 * DPR, p.y); ctx.lineTo(p.x, p.y + r + 5 * DPR); ctx.lineTo(p.x - r - 5 * DPR, p.y); ctx.closePath(); ctx.stroke();
+        if (zoomed || dwarf || av.mag <= 9) softLabel(av.short, p.x + r + 7 * DPR, p.y + 4 * DPR, 'rgba(255,190,130,0.9)', (dwarf ? 'bold ' : '') + fs(11), dwarf ? 7 : 4);
+        hits.push({ x: p.x, y: p.y, r: 24 * DPR, kind: 'asteroid', name: av.name, asteroid: av, v, exact: true });
       }
     }
 
@@ -942,7 +1004,7 @@
       openSheet(null);
       // a comet or planet that is down now: show it when it is up tonight
       recompute(true);
-      const cv = kind === 'comet' && cometViews.find((x) => x.name === name);
+      const cv = kind === 'comet' ? cometViews.find((x) => x.name === name) : kind === 'asteroid' && astViews.find((x) => x.name === name);
       if (at && cv && Sky.enuToAzAlt(Sky.mulMV(M, cv.v)).alt < 10) { tOffsetH = Math.round((at - Date.now()) / 3600e3 * 4) / 4; recompute(true); }
     }
     if (kind === 'planet' || kind === 'moon') {
@@ -951,6 +1013,9 @@
     } else if (kind === 'comet') {
       const cv = cometViews.find((x) => x.name === name); if (!cv) return;
       goTo({ name, v: cv.v }, { kind: 'comet', comet: cv });
+    } else if (kind === 'asteroid') {
+      const av = astViews.find((x) => x.name === name); if (!av) return;
+      goTo({ name, v: av.v }, { kind: 'asteroid', asteroid: av });
     } else if (kind === 'dso') {
       const o = dsos.find((x) => x.name === name); if (!o) return;
       goTo({ name: o.name, v: o.v }, { kind: 'dso', target: false, need: o.need, visible: !!eff && eff.bortle <= o.need });
@@ -1307,7 +1372,7 @@
     h += `<p>Moon: ${n.moonPhase}, ${Math.round(n.moonFrac * 100)}% lit. ${[mr ? ['rises', mr] : null, ms ? ['sets', ms] : null].filter(Boolean).sort((a, b) => a[1] - b[1]).map((x) => `${x[0] === 'rises' ? 'Rises' : 'Sets'} ${fmtDay(x[1], tz)} ${T(x[1])}`).join(', ')}. <span class="${nightGrade(n)}">${hrs(n.moonFreeH)} of darkness without the Moon.</span></p>`;
     h += n.core.hours ? `<p>Milky Way core: above 15° from ${T(n.core.from)} to ${T(n.core.to)}, highest ${Math.round(n.core.bestAlt)}° at ${T(n.core.best)}; ${hrs(n.core.moonFree)} of that with no Moon.</p>` : '<p>Milky Way core: not up in darkness this night.</p>';
     h += n.planets.length ? '<p>Planets (10° or more up after sunset/before sunrise). Tap one to see it in the sky:</p><ul class="vis">' + n.planets.map((q) => `<li data-go="planet" data-name="${q.name}" data-at="${q.at.getTime()}" style="cursor:pointer"><b>${q.name}</b>: ${q.to - q.from < 30 * 60e3 ? 'around ' + T(q.from) : T(q.from) + ' to ' + T(q.to)}, highest ${Math.round(q.maxAlt)}° at ${T(q.at)}${goMark}</li>`).join('') + '</ul>' : '<p>No planets well placed.</p>';
-    { const [a, b] = nightWindow(n); h += cometsNightHtml(p.lat, p.lon, a, b, T); }
+    { const [a, b] = nightWindow(n); h += cometsNightHtml(p.lat, p.lon, a, b, T) + asteroidsNightHtml(p.lat, p.lon, a, b, T); }
     const at = n.darkStart || n.sunset || n.noon;
     h += `<button id="planShow" style="width:100%;padding:12px;margin:6px 0">Show this sky (${T(at)})</button>`;
     if (n.core.hours) h += `<button id="planShowCore" style="width:100%;padding:12px;margin:0 0 6px">Show the Milky Way core (${T(n.core.best)})</button>`;
@@ -1407,11 +1472,15 @@
       <h3>Quasars</h3><p class="small">The ${nQso} brightest quasars (to magnitude 16), drawn in pink: the cores of galaxies billions of light years away, powered by giant black holes. 3C 273 (magnitude 12.9) is the brightest; tap one for its redshift and how long its light has travelled.</p>
       <div class="toggles">${box('cat', 'qso', 'Show quasars')}</div>
       <div class="row"><span>Quasars brighter than</span><select id="tfQmag" style="width:auto">${[[0, 'mag 16 (all)'], [15, 'mag 15'], [14.5, 'mag 14.5'], [14, 'mag 14']].map(([v, t]) => `<option value="${v}"${+f.qmag === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
-      <p class="small">Showing <b>${shown.toLocaleString('en')}</b> of ${targets.length.toLocaleString('en')} targets on the sky. Search, Tonight and the shooting plans still use them all. Nebulae and dark clouds with no known brightness are kept by the brightness limit.</p>`;
+      <p class="small">Showing <b>${shown.toLocaleString('en')}</b> of ${targets.length.toLocaleString('en')} targets on the sky. Search, Tonight and the shooting plans still use them all. Nebulae and dark clouds with no known brightness are kept by the brightness limit.</p>
+      <h3>Minor planets and asteroids</h3><p class="small">${astList.length ? `${astList.length} dwarf planets and asteroids, drawn as orange points: Ceres, Pluto and the other dwarf planets, the asteroids that get brighter than magnitude 12 in the coming year (Vesta, Pallas, Juno, Hygiea…), and near-Earth asteroids passing close enough to reach magnitude 15. ${astViews.filter(astShown).length} of them are shown now. Tap one for its distance, size and how fast it moves, with links to JPL's Small-Body Database. Orbits from JPL, updated ${astList.updated || 'weekly'}.` : 'The list of minor planets loads the first time the app is online.'}</p>
+      <div class="toggles">${box('cat', 'ast', 'Show minor planets')}${box('cat', 'dwarf', 'Always show the dwarf planets, however faint')}${box('cat', 'neo', 'Near-Earth asteroids')}</div>
+      <div class="row"><span>Minor planets brighter than</span><select id="tfAmag" style="width:auto">${[[0, 'Show all'], [14, 'mag 14'], [13, 'mag 13'], [12, 'mag 12'], [11, 'mag 11'], [10, 'mag 10'], [9, 'mag 9'], [8, 'mag 8']].map(([v, t]) => `<option value="${v}"${+f.amag === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
     $('tfilt').querySelectorAll('[data-tf]').forEach((el) => { el.onchange = () => { f[el.dataset.tf][el.dataset.k] = el.checked; save(); dirty = true; renderTargetFilter(); }; });
     $('tfMag').onchange = () => { f.mag = +$('tfMag').value; save(); dirty = true; renderTargetFilter(); };
     $('tfSize').onchange = () => { f.size = +$('tfSize').value; save(); dirty = true; renderTargetFilter(); };
     $('tfQmag').onchange = () => { f.qmag = +$('tfQmag').value; save(); dirty = true; renderTargetFilter(); };
+    $('tfAmag').onchange = () => { f.amag = +$('tfAmag').value; save(); dirty = true; renderTargetFilter(); };
   }
   renderTargetFilter();
   $('limitStars').checked = !!S.limitStars;
@@ -1466,7 +1535,7 @@
       const up = b.alt > 0, seen = b.mag <= eff.nelm;
       return `<li${up ? ` data-go="planet" data-name="${b.name}" style="cursor:pointer"` : ''}><b>${b.name}</b> (mag ${b.mag.toFixed(1)}): ${up ? where(b) + (seen ? '' : ', too faint to see by eye') + goMark : 'below the horizon'}</li>`;
     }).join('') + '</ul>');
-    if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(cometsNightHtml(L.lat, L.lon, a, b, fmtT)); }
+    if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(cometsNightHtml(L.lat, L.lon, a, b, fmtT), asteroidsNightHtml(L.lat, L.lon, a, b, fmtT)); }
     // showpieces
     const dsoNow = dsos.map((o) => ({ o, a: Sky.enuToAzAlt(Sky.mulMV(M, o.v)) })).filter((x) => x.a.alt > 15);
     const seen = dsoNow.filter((x) => eff.bortle <= x.o.need), notSeen = dsoNow.filter((x) => eff.bortle > x.o.need);
@@ -1538,6 +1607,7 @@
     if (b.kind === 'pole') return 'Celestial pole';
     if (b.kind === 'con') return n + ' (constellation)';
     if (b.kind === 'comet') return n;
+    if (b.kind === 'asteroid') return b.asteroid ? b.asteroid.short : n;
     let m = n.match(/\bM ?(\d+)\b/); if (m) return 'Messier ' + m[1];
     m = n.match(/\b(NGC|IC) ?(\d+)\b/); if (m) return m[1] + ' ' + m[2];
     m = n.match(/\bC ?(\d+)\b/); if (m) return 'Caldwell ' + m[1];
@@ -1840,9 +1910,14 @@
     for (const [i, nm] of SKYDATA.starNames) if (Sky.normName(nm).startsWith(nq)) extra.push({ star: i, name: nm });
     for (const c of constNames) if (Sky.normName(c.name).startsWith(nq)) extra.push({ con: c });
     if (nq.length >= 2 || /^comet/.test(nq)) for (const cv of cometViews) if (/^comet/.test(nq) || Sky.normName(cv.name).includes(nq)) extra.push({ comet: cv });
+    const anyAst = /^(asteroid|minor|dwarf)/.test(nq), neoQ = /^(neo|near)/.test(nq);
+    if (nq.length >= 2 || /^\d/.test(nq)) for (const av of astViews) {
+      const k = av.a.kind;
+      if (anyAst ? (!/^dwarf/.test(nq) || k === 'dwarf') : neoQ ? k === 'neo' : av.name.split(/[\s()]+/).concat(av.desig, av.short).some((w) => w && Sky.normName(w).startsWith(nq)) || (nq.length >= 3 && Sky.normName(av.name).includes(nq))) extra.push({ ast: av });
+    }
     const rows = extra.slice(0, 8).map((x, i) => {
-      const nm = x.comet ? x.comet.name : x.body ? x.body.name : x.star !== undefined ? x.name : x.con.name;
-      const what = x.comet ? `Comet${x.comet.mag !== null ? ', mag ' + x.comet.mag.toFixed(1) : ''}` : x.body ? (x.body.kind === 'moon' ? 'Moon' : 'Planet') : x.star !== undefined ? 'Star' : 'Constellation';
+      const nm = x.ast ? x.ast.name : x.comet ? x.comet.name : x.body ? x.body.name : x.star !== undefined ? x.name : x.con.name;
+      const what = x.ast ? `${astKind(x.ast.a)}, mag ${x.ast.mag.toFixed(1)}` : x.comet ? `Comet${x.comet.mag !== null ? ', mag ' + x.comet.mag.toFixed(1) : ''}` : x.body ? (x.body.kind === 'moon' ? 'Moon' : 'Planet') : x.star !== undefined ? 'Star' : 'Constellation';
       return `<li data-x="${i}"><b>${esc(nm)}</b><span class="small"> ${what}</span></li>`;
     }).concat(res.map((r, i) => `<li data-r="${i}"><b>${esc(r.name)}</b>${r.hit ? ` <span class="small">(${esc(r.hit)})</span>` : ''}<br><span class="small">${esc(typeLabel(r.t.type))}${r.t.maj >= 0.01 ? ` · ${fmtSize(r.t.maj)}` : ''}${upNow(r.t)}</span></li>`));
     $('findList').innerHTML = rows.length ? rows.join('') : '<li class="small">Nothing found. Try a catalogue number like M 31, NGC 7000, IC 434 or C 14, or a name.</li>';
@@ -1851,6 +1926,7 @@
       li.onclick = () => {
         const x = extra[+li.dataset.x];
         if (x.comet) { goTo({ name: x.comet.name, v: x.comet.v }, { kind: 'comet', comet: x.comet }); return; }
+        if (x.ast) { goTo({ name: x.ast.name, v: x.ast.v }, { kind: 'asteroid', asteroid: x.ast }); return; }
         if (x.body) { const e = Sky.azAltToEnu(x.body.az, x.body.alt); goTo({ name: x.body.name, v: Sky.mulMtV(M, e) }, { kind: x.body.kind, mag: x.body.mag, body: x.body }); }
         else if (x.star !== undefined) goTo({ name: x.name, v: [starVec[x.star * 3], starVec[x.star * 3 + 1], starVec[x.star * 3 + 2]] }, { kind: 'star', mag: starMag[x.star] });
         else goTo({ name: x.con.name, v: x.con.v }, { kind: 'con' });
@@ -1966,12 +2042,32 @@
     const c = conByAbbr[constAbbr[bi]];
     return c ? { kind: 'con', name: c.name, ab: c.ab, v: Sky.mulMV(M, c.v) } : null;
   }
+  // What the info box says about a minor planet: what it is, how bright, how far, how big and how fast it moves.
+  function asteroidText(av) {
+    const a = av.a, AUKM = 149597870.7, d = av.delta * AUKM;
+    const dist = av.delta < 0.05 ? `${Math.round(d).toLocaleString('en')} km from Earth (${(d / 384400).toFixed(1)} times the Moon's distance)`
+      : av.delta < 5 ? `${(d / 1e6).toFixed(av.delta < 0.5 ? 1 : 0)} million km from Earth` : `${av.delta.toFixed(1)} AU from Earth (light takes ${(av.delta * 499 / 3600).toFixed(1)} hours)`;
+    const size = a.diam ? `About ${a.diam >= 100 ? Math.round(a.diam) : a.diam} km across` : `Roughly ${(() => { const km = 1329 / Math.sqrt(0.14) * Math.pow(10, -a.H / 5); return km < 1 ? Math.round(km * 1000 / 10) * 10 + ' m' : km.toFixed(1) + ' km'; })()} across (guessed from its brightness)`;
+    let rate = '';
+    try {
+      const t = now(), v2 = Sky.asteroidView(a, new Date(t.getTime() + 3600e3)), v1 = Sky.asteroidView(a, t);
+      const am = Math.acos(clamp(Sky.dot(v1.v, v2.v), -1, 1)) * R2D * 60;
+      rate = am >= 60 ? `${(am / 60).toFixed(1)}° an hour` : am >= 1 ? `${am.toFixed(1)}′ an hour` : `${(am * 60).toFixed(0)}″ an hour`;
+    } catch (e) { /* skip */ }
+    const pk = a.peak !== undefined && a.peakAt ? new Date(a.peakAt + 'T12:00:00Z') : null;
+    return `<br>${astKind(a)}: ${cometEye(av.mag)}` +
+      `<br>${dist}, ${av.r.toFixed(2)} AU from the Sun` +
+      `<br>${size}${a.H !== undefined ? ` (H ${a.H})` : ''}` +
+      (rate ? `<br>Moves ${rate} against the stars` : '') +
+      (pk ? `<br><span class="small">${pk < now() ? 'Was brightest' : 'Brightest in the coming year'}: about magnitude ${a.peak} around ${pk.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}.` +
+        `${a.kind === 'neo' && av.delta < 0.2 ? ' Near a close pass its position can be off by a few arcminutes or more: check JPL before imaging.' : ''}</span>` : '');
+  }
   // Info box for an object (a tap hit, or a search result). best.v is its ENU direction now.
   function showInfo(best, low) {
     const a = Sky.enuToAzAlt(best.v);
     const tgt = best.kind === 'dso' || best.kind === 'search' ? targetByName.get(best.name) : null;
     let txt = `<b>${best.name}</b>${tgt ? thumbHtml(tgt, 220).replace('class="thumb', 'class="thumb big') + '<span class="small">Long-press the picture to use your own photo</span>' : ''}<br>${Math.round(a.alt)}° up, bearing ${Math.round(a.az) % 360}° (${compass(a.az)})`;
-    if (best.mag !== undefined && best.kind !== 'dso' && best.kind !== 'comet') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
+    if (best.mag !== undefined && best.kind !== 'dso' && best.kind !== 'comet' && best.kind !== 'asteroid') txt += `<br>Magnitude ${best.mag.toFixed(1)}`;
     if (best.kind === 'comet' && best.comet) {
       const cv = best.comet, c = cv.c, Tp = new Date((c.T - 2440587.5) * 864e5);
       txt += `<br>Comet: ${cometEye(cv.mag)}` +
@@ -1979,6 +2075,8 @@
         `<br>${Tp < now() ? 'Was closest' : 'Closest'} to the Sun on ${Tp.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })} (${c.q.toFixed(2)} AU)` +
         (c.peak !== undefined && c.peakAt ? `<br><span class="small">Brightest about magnitude ${c.peak} around ${new Date(c.peakAt + 'T12:00:00Z').toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}. Comet forecasts are rough; the tail is drawn pointing away from the Sun.</span>` : '');
     }
+    const ast = best.kind === 'asteroid' && best.asteroid ? best.asteroid : null;
+    if (ast) txt += asteroidText(ast);
     const pp = best.kind === 'planet' ? planetPanel(best.name) : best.kind === 'moon' ? planetPanel('Moon') : null;
     if (pp) txt += pp.html;
     if (best.kind === 'moon' && !pp) txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
@@ -1998,17 +2096,22 @@
     }
     if (best.kind === 'dso' && tgt && tgt.quasar) txt += `<br>Quasar, magnitude ${(Math.round(tgt.mag * 10 + 1e-6) / 10).toFixed(1)}, redshift ${tgt.z.toFixed(3)}<br><span class="small">Its light set out about ${Sky.lookbackGyr(tgt.z).toFixed(1)} billion years ago. It shows as a faint star; the picture is ${Math.round(tgt.fov * 60)}′ across.</span>`;
     else if (best.kind === 'dso') txt += (best.target ? `<br>${best.type ? best.type[0].toUpperCase() + best.type.slice(1) + ', s' : 'S'}ize about ${fmtSize(best.maj)} × ${fmtSize(best.min)}` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
-    const vis = best.kind === 'dso' || best.kind === 'star' || best.kind === 'search' ? visibility(Sky.mulMtV(M, best.v)) : null;
+    const vis = best.kind === 'dso' || best.kind === 'star' || best.kind === 'search' || best.kind === 'asteroid' ? visibility(Sky.mulMtV(M, best.v)) : null;
     if (vis) txt += `<br>${vis.text}` + (vis.at ? `<br><button id="atBtn" style="margin-top:6px">Show the sky at ${fmtT(vis.at)}</button>` : '');
     if (currentScope() && best.kind !== 'star' && best.kind !== 'con') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     // Quasars: SIMBAD and NED (searched at its position) have the real data; Wikipedia only if it has an article.
     const qso = tgt && tgt.quasar ? tgt : null;
-    const wq = qso ? null : wikiQuery(best);
+    const wq = qso || ast ? null : wikiQuery(best);
     if (qso) {
       const simbad = `https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=${qso.ra}+${qso.dec >= 0 ? '%2B' : ''}${qso.dec}&CooFrame=ICRS&CooEpoch=2000&CooEqui=2000&Radius=10&Radius.unit=arcsec`;
       const ned = `https://ned.ipac.caltech.edu/conesearch?search_type=Near%20Position%20Search&in_csys=Equatorial&in_equinox=J2000&coordinates=${qso.ra}d%20${qso.dec}d&radius=0.17`;
       txt += `<br><a class="extLink" href="${simbad}" target="_blank" rel="noopener">SIMBAD</a> <a class="extLink" href="${ned}" target="_blank" rel="noopener">NED</a><span id="qsoWiki"></span>`;
+    }
+    if (ast) {
+      // JPL's Small-Body Database and the Minor Planet Center have the real data; Wikipedia only if it has an article.
+      const id = encodeURIComponent(ast.desig);
+      txt += `<br><a class="extLink" href="https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=${id}" target="_blank" rel="noopener">JPL Small-Body Database</a> <a class="extLink" href="https://minorplanetcenter.net/db_search/show_object?object_id=${id}" target="_blank" rel="noopener">Minor Planet Center</a><span id="astWiki"></span>`;
     }
     if (planView && planReturn) txt += `<br><button id="hintPlan" style="margin-top:8px;padding:6px 14px">◂ Back to plan</button>`;
     txt += `<br>` + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + (best.kind === 'comet' && best.comet ? `<button id="jplBtn" style="margin-top:8px;padding:6px 14px">NASA JPL</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
@@ -2039,6 +2142,18 @@
         const el = $('qsoWiki'); if (!title || !el) return;
         el.innerHTML = ' <button id="qsoWikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button>';
         $('qsoWikiBtn').onclick = () => openWiki(title, best.name, [{ title }]);
+        fitHint();
+      });
+    }
+    if (ast && navigator.onLine !== false) {
+      const a = ast.a, nm = a.short && a.short !== a.desig ? a.short : null;
+      const cands = (a.num === 1 ? ['Ceres (dwarf planet)'] : a.num === 134340 ? ['Pluto'] : [])
+        .concat(a.num && nm ? [`${a.num} ${nm}`, `${nm} (dwarf planet)`] : [], a.num ? [`(${a.num}) ${a.desig}`] : [], a.desig ? [a.desig] : [])
+        .map((title) => ({ title, need: 'asteroid|minor planet|dwarf planet|plutoid|trans-neptunian|object|belt|trojan|centaur' }));
+      wikiFind(cands).then((title) => {
+        const el = $('astWiki'); if (!title || !el) return;
+        el.innerHTML = ' <button id="astWikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button>';
+        $('astWikiBtn').onclick = () => openWiki(title, best.name, [{ title }]);
         fitHint();
       });
     }
@@ -2273,7 +2388,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.26 (4 Dec 2026: quasars link to SIMBAD and NED, and to Wikipedia only when it has an article)';
+  const APP_VERSION = '2.27 (4 Dec 2026: minor planets and asteroids, with their own switch in Layers, in Tonight and the plans)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

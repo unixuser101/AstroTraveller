@@ -407,6 +407,31 @@ ok('comets: orbits from elements match Mars and Halley 1986', () => {
   assert.strictEqual(S.cometDesig('12P/Pons-Brooks'), '12P'); assert.strictEqual(S.cometDesig('C/2023 A3 (Tsuchinshan-ATLAS)'), 'C/2023 A3');
   assert.strictEqual(S.parseMpcComet('garbage'), null);
 });
+ok('minor planets: elements with a mean anomaly, H-G brightness, Pluto and asteroids.json', () => {
+  // Mars from a, e, i, node, perihelion and mean anomaly at J2000 lands where Astronomy Engine puts it
+  const mars = S.asteroidElements(1.52371034, 0.0933941, 1.84969142, 49.55953891, 336.05637041 - 49.55953891, 19.39019754, 2451545.0);
+  for (const d of ['2001-06-01', '2003-08-27']) {
+    const dt = new Date(d + 'T00:00Z'), h = S.cometHelio(mars, S.jdOf(dt)), m = Astronomy.HelioVector('Mars', dt);
+    assert(angSep(S.norm(h), S.norm([m.x, m.y, m.z])) < 0.1, 'Mars direction ' + d);
+  }
+  // a mean anomaly past 180° picks the perihelion ahead, not one far back
+  const late = S.asteroidElements(2.36, 0.09, 7, 104, 151, 300, 2461000.5);
+  assert(late.T > 2461000.5 && late.T - 2461000.5 < 3.63 * 365.25 / 2, 'next perihelion');
+  // H-G: at zero phase the magnitude is H + 5 log(r delta); a phase angle makes it fainter
+  near(S.hgMag(3.2, 0.32, 2, 1, 0), 3.2 + 5 * Math.log10(2), 1e-9, 'zero phase');
+  assert(S.hgMag(3.2, 0.32, 2, 1, 0.4) > S.hgMag(3.2, 0.32, 2, 1, 0), 'fainter at phase');
+  // Pluto is taken from Astronomy Engine; its magnitude is about 15
+  const dt = new Date('2026-12-15T00:00Z'), pv = S.asteroidView({ num: 134340, q: 29.7, e: 0.25, w: 113, N: 110, i: 17, T: 2447800, H: -0.5, G: 0.15 }, dt);
+  const pe = Astronomy.GeoVector('Pluto', dt, true); assert(angSep(pv.v, S.norm([pe.x, pe.y, pe.z])) < 0.01, 'Pluto direction'); near(pv.mag, 15.1, 0.5, 'Pluto mag');
+  assert.strictEqual(S.asteroidDesig({ num: 4, desig: 'A807 FA' }), '4'); assert.strictEqual(S.asteroidDesig({ desig: '2024 YR4' }), '2024 YR4');
+  const j = require(path.join(__dirname, '..', 'asteroids.json'));
+  assert(j.list.length > 50, 'asteroid list');
+  for (const name of ['1 Ceres', '134340 Pluto', '136199 Eris', '136108 Haumea', '136472 Makemake']) assert(j.list.some((a) => a.name === name && a.kind === 'dwarf'), name + ' is a dwarf planet');
+  for (const n of [2, 3, 4, 10]) assert(j.list.some((a) => a.num === n), `asteroid ${n} is listed`);
+  // Vesta is always between magnitude 5 and 8.6
+  const vesta = j.list.find((a) => a.num === 4);
+  for (let k = 0; k < 12; k++) { const m = S.asteroidView(vesta, new Date(Date.UTC(2027, k, 1))).mag; assert(m > 5 && m < 8.7, 'Vesta magnitude ' + m); }
+});
 ok('own telescope: field of view, image scale and sub lengths from the rig', () => {
   const s585 = S.SENSORS.find((x) => x.id === 'IMX585'); near(s585.mmW, 11.136, 1e-3, 'IMX585 width mm');
   const rig = { id: 'rig1', name: 'Redcat', aperture: 72, fl: 420, factor: 1, sensor: 'IMX585', w: 3840, h: 2160, px: 2.9, mono: false };

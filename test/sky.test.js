@@ -476,4 +476,16 @@ ok('Layers target filter: catalogue, kind, brightness and size', () => {
   const big = Object.assign({}, on, { size: 10, mag: 10 });
   assert(all.filter((t) => S.targetShown(t, big)).every((t) => t.maj * 60 >= 10 && !(t.mag > 10)), 'size and brightness limits');
 });
+ok('quasars: brightest list, their own switch, redshift and light travel time', () => {
+  const Q = S.quasarTargets(require(path.join(__dirname, '..', 'quasars.js')));
+  assert(Q.length > 200 && Q.length < 300, 'count ' + Q.length);
+  const q = Q[0]; assert.strictEqual(q.label, '3C 273'); near(q.ra, 187.278, 0.01, '3C 273 RA'); near(q.dec, 2.052, 0.01, '3C 273 Dec');
+  near(S.lookbackGyr(q.z), 2.0, 0.1, '3C 273 light travel time (Gyr)'); near(S.lookbackGyr(2), 10.5, 0.3, 'z = 2');
+  assert(Q.every((x) => x.mag <= 16 && x.z >= 0.1), 'all brighter than 16 and beyond z 0.1');
+  const f = { cat: { qso: true }, kind: {}, mag: 10, size: 30, qmag: 0 };
+  assert(S.targetShown(q, f), 'other limits leave quasars alone');
+  assert(!S.targetShown(q, Object.assign({}, f, { cat: { qso: false } })), 'own switch');
+  assert.strictEqual(Q.filter((x) => S.targetShown(x, Object.assign({}, f, { qmag: 14 }))).length, Q.filter((x) => x.mag <= 14).length, 'own brightness limit');
+  assert(/PanSTARRS/.test(S.targetImage(q).url) && S.targetImage(q).fov === 0.25, 'close-up Pan-STARRS picture');
+});
 console.log(`\n${n} tests passed`);

@@ -2,10 +2,11 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.27** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.28** (December 2026).
 
 **At a glance**
-- Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars and up to about 2,500 imaging targets
+- Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
+- Satellite passes (ISS and the brightest), and a warning before a Starlink trail crosses your telescope's frame
 - Offline light-pollution (Bortle) estimate, plus twilight and moonlight, so you know what your sky can show *right now*
 - Tonight: darkness, Moon, hour-by-hour clear sky forecast and the best targets for your telescope
 - Smart telescope frames (Seestar, DWARF) and your own rigs (29 Askar telescopes, 25 Sony IMX sensors), with mosaics
@@ -16,6 +17,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 
 | Version | What changed |
 |---|---|
+| 2.28 | Satellites: the ISS, Tiangong, Hubble and the brightest satellites moving across the sky, their passes in Tonight and the plans, when Starlink trails are fewest, and a warning when a Starlink will cross your telescope's frame |
 | 2.27 | Minor planets and asteroids from JPL's Small-Body Database (refreshed weekly), with their own switch in Layers, in Tonight and the plans |
 | 2.26 | Quasars link to SIMBAD and NED |
 | 2.25 | Wikipedia opens the object's own article for every catalogue, not a search page |
@@ -72,6 +74,9 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **Quasars**: the 258 brightest quasars (to magnitude 16, led by 3C 273) are drawn in pink, with their own switch and brightness limit in Layers. Tap one for its redshift and how many billion years its light has travelled. Its info box links to SIMBAD and NED (searched at its position), plus Wikipedia when it has an article. They are not put into Tonight or the shooting plans.
 - **Minor planets and asteroids**: the dwarf planets (Ceres, Pluto, Eris, Haumea, Makemake), the asteroids that get brighter than magnitude 12 in the coming year (Vesta, Pallas, Juno, Hygiea, Hebe, Iris…) and near-Earth asteroids passing close enough to reach magnitude 15, about 170 in all, drawn as orange points. In Layers they have their own switch, a brightness limit (magnitude 12 by default), a switch to always show the dwarf planets however faint, and one for near-Earth asteroids. Tap one for its kind, brightness, distance, size and how fast it moves against the stars, with links to JPL's Small-Body Database and the Minor Planet Center (plus Wikipedia when it has an article). Their orbits are refreshed weekly from JPL. They also appear in Tonight and in each planned night. Search finds them by name or number, or type *asteroid*, *dwarf* or *NEO* for the list.
 
+- **Satellites**: the International Space Station, China's Tiangong station, Hubble and about 150 of the brightest satellites and rocket stages move across the sky as green points while they are in sunlight and it is dark enough to see them, with a short line showing where each is heading. Tap one for its height, distance, brightness and next visible passes, with links to Heavens-Above and CelesTrak. Search finds them by name or catalogue number (*ISS*, *Hubble*, *25544*). **Satellites** in Layers turns them on or off; **Starlink on the sky** adds the 10,000 or so Starlink satellites as small blue points.
+- **Starlink trail warning**: with a telescope chosen, the app checks every Starlink and bright satellite over the next 30 minutes and says under the frame's name whether any will cross the frame in sunlight, and when ("⚠ 2 satellite trails likely across the frame in the next 30 min: 22:14:05 Starlink-31785…"). It has its own switch in Layers.
+
 ### Tap anything
 - **Planets**: a close-up drawn from real surface maps, at the right phase, tilt and orientation. Jupiter shows its four big moons and Saturn its rings and eight main moons where they are now; tap a moon for facts. Mars, Uranus and Neptune list their moons with links.
 - **The Moon**: a close-up from NASA's Lunar Reconnaissance Orbiter map, lit to match tonight's phase, with its distance and size.
@@ -91,6 +96,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - When it is properly dark, the Moon's phase and rise and set times, where the Milky Way is, and which planets, comets, minor planets and naked-eye showpieces are up. Tap any of them to see it in the sky.
 - **Clear sky forecast**, like Clear Outside: an hour-by-hour table until sunrise. It shows a clear, partly or cloudy rating, low, mid and high cloud, chance of rain, dew or fog risk and wind, with a one-line verdict ("Mostly clear", "Partly clear: clearest 22:00–02:00"). The data is from Open-Meteo, and the last forecast is kept for offline use.
 - **Best targets tonight**, ranked for your darkness, the Moon and your telescope.
+- **Satellites**: visible passes of the ISS, Tiangong, Hubble and other bright satellites (where they appear, how high and bright, and where they go into Earth's shadow; tap one to see it in the sky at that moment), and when Starlink trails are fewest (for example "from 20:40 to 02:40", when 5 or fewer are sunlit more than 30° up). Planned nights show the same, with passes up to a week ahead.
 
 ### Smart telescopes
 Pick a Seestar or DWARF in Layers and its camera frame is drawn on the sky, level with the horizon as an alt-az smart telescope sees it (or lined up with the pole in equatorial mode).
@@ -159,6 +165,7 @@ Every push to `main` builds an Android app with GitHub Actions (`.github/workflo
 
 - Comet orbits: [Minor Planet Center](https://www.minorplanetcenter.net/iau/MPCORB/CometEls.txt), refreshed weekly into `comets.json` by the "Update comets" GitHub workflow (`tools/build_comets.js`).
 - Minor planet orbits: [JPL Small-Body Database](https://ssd.jpl.nasa.gov/tools/sbdb_query.html) (NASA/JPL-Caltech), refreshed weekly into `asteroids.json` by the "Update asteroids" GitHub workflow (`tools/build_asteroids.js`). Positions are worked out from the osculating elements (Pluto from Astronomy Engine) and brightness from the IAU H, G system.
+- Satellite orbits: [CelesTrak](https://celestrak.org) by Dr T.S. Kelso (the space stations, the brightest satellites and Starlink), refreshed daily into `satellites.json` and weekly into `starlink.json` by the "Update satellites" GitHub workflow (`tools/build_satellites.js`); when online the app also fetches fresh orbits from CelesTrak itself, at most every 12 hours. Positions use the SGP4 model (Hoots & Roehrich 1980, as revised by Vallado et al. 2006), written for this app in `sat.js` and checked against Vallado's reference vectors.
 - Cloud forecast: [Open-Meteo](https://open-meteo.com/) (free, no key; data CC BY 4.0).
 - Planet surface maps in `planets/`: [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), based on NASA imagery; resized. The Moon map (`planets/moon.jpg`): NASA's Scientific Visualization Studio, CGI Moon Kit, from Lunar Reconnaissance Orbiter LROC images (public domain); resized.
 
@@ -172,4 +179,4 @@ Every push to `main` builds an Android app with GitHub Actions (`.github/workflo
 - Magnetic declination: World Magnetic Model WMM2025 (NOAA/BGS, public domain).
 - Target pictures (fetched at run time, not stored in this repo): Digitized Sky Survey II colour images via the [CDS hips2fits](https://alasky.cds.unistra.fr/hips-image-services/hips2fits) service. The DSS was produced at the Space Telescope Science Institute; please see its acknowledgement terms (non-commercial use). Compact northern objects of the All you can eat pack use Pan-STARRS1 DR1 colour images (the Pan-STARRS1 Surveys, PS1 Science Consortium and Space Telescope Science Institute), via the same service.
 
-Everything is worked out on the phone. The only things sent anywhere are a place name when you search for one (Open-Meteo geocoding), your rounded position for the cloud forecast (Open-Meteo), and the sky position of a target when its picture is fetched (CDS). Nothing is sent to us.
+Everything is worked out on the phone. The only things sent anywhere are requests for satellite orbits (CelesTrak; no position is sent), a place name when you search for one (Open-Meteo geocoding), your rounded position for the cloud forecast (Open-Meteo), and the sky position of a target when its picture is fetched (CDS). Nothing is sent to us.

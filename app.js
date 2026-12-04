@@ -10,6 +10,9 @@
     const ps = $('planSheet'); add('planSaved', ps, '<div id="planSaved"></div>', ps && ps.querySelector('.row'));
     if ($('tNow')) $('tNow').remove(); // replaced by Home in 2.9
     const cr = $('scopeCamRow'); add('rigBox', cr && cr.parentNode, '<div id="rigBox" hidden></div>', cr && cr.nextSibling);
+    const tf = $('tfilt'); add('satOpts', tf && tf.parentNode, '<div id="satOpts"></div>', tf && tf.nextSibling);
+    if ($('satOpts') && !$('satOptsH')) { const h3 = document.createElement('h3'); h3.id = 'satOptsH'; h3.textContent = 'Satellites'; $('satOpts').before(h3); }
+    add('scopeSat', $('scopeBar'), '<span id="scopeSat" style="flex-basis:100%;font-size:12px;color:#d0ffd8;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px"></span>', $('rotL'));
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
   const { D2R, R2D, wrap360, clamp } = Sky;
@@ -19,21 +22,24 @@
   const LAYERS = [
     ['milkyway', 'Milky Way'], ['moon', 'Moon'], ['planets', 'Planets'], ['stars', 'Stars'],
     ['starNames', 'Star names'], ['constLines', 'Constellation lines'], ['constNames', 'Constellation names'],
-    ['comets', 'Comets'], ['dso', 'Showpiece objects'], ['targets', 'Imaging targets'], ['pictures', 'Target pictures'], ['horizon', 'Compass points'], ['grid', 'Altitude grid'],
+    ['comets', 'Comets'], ['sats', 'Satellites'], ['dso', 'Showpiece objects'], ['targets', 'Imaging targets'], ['pictures', 'Target pictures'], ['horizon', 'Compass points'], ['grid', 'Altitude grid'],
   ];
   const DEFAULTS = {
     view: 'S', fov: 90, night: false, limitStars: true,
     layers: { milkyway: true, moon: true, planets: true, stars: true, starNames: true, constLines: true,
-      constNames: false, comets: true, dso: true, targets: true, pictures: true, horizon: true, grid: false },
+      constNames: false, comets: true, sats: true, dso: true, targets: true, pictures: true, horizon: true, grid: false },
     bortleManual: false, bortleValue: 3, locManual: false, mLat: null, mLon: null, corr: 0, lastFix: null,
     scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz', mosaic: false, mosaicMax: 'auto', startAsk: true, plan: null, rigs: [],
     coords: { j2000: true, jnow: false, altaz: true, gal: false, ecl: false, fmt: 'sex' },
+    // Satellites (2.28): Starlink drawn on the sky, the trail warning for the telescope frame, passes in Tonight and plans
+    sat: { starlink: false, warn: true, passes: true },
     // Which imaging targets are drawn on the sky (Layers › Which targets on the sky)
     tfilt: { qmag: 0, amag: 12, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true, ast: true, dwarf: true, neo: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
   S.layers = Object.assign({}, DEFAULTS.layers, S.layers);
   S.coords = Object.assign({}, DEFAULTS.coords, S.coords);
+  S.sat = Object.assign({}, DEFAULTS.sat, S.sat);
   S.tfilt = Object.assign({}, DEFAULTS.tfilt, S.tfilt);
   S.tfilt.cat = Object.assign({}, DEFAULTS.tfilt.cat, S.tfilt.cat); S.tfilt.kind = Object.assign({}, DEFAULTS.tfilt.kind, S.tfilt.kind);
   function safeParse(t) { try { return JSON.parse(t) || {}; } catch (e) { return {}; } }
@@ -235,6 +241,8 @@
   // planView: looking at a planned night somewhere else ({lat, lon, name, tz}); null = the live sky here.
   let planReturn = false, planView = null;
   const now = () => new Date(Date.now() + tOffsetH * 3600e3);
+  // The time shift as text: +2h, −1h 30m, +12m
+  const offTxt = () => { const m = Math.round(Math.abs(tOffsetH) * 60), h = Math.floor(m / 60), mm = m % 60; return (tOffsetH < 0 ? '−' : '+') + (h ? h + 'h' : '') + (mm ? (h ? ' ' : '') + mm + 'm' : h ? '' : '0h'); };
   function loc() {
     if (planView) return { lat: planView.lat, lon: planView.lon, alt: 0, src: 'plan' };
     return homeLoc();
@@ -348,6 +356,193 @@
   }
   loadAsteroids();
 
+  // ---------- satellites: the space stations, the brightest satellites and Starlink. Orbits (TLEs) from CelesTrak:
+  // satellites.json (daily) and starlink.json (weekly), built by the "Update satellites" workflow and kept offline;
+  // when online the app also fetches the newest orbits from CelesTrak itself, at most every 12 hours. ----------
+  const SAT_SRC = { bright: { file: 'satellites.json', groups: ['stations', 'visual'] }, starlink: { file: 'starlink.json', groups: ['starlink'] } };
+  const satData = { bright: { list: [], at: 0 }, starlink: { list: [], at: 0 } };
+  const satOK = typeof Sat !== 'undefined'; // sat.js is missing if an older cached index.html is still in use
+  const SAT_CACHE = 'astro-sat', CELESTRAK = 'https://celestrak.org/NORAD/elements/gp.php?FORMAT=tle&GROUP=';
+  const satName = (s) => (s.id === 25544 ? 'ISS' : s.id === 48274 ? 'Tiangong' : s.id === 20580 ? 'Hubble' : /^STARLINK/.test(s.name) ? s.name.replace('STARLINK', 'Starlink') : s.name);
+  function satPrep(list, which) {
+    const seen = new Set();
+    return list.filter((s) => s.ok && !seen.has(s.id) && seen.add(s.id)).map((s) => {
+      s.which = which;
+      if (s.std === undefined) s.std = Sat.STD[s.id] !== undefined ? Sat.STD[s.id] : which === 'starlink' ? 5 : 4.5;
+      return s;
+    });
+  }
+  // CelesTrak text, one per group; from the stations group only the crewed stations
+  const satFromText = (txts, groups, which) => satPrep([].concat(...txts.map((t, i) => Sat.parseTleText(t).filter((s) => groups[i] !== 'stations' || Sat.STATIONS.has(s.id)))), which);
+  async function loadSats(which) {
+    const d = satData[which], src = SAT_SRC[which];
+    if (!satOK || d.loading || d.tried || typeof fetch !== 'function') return;
+    d.loading = true;
+    const use = (list, at) => {
+      if (list.length < (which === 'starlink' ? 500 : 10) || at < d.at) return;
+      d.list = list; d.at = at; satUp = null; satWarn.key = ''; satPassCache.clear(); dirty = true;
+      updateSats(); renderSatOpts();
+      if ($('infoSheet').classList.contains('open')) renderInfo();
+    };
+    try {
+      const j = await (await fetch(src.file, { cache: 'no-cache' })).json();
+      use(satPrep(j.list.map((r) => { const s = Sat.fromRow(r); if (r[10] !== undefined) s.std = r[10]; return s; }), which), Date.parse(j.updated) || 0);
+    } catch (e) { /* offline and never loaded */ }
+    // newer orbits fetched from CelesTrak earlier, kept on the phone
+    let cache = null;
+    try { cache = 'caches' in window ? await caches.open(SAT_CACHE) : null; } catch (e) { cache = null; }
+    const ckey = (g) => 'https://celestrak.org/astro-traveller/' + g;
+    if (cache) {
+      try {
+        const rs = await Promise.all(src.groups.map((g) => cache.match(ckey(g))));
+        if (rs.every(Boolean)) use(satFromText(await Promise.all(rs.map((r) => r.text())), src.groups, which), +rs[0].headers.get('x-at') || 0);
+      } catch (e) { /* skip */ }
+    }
+    if (navigator.onLine !== false && Date.now() - d.at > 12 * 3600e3) {
+      try {
+        const txts = [];
+        for (const g of src.groups) { const r = await fetch(CELESTRAK + g); if (!r.ok) throw new Error(r.status); txts.push(await r.text()); }
+        const at = Date.now(), list = satFromText(txts, src.groups, which);
+        if (list.length >= (which === 'starlink' ? 500 : 10)) {
+          use(list, at);
+          if (cache) src.groups.forEach((g, i) => cache.put(ckey(g), new Response(txts[i], { headers: { 'x-at': String(at) } })).catch(() => {}));
+        }
+      } catch (e) { /* CelesTrak not reachable: keep the copy we have */ }
+    }
+    d.loading = false; d.tried = true;
+  }
+  const satAge = (d) => (d.at ? Math.max(0, Math.floor((Date.now() - d.at) / 864e5)) : null);
+  // Orbits are good for about two weeks either side of when they were fetched (Starlink less, as they manoeuvre).
+  const satFresh = (d, t) => d.list.length && Math.abs(t - d.at) < 14 * 864e5;
+  let satObs = null, satUp = null, satUpAt = 0, satNow = [];
+  function satObserver() {
+    const L = loc(); if (!L) return null;
+    if (!satObs || satObs.lat !== L.lat || satObs.lon !== L.lon) { satObs = Sat.observer(L.lat, L.lon, (L.alt || 0) / 1000); satUp = null; }
+    return satObs;
+  }
+  // Satellites in sunlight above the horizon now (with Satellites on in Layers), updated every second so they move.
+  function updateSats() {
+    const was = satNow.length; satNow = [];
+    if (!S.layers.sats || !satOK) return was > 0;
+    const obs = satObserver(); if (!obs) return was > 0;
+    const t = now().getTime(), m = Sat.moment(obs, t);
+    if (m.sunAlt > -3) return was > 0; // daylight: none can be seen
+    const lists = [satData.bright].concat(S.sat.starlink ? [satData.starlink] : []).filter((d) => satFresh(d, t));
+    const key = lists.map((d) => d.list.length).join();
+    // once a minute: which satellites are anywhere near the horizon
+    if (!satUp || satUp.key !== key || Math.abs(t - satUpAt) > 60e3) {
+      satUp = []; satUp.key = key; satUpAt = t;
+      for (const d of lists) for (const s of d.list) { const lk = Sat.look(s, m); if (lk && lk.alt > -15) satUp.push(s); }
+    }
+    const m2 = Sat.moment(obs, t + 20e3);
+    for (const s of satUp) {
+      const lk = Sat.look(s, m); if (!lk || lk.alt <= 0 || !lk.lit) continue;
+      lk.s = s; lk.mag = Sat.magnitude(s.std, lk, m);
+      if (s.which !== 'starlink') { const n = Sat.look(s, m2); lk.next = n && n.enu; }
+      satNow.push(lk);
+    }
+    if (selected && selected.sat && M) { const lk = satNow.find((x) => x.s === selected.sat); if (lk) selected.v = Sky.mulMtV(M, lk.enu); }
+    return true;
+  }
+  setInterval(() => { if (updateSats()) dirty = true; }, 1000);
+  // Visible passes of the bright satellites and when Starlink trails are fewest, for a night (Tonight, planned nights).
+  const satPassCache = new Map();
+  const fmtTs = (d) => d.toLocaleTimeString([], Object.assign({ hour: '2-digit', minute: '2-digit', second: '2-digit' }, tzOpt()));
+  function satsNightHtml(lat, lon, from, to, T) {
+    if (!S.sat.passes || !satOK || !(to > from)) return '';
+    const b = satData.bright, sl = satData.starlink;
+    if (!b.list.length) loadSats('bright');
+    if (!sl.list.length) loadSats('starlink');
+    const key = [lat.toFixed(2), lon.toFixed(2), Math.round(from / 300e3), Math.round(to / 300e3), b.at, sl.at, b.list.length, sl.list.length].join();
+    if (satPassCache.has(key)) return satPassCache.get(key);
+    const obs = Sat.observer(lat, lon, 0);
+    let html = '<h3>Satellites</h3>';
+    if (!b.list.length) html += '<p class="small">Satellite orbits load the first time the app is online.</p>';
+    else if (Math.abs((from + to) / 2 - b.at) > 7 * 864e5) html += '<p class="small">Satellite passes are only worked out up to a week ahead, as their orbits change. Look again closer to the date.</p>';
+    else {
+      const rows = [];
+      for (const s of b.list) {
+        const big = Sat.STATIONS.has(s.id);
+        if (!big && s.std > 5) continue;
+        let ps; try { ps = Sat.passes(s, obs, from, to, { std: s.std, step: big ? 20 : 45 }); } catch (e) { continue; }
+        for (const p of ps) if (big || s.id === 20580 || p.mag <= 2.5) rows.push({ s, p });
+      }
+      rows.sort((x, y) => x.p.start - y.p.start);
+      html += rows.length ? '<ul class="vis">' + rows.slice(0, 10).map(({ s, p }) => `<li data-go="sat" data-name="${s.id}" data-at="${Math.round(p.top.ms)}" style="cursor:pointer"><b>${esc(satName(s))}</b>, mag ${p.mag.toFixed(1)}: ${T(new Date(p.start))} in the ${compass(p.startAz)}, highest ${Math.round(p.top.alt)}° in the ${compass(p.top.az)} at ${T(new Date(p.top.ms))}, ${p.endAlt > 11 ? "into Earth's shadow" : 'sets'} in the ${compass(p.endAz)} at ${T(new Date(p.end))}${goMark}</li>`).join('') + '</ul>'
+        : '<p class="small">No bright satellite passes in the dark this night.</p>';
+    }
+    html += starlinkNightHtml(obs, from, to, T);
+    satPassCache.set(key, html);
+    return html;
+  }
+  // When Starlink trails are fewest: sunlit Starlink satellites more than 30° up, every 20 minutes (a third of them,
+  // scaled up, to stay quick). Their shells change little from week to week, so this works for any date.
+  function starlinkNightHtml(obs, from, to, T) {
+    const d = satData.starlink; if (!d.list.length) return '<p class="small">Starlink times load the first time the app is online.</p>';
+    const sub = d.list.filter((s, i) => i % 3 === 0), k = d.list.length / sub.length, pts = [];
+    for (let t = from; t <= to; t += 20 * 60e3) { const c = Sat.litCount(sub, obs, t, 30); if (c !== null) pts.push({ t, n: Math.round(c * k) }); }
+    if (!pts.length) return '';
+    const quiet = pts.filter((p) => p.n <= 5), most = Math.max(...pts.map((p) => p.n));
+    const lead = `<p><b>Starlink</b>: up to ${most} in sunlight more than 30° up at a time this night.`;
+    if (!quiet.length) return lead + ' They stay sunlit all night here, so expect trails in long exposures; stacking with sigma clipping removes most of them.</p>';
+    const q0 = quiet[0].t, q1 = quiet[quiet.length - 1].t;
+    return lead + ` Fewest trails (5 or fewer sunlit above 30°) from <b>${T(new Date(q0))}</b> to <b>${T(new Date(q1))}</b>; the hours after dusk and before dawn are busiest.</p>`;
+  }
+  // Trail warning for the telescope frame: every Starlink and bright satellite over the next 30 minutes, worked out
+  // in small chunks so the sky keeps moving; shown under the frame's name.
+  const satWarn = { key: '', job: 0, html: '' };
+  function updateSatWarn(sc, t, w, h) {
+    const el = $('scopeSat'); if (!el) return;
+    const set = (html) => { if (html !== satWarn.html) { satWarn.html = html; el.innerHTML = html; } };
+    if (!sc || !S.sat.warn || !t || !M || !satOK) { satWarn.key = ''; set(''); return; }
+    const d = satData.starlink, t0 = now().getTime(), obs = satObserver();
+    if (!d.list.length) { loadSats('starlink'); loadSats('bright'); set(d.tried ? '' : 'Satellite check: loading Starlink orbits…'); return; }
+    if (!obs || !satFresh(d, t0)) { set('Satellite check: no recent orbits for this date'); return; }
+    const m = Sat.moment(obs, t0);
+    if (m.sunAlt > -4) { satWarn.key = ''; set(''); return; }
+    // the frame centre in the satellites' axes (equator of date)
+    const e = Sky.mulMtV(M, t), rot = Astronomy.Rotation_EQJ_EQD(new Date(t0)).rot, v = [0, 1, 2].map((i) => rot[0][i] * e[0] + rot[1][i] * e[1] + rot[2][i] * e[2]);
+    const radius = Math.hypot(w, h) / 2 + 0.05;
+    const key = v.map((x) => Math.round(x * 300)).join() + radius.toFixed(2) + ':' + Math.floor(t0 / 120e3) + ':' + d.at + satData.bright.at;
+    if (key === satWarn.key) return;
+    satWarn.key = key;
+    const job = ++satWarn.job, sats = d.list.concat(satData.bright.list), out = [], until = t0 + 30 * 60e3;
+    let i = 0;
+    const step = () => {
+      if (job !== satWarn.job) return;
+      out.push(...Sat.crossings(sats.slice(i, i + 600), obs, v, t0, until, radius));
+      i += 600;
+      if (i < sats.length) { setTimeout(step, 0); return; }
+      out.sort((a, b) => a.ms - b.ms);
+      const n = out.length, list = out.slice(0, 4).map((c) => `${fmtTs(new Date(c.ms))} ${esc(satName(c.sat))}${c.mag !== null ? ` (mag ${c.mag.toFixed(0)})` : ''}`).join(', ');
+      set(n ? `<span class="warn">⚠ ${n} satellite trail${n > 1 ? 's' : ''} likely across the frame in the next 30 min: ${list}${n > 4 ? '…' : ''}</span>`
+        : `✓ No satellites expected across the frame in the next 30 min (${sats.length.toLocaleString('en')} checked)`);
+    };
+    setTimeout(step, 0);
+  }
+  // Info box text for a satellite: what it is, how high and far, how bright, and its next visible passes.
+  function satText(s) {
+    const obs = satObserver(); if (!obs) return '';
+    const t = now().getTime(), m = Sat.moment(obs, t), lk = Sat.look(s, m);
+    const kind = Sat.STATIONS.has(s.id) ? 'Space station' : s.which === 'starlink' ? 'Starlink internet satellite' : /R\/B|ROCKET/i.test(s.name) ? 'Spent rocket stage' : 'Satellite';
+    let h = `<br>${kind}, catalogue number ${s.id}`;
+    if (lk) {
+      const height = Math.hypot(lk.p[0], lk.p[1], lk.p[2]) - 6371, mg = Sat.magnitude(s.std, lk, m);
+      h += `<br>${Math.round(height).toLocaleString('en')} km up, ${Math.round(lk.range).toLocaleString('en')} km away` +
+        `<br>${lk.alt < 0 ? 'Below the horizon now' : lk.lit ? (m.sunAlt > -4 ? 'In sunlight, but the sky is too bright to see it' : `In sunlight, about magnitude ${mg.toFixed(1)}`) : "In Earth's shadow, so not visible now"}`;
+    }
+    try {
+      const ps = Sat.passes(s, obs, t, t + 7 * 864e5, { std: s.std, step: 20 }).slice(0, 3);
+      h += ps.length ? '<br><span class="small">Next visible passes: ' + ps.map((p) => `${fmtDay(new Date(p.start))} ${fmtT(new Date(p.start))} to ${fmtT(new Date(p.end))}, highest ${Math.round(p.top.alt)}° ${compass(p.top.az)}, mag ${p.mag.toFixed(1)}`).join('; ') + '.</span>'
+        : '<br><span class="small">No visible passes in the next 7 days.</span>';
+    } catch (e) { /* skip */ }
+    const d = satData[s.which || 'bright'], age = satAge(d);
+    if (age !== null) h += `<br><span class="small">Orbit from CelesTrak, ${age ? age + ' day' + (age > 1 ? 's' : '') + ' old' : 'today'}. Times can be off by a minute or so${s.which === 'starlink' ? ' (Starlink satellites manoeuvre often)' : ''}.</span>`;
+    return h;
+  }
+  if (S.layers.sats) loadSats('bright');
+  if (S.sat.starlink || (S.sat.warn && S.scope)) loadSats('starlink');
+
   function recompute(force) {
     const L = loc();
     if (!L) { M = null; draw(); renderStatus(); return; }
@@ -358,6 +553,7 @@
     bodies = Sky.solarSystem(d, L.lat, L.lon, L.alt);
     try { updateComets(d); } catch (e) { cometViews = []; }
     try { updateAsteroids(d); } catch (e) { astViews = []; }
+    try { updateSats(); } catch (e) { satNow = []; }
     const est = Sky.estimateBortle(L.lat, L.lon, SKYDATA.cities);
     site = S.bortleManual && !planView ? { manual: true, bortle: +S.bortleValue, sqm: Sky.bortleToSqm(+S.bortleValue), est } : Object.assign({ manual: false, est }, est);
     const moon = bodies.find((b) => b.kind === 'moon'), sun = bodies.find((b) => b.kind === 'sun');
@@ -619,6 +815,22 @@
       }
     }
 
+    // satellites in sunlight: green points (Starlink small and blue) with a short line showing where they're heading
+    if (S.layers.sats) {
+      for (const lk of satNow) {
+        const p = P(lk.enu); if (!onScreen(p, 20)) continue;
+        const star = lk.s.which === 'starlink', mg = lk.mag === null ? 6 : lk.mag;
+        const r = (star ? 1.5 : clamp(2 + (3 - mg) * 0.6, 2, 4.5)) * DPR, col = star ? 'rgba(150,210,255,0.85)' : 'rgba(150,255,190,0.95)';
+        if (lk.next) {
+          const q = P(lk.next);
+          if (q) { ctx.strokeStyle = 'rgba(150,255,190,0.45)'; ctx.lineWidth = 1.2 * DPR; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke(); }
+        }
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 2 * Math.PI); ctx.fill();
+        if (!star || S.fov <= 25 || (selected && selected.sat === lk.s)) softLabel(satName(lk.s), p.x + r + 6 * DPR, p.y + 4 * DPR, star ? 'rgba(150,210,255,0.8)' : 'rgba(150,255,190,0.9)', (Sat.STATIONS.has(lk.s.id) ? 'bold ' : '') + fs(11), Sat.STATIONS.has(lk.s.id) ? 8 : 3);
+        hits.push({ x: p.x, y: p.y, r: 22 * DPR, kind: 'sat', name: satName(lk.s), sat: lk.s, v: lk.enu, exact: true });
+      }
+    }
+
     placeLabels();
 
     // ground and horizon
@@ -764,6 +976,7 @@
       ctx.strokeStyle = 'rgba(255,120,120,0.9)'; ctx.lineWidth = 1.6 * DPR;
     } else polyline(Sky.frameOutline(t, d.w, d.h, 12, up, S.scopeRot), cam, k);
     lastPlan = plan;
+    updateSatWarn(sc, t, plan && plan.nx * plan.ny > 1 ? plan.totalW : d.w, plan && plan.nx * plan.ny > 1 ? plan.totalH : d.h);
     // small tick on the frame's top edge so the rotation is readable
     const fo = Sky.frameOutline(t, d.w, d.h, 2, up, S.scopeRot), top = Sky.project(fo[1], cam);
     if (top) { ctx.fillStyle = 'rgba(255,120,120,0.9)'; ctx.beginPath(); ctx.arc(cx + top.x * k, cy - top.y * k, 3 * DPR, 0, 2 * Math.PI); ctx.fill(); }
@@ -781,7 +994,7 @@
   function renderScopeBar() {
     const sc = currentScope();
     $('scopeBar').hidden = !sc;
-    if (!sc) return;
+    if (!sc) { updateSatWarn(null); return; }
     const d = scopeDims(sc);
     $('scopeLbl').textContent = `${scopeTitle(sc)} ${d.w.toFixed(1)}°×${d.h.toFixed(1)}°` + (S.frameLock ? ` on ${S.frameLock.name}` : '') +
       (S.scopeRot ? ` · rot ${S.scopeRot > 0 ? '+' : ''}${S.scopeRot}°` : '') + (S.scopeMount === 'eq' ? ' · EQ' : '');
@@ -909,7 +1122,7 @@
     // Just where and when; the sky details (Bortle, faintest stars, Moon, Milky Way) are behind the Bortle button
     if (!L) parts.push('<span class="warn">Waiting for location…</span>');
     else {
-      const d = now(), shift = !planView && tOffsetH ? ` <span class="warn">(${tOffsetH > 0 ? '+' : ''}${tOffsetH} h)</span>` : '';
+      const d = now(), shift = !planView && tOffsetH ? ` <span class="warn">(${offTxt()})</span>` : '';
       parts.push(`<span class="planwhere">${esc(planView ? planView.name : placeName(L))}</span>${L.src === 'last' && !planView ? ' <span class="warn">(last known)</span>' : ''}`);
       // in plan mode the Home button takes room at the top, so the date and the (local) time get a line each
       parts.push(planView ? `<b>${fmtDay(d)}</b><br><b>${fmtT(d)}</b>` : `<b>${fmtDay(d)} · ${fmtT(d)}</b>${shift}`);
@@ -921,7 +1134,7 @@
     $('backPlan').hidden = !(planView && planReturn) || document.body.classList.contains('clean');
     if (!$('backPlan').hidden) $('backPlan').style.top = ($('top').offsetHeight + 6) + 'px';
 
-    $('timeLbl').textContent = planView ? now().toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short' }, tzOpt())) + ' ' + fmtT(now()) : (tOffsetH > 0 ? '+' : '') + tOffsetH + 'h ' + fmtT(now());
+    $('timeLbl').textContent = planView ? now().toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short' }, tzOpt())) + ' ' + fmtT(now()) : offTxt() + ' ' + fmtT(now());
     
   }
   let popupOpen = false;
@@ -999,6 +1212,7 @@
     root.querySelectorAll('[data-go]').forEach((el) => { el.onclick = () => goObject(el.dataset.go, el.dataset.name, el.dataset.at ? +el.dataset.at : null, inPlan); });
   }
   function goObject(kind, name, at, inPlan) {
+    if (kind === 'sat') { goSat(+name, at, inPlan); return; }
     if (inPlan) enterPlanView(new Date(at || Date.now()));
     else {
       openSheet(null);
@@ -1022,6 +1236,23 @@
     }
   }
   const goMark = ' <span style="color:var(--accent)">›</span>'; // marks a list item you can tap
+  // Show a satellite: at the given time (a pass in a list), else now if it's up, else at the top of its next visible pass.
+  function goSat(id, at, inPlan) {
+    const s = satData.bright.list.find((x) => x.id === id) || satData.starlink.list.find((x) => x.id === id); if (!s) return;
+    if (inPlan) enterPlanView(new Date(at || Date.now()));
+    else { openSheet(null); recompute(true); }
+    if (!at) {
+      const obs = satObserver(), t = now().getTime(), lk = obs && Sat.look(s, Sat.moment(obs, t));
+      if (!(lk && lk.alt > 0 && lk.lit && Sat.moment(obs, t).sunAlt < -3)) { const p = obs && Sat.passes(s, obs, t, t + 7 * 864e5, { std: s.std, step: 20 })[0]; if (p) at = p.top.ms; }
+    }
+    if (at && !inPlan) { tOffsetH = Math.round((at - Date.now()) / 60e3) / 60; recompute(true); }
+    if (!S.layers.sats) { S.layers.sats = true; const el = document.querySelector('[data-layer="sats"]'); if (el) el.checked = true; }
+    satUp = null; updateSats();
+    const obs = satObserver(); if (!obs || !M) return;
+    const lk = Sat.look(s, Sat.moment(obs, now().getTime())); if (!lk) return;
+    goTo({ name: satName(s), v: Sky.mulMtV(M, lk.enu) }, { kind: 'sat', sat: s });
+    selected.sat = s;
+  }
 
   function applyNight() {
     document.documentElement.classList.toggle('night', !!S.night);
@@ -1373,6 +1604,7 @@
     h += n.core.hours ? `<p>Milky Way core: above 15° from ${T(n.core.from)} to ${T(n.core.to)}, highest ${Math.round(n.core.bestAlt)}° at ${T(n.core.best)}; ${hrs(n.core.moonFree)} of that with no Moon.</p>` : '<p>Milky Way core: not up in darkness this night.</p>';
     h += n.planets.length ? '<p>Planets (10° or more up after sunset/before sunrise). Tap one to see it in the sky:</p><ul class="vis">' + n.planets.map((q) => `<li data-go="planet" data-name="${q.name}" data-at="${q.at.getTime()}" style="cursor:pointer"><b>${q.name}</b>: ${q.to - q.from < 30 * 60e3 ? 'around ' + T(q.from) : T(q.from) + ' to ' + T(q.to)}, highest ${Math.round(q.maxAlt)}° at ${T(q.at)}${goMark}</li>`).join('') + '</ul>' : '<p>No planets well placed.</p>';
     { const [a, b] = nightWindow(n); h += cometsNightHtml(p.lat, p.lon, a, b, T) + asteroidsNightHtml(p.lat, p.lon, a, b, T); }
+    { const w = nightWindow(n); h += satsNightHtml(p.lat, p.lon, n.sunset ? n.sunset.getTime() : w[0], n.sunrise ? n.sunrise.getTime() : w[1], T); }
     const at = n.darkStart || n.sunset || n.noon;
     h += `<button id="planShow" style="width:100%;padding:12px;margin:6px 0">Show this sky (${T(at)})</button>`;
     if (n.core.hours) h += `<button id="planShowCore" style="width:100%;padding:12px;margin:0 0 6px">Show the Milky Way core (${T(n.core.best)})</button>`;
@@ -1455,7 +1687,7 @@
   $('toggles').innerHTML = LAYERS.map(([k, t]) => `<label><input type="checkbox" data-layer="${k}"> ${t}</label>`).join('');
   document.querySelectorAll('[data-layer]').forEach((el) => {
     el.checked = !!S.layers[el.dataset.layer];
-    el.onchange = () => { S.layers[el.dataset.layer] = el.checked; save(); renderStatus(); dirty = true; };
+    el.onchange = () => { S.layers[el.dataset.layer] = el.checked; save(); renderStatus(); dirty = true; if (el.dataset.layer === 'sats') { if (el.checked) loadSats('bright'); updateSats(); } };
   });
   // Which imaging targets are drawn: by catalogue, by kind, and by brightness and size. Search, Tonight and plans still use them all.
   const TCATS = [['core', 'Built-in targets (Messier, Caldwell, best NGC/IC)'], ['ngc', 'More NGC/IC objects'], ['sh2', 'Sharpless nebulae'], ['b', 'Barnard dark nebulae'], ['abell', 'Abell planetary nebulae']];
@@ -1483,6 +1715,22 @@
     $('tfAmag').onchange = () => { f.amag = +$('tfAmag').value; save(); dirty = true; renderTargetFilter(); };
   }
   renderTargetFilter();
+  // Satellites (Layers): Starlink on the sky, the frame's trail warning, passes in Tonight and the plans
+  function renderSatOpts() {
+    const el = $('satOpts'); if (!el) return;
+    const b = satData.bright, sl = satData.starlink, age = (d) => { const a = satAge(d); return a === null ? 'not loaded yet' : a ? `${a} day${a > 1 ? 's' : ''} old` : 'from today'; };
+    const box = (k, t) => `<label><input type="checkbox" data-sat="${k}"${S.sat[k] ? ' checked' : ''}> ${t}</label>`;
+    el.innerHTML = `<p class="small">With <b>Satellites</b> on (above), the International Space Station, China's Tiangong station, Hubble and about ${b.list.length > 20 ? b.list.length : 150} of the brightest satellites and rocket stages are drawn as green points moving across the sky while they are in sunlight and it is dark enough to see them. Tap one for its height, brightness and next passes.</p>
+      <div class="toggles">${box('starlink', 'Starlink on the sky')}${box('warn', 'Starlink trail warning for the telescope frame')}${box('passes', 'Passes and Starlink times in Tonight and plans')}</div>
+      <p class="small">The trail warning checks all ${sl.list.length ? sl.list.length.toLocaleString('en') : '10,000 or so'} Starlink satellites and the bright ones over the next 30 minutes, and lists any that will cross your telescope's frame in sunlight (under the frame's name). Tonight and each planned night show bright satellite passes (up to a week ahead) and when Starlink trails are fewest.</p>
+      <p class="small">Orbits from <a href="https://celestrak.org" target="_blank" rel="noopener">CelesTrak</a> (Dr T.S. Kelso): bright satellites ${age(b)}, Starlink ${age(sl)}. When online the app fetches fresh ones at most every 12 hours, and keeps them for offline use. Times are good to a minute or so for orbits a few days old; Starlink satellites manoeuvre often, so treat their times as a guide.</p>`;
+    el.querySelectorAll('[data-sat]').forEach((c) => { c.onchange = () => {
+      S.sat[c.dataset.sat] = c.checked; save(); satUp = null; satWarn.key = ''; satPassCache.clear();
+      if (c.checked && c.dataset.sat !== 'passes') loadSats('starlink');
+      updateSats(); dirty = true;
+    }; });
+  }
+  renderSatOpts();
   $('limitStars').checked = !!S.limitStars;
   $('limitStars').onchange = () => { S.limitStars = $('limitStars').checked; save(); dirty = true; };
 
@@ -1515,7 +1763,7 @@
     if (!L || !eff) { $('infoBody').innerHTML = '<p>Needs a location first.</p>'; return; }
     const d = now(), moon = bodies.find((b) => b.kind === 'moon');
     const h = [];
-    if (tOffsetH) h.push(`<p class="small">Showing the sky at ${d.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} (time shifted ${tOffsetH > 0 ? '+' : ''}${tOffsetH}h).</p>`);
+    if (tOffsetH) h.push(`<p class="small">Showing the sky at ${d.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })} (time shifted ${offTxt()}).</p>`);
     if (tn) {
       if (tn.noDark) h.push('<p>No full darkness tonight at this latitude (the Sun stays above −18°).</p>');
       else h.push(`<p><b>Properly dark</b> ${tn.darkStart ? 'from ' + fmtT(tn.darkStart) : 'now'} until ${fmtT(tn.darkEnd)}.</p>`);
@@ -1536,6 +1784,7 @@
       return `<li${up ? ` data-go="planet" data-name="${b.name}" style="cursor:pointer"` : ''}><b>${b.name}</b> (mag ${b.mag.toFixed(1)}): ${up ? where(b) + (seen ? '' : ', too faint to see by eye') + goMark : 'below the horizon'}</li>`;
     }).join('') + '</ul>');
     if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(cometsNightHtml(L.lat, L.lon, a, b, fmtT), asteroidsNightHtml(L.lat, L.lon, a, b, fmtT)); }
+    if (tn) { const a = Math.max(d.getTime(), tn.sunset ? tn.sunset.getTime() : d.getTime()), b = tn.sunrise ? tn.sunrise.getTime() : a + 10 * 3600e3; if (b > a) h.push(satsNightHtml(L.lat, L.lon, a, b, fmtT)); }
     // showpieces
     const dsoNow = dsos.map((o) => ({ o, a: Sky.enuToAzAlt(Sky.mulMV(M, o.v)) })).filter((x) => x.a.alt > 15);
     const seen = dsoNow.filter((x) => eff.bortle <= x.o.need), notSeen = dsoNow.filter((x) => eff.bortle > x.o.need);
@@ -1915,7 +2164,13 @@
       const k = av.a.kind;
       if (anyAst ? (!/^dwarf/.test(nq) || k === 'dwarf') : neoQ ? k === 'neo' : av.name.split(/[\s()]+/).concat(av.desig, av.short).some((w) => w && Sky.normName(w).startsWith(nq)) || (nq.length >= 3 && Sky.normName(av.name).includes(nq))) extra.push({ ast: av });
     }
+    // satellites: the stations and bright ones by name or number (Starlink only by its full name or number)
+    if (nq.length >= 2 || /^\d/.test(nq)) {
+      for (const s of satData.bright.list) if (Sky.normName(satName(s)).startsWith(nq) || Sky.normName(s.name).startsWith(nq) || String(s.id) === q.trim() || (/^sat/.test(nq) && Sat.STATIONS.has(s.id))) extra.push({ sat: s });
+      if (/^starlink\d|^\d{5}/.test(nq)) for (const s of satData.starlink.list) if (Sky.normName(s.name).startsWith(nq) || String(s.id) === q.trim()) extra.push({ sat: s });
+    }
     const rows = extra.slice(0, 8).map((x, i) => {
+      if (x.sat) return `<li data-x="${i}"><b>${esc(satName(x.sat))}</b><span class="small"> ${Sat.STATIONS.has(x.sat.id) ? 'Space station' : x.sat.which === 'starlink' ? 'Starlink satellite' : 'Satellite'}, catalogue number ${x.sat.id}</span></li>`;
       const nm = x.ast ? x.ast.name : x.comet ? x.comet.name : x.body ? x.body.name : x.star !== undefined ? x.name : x.con.name;
       const what = x.ast ? `${astKind(x.ast.a)}, mag ${x.ast.mag.toFixed(1)}` : x.comet ? `Comet${x.comet.mag !== null ? ', mag ' + x.comet.mag.toFixed(1) : ''}` : x.body ? (x.body.kind === 'moon' ? 'Moon' : 'Planet') : x.star !== undefined ? 'Star' : 'Constellation';
       return `<li data-x="${i}"><b>${esc(nm)}</b><span class="small"> ${what}</span></li>`;
@@ -1927,6 +2182,7 @@
         const x = extra[+li.dataset.x];
         if (x.comet) { goTo({ name: x.comet.name, v: x.comet.v }, { kind: 'comet', comet: x.comet }); return; }
         if (x.ast) { goTo({ name: x.ast.name, v: x.ast.v }, { kind: 'asteroid', asteroid: x.ast }); return; }
+        if (x.sat) { goSat(x.sat.id, null, false); return; }
         if (x.body) { const e = Sky.azAltToEnu(x.body.az, x.body.alt); goTo({ name: x.body.name, v: Sky.mulMtV(M, e) }, { kind: x.body.kind, mag: x.body.mag, body: x.body }); }
         else if (x.star !== undefined) goTo({ name: x.name, v: [starVec[x.star * 3], starVec[x.star * 3 + 1], starVec[x.star * 3 + 2]] }, { kind: 'star', mag: starMag[x.star] });
         else goTo({ name: x.con.name, v: x.con.v }, { kind: 'con' });
@@ -2077,6 +2333,8 @@
     }
     const ast = best.kind === 'asteroid' && best.asteroid ? best.asteroid : null;
     if (ast) txt += asteroidText(ast);
+    const sat = best.kind === 'sat' && best.sat ? best.sat : null;
+    if (sat) { txt += satText(sat); selected = { name: best.name, v: Sky.mulMtV(M, best.v), maj: 0, sat }; dirty = true; }
     const pp = best.kind === 'planet' ? planetPanel(best.name) : best.kind === 'moon' ? planetPanel('Moon') : null;
     if (pp) txt += pp.html;
     if (best.kind === 'moon' && !pp) txt += `<br>${Sky.moonPhaseName(best.body.phaseAngle)}, ${Math.round(best.body.frac * 100)}% lit`;
@@ -2098,11 +2356,12 @@
     else if (best.kind === 'dso') txt += (best.target ? `<br>${best.type ? best.type[0].toUpperCase() + best.type.slice(1) + ', s' : 'S'}ize about ${fmtSize(best.maj)} × ${fmtSize(best.min)}` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
     const vis = best.kind === 'dso' || best.kind === 'star' || best.kind === 'search' || best.kind === 'asteroid' ? visibility(Sky.mulMtV(M, best.v)) : null;
     if (vis) txt += `<br>${vis.text}` + (vis.at ? `<br><button id="atBtn" style="margin-top:6px">Show the sky at ${fmtT(vis.at)}</button>` : '');
-    if (currentScope() && best.kind !== 'star' && best.kind !== 'con') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
+    if (sat) txt += `<br><a class="extLink" href="https://www.heavens-above.com/SatInfo.aspx?satid=${sat.id}" target="_blank" rel="noopener">Heavens-Above</a> <a class="extLink" href="https://celestrak.org/satcat/table-satcat.php?CATNR=${sat.id}" target="_blank" rel="noopener">CelesTrak</a>`;
+    if (currentScope() && best.kind !== 'star' && best.kind !== 'con' && best.kind !== 'sat') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     // Quasars: SIMBAD and NED (searched at its position) have the real data; Wikipedia only if it has an article.
     const qso = tgt && tgt.quasar ? tgt : null;
-    const wq = qso || ast ? null : wikiQuery(best);
+    const wq = qso || ast || sat ? null : wikiQuery(best);
     if (qso) {
       const simbad = `https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=${qso.ra}+${qso.dec >= 0 ? '%2B' : ''}${qso.dec}&CooFrame=ICRS&CooEpoch=2000&CooEqui=2000&Radius=10&Radius.unit=arcsec`;
       const ned = `https://ned.ipac.caltech.edu/conesearch?search_type=Near%20Position%20Search&in_csys=Equatorial&in_equinox=J2000&coordinates=${qso.ra}d%20${qso.dec}d&radius=0.17`;
@@ -2388,7 +2647,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.27 (4 Dec 2026: minor planets and asteroids, with their own switch in Layers, in Tonight and the plans)';
+  const APP_VERSION = '2.28 (4 Dec 2026: satellites and the ISS, with passes, and Starlink trail warnings for the telescope frame)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

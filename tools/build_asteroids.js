@@ -27,6 +27,7 @@ for (const o of rows.values()) {
   const a = num(o.a), e = num(o.e), H = num(o.H);
   if (!(a > 0 && e >= 0 && e < 1 && isFinite(H))) continue;
   const m = Object.assign(Sky.asteroidElements(a, e, num(o.i), num(o.om), num(o.w), num(o.ma), num(o.epoch)), { H, G: num(o.G) });
+  if (/^\d+$/.test(o.pdes)) m.num = +o.pdes;
   const neo = o.neo === 'Y', dwarf = DWARF[o.pdes] !== undefined;
   let best = 99, at = null;
   const step = neo ? 1 : 3;
@@ -45,7 +46,7 @@ const keep = [...out.filter((x) => x.dwarf), ...out.filter((x) => !x.dwarf && !x
 keep.sort((x, y) => x.best - y.best);
 const r = (x, k) => (x === null || !isFinite(x) ? null : +x.toFixed(k));
 const list = keep.map(({ o, m, best, at, neo, dwarf, n, nm, desig }) => {
-  const x = { name: n ? (nm ? `${n} ${nm}` : `${n} ${desig}`) : desig, num: n, desig, kind: dwarf ? 'dwarf' : neo ? 'neo' : 'asteroid',
+  const x = { name: n ? (nm ? `${n} ${nm}` : `(${n}) ${desig}`) : desig, short: nm || desig, num: n, desig, kind: dwarf ? 'dwarf' : neo ? 'neo' : 'asteroid',
     cls: CLASS[o.class] || o.class || null, q: r(m.q, 7), e: r(m.e, 7), w: r(m.w, 5), N: r(m.N, 5), i: r(m.i, 5), T: r(m.T, 5), H: r(m.H, 2), G: r(m.G, 2),
     diam: r(num(o.diameter), 1), peak: r(best, 1), peakAt: at.toISOString().slice(0, 10) };
   if (o.pha === 'Y') x.pha = true;

@@ -20,7 +20,7 @@ jobs:
         with: { node-version: 20 }
       - name: Download asteroid orbits
         run: |
-          F='fields=full_name,pdes,name,class,neo,pha,epoch,e,a,i,om,w,ma,H,G,diameter'
+          F='full-prec=true&fields=full_name,pdes,name,class,neo,pha,epoch,e,a,i,om,w,ma,H,G,diameter'
           # asteroids and dwarf planets with absolute magnitude H < 11 (all that can reach magnitude 12)
           curl -fsSL --retry 3 -o /tmp/bright.json "https://ssd-api.jpl.nasa.gov/sbdb_query.api?$F&sb-kind=a&sb-cdata=%7B%22AND%22%3A%5B%22H%7CLT%7C11%22%5D%7D"
           # near-Earth asteroids whose orbits come within 0.05 AU of Earth's

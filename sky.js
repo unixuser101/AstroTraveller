@@ -1587,9 +1587,10 @@
   // E (optional) is Earth's heliocentric position at date, to save work when called many times.
   function asteroidView(m, date, E) {
     if (!E) { const ev = A.HelioVector('Earth', date); E = [ev.x, ev.y, ev.z]; }
-    const jd = jdOf(date);
-    let h = cometHelio(m, jd), g = [h[0] - E[0], h[1] - E[1], h[2] - E[2]], delta = Math.hypot(...g);
-    h = cometHelio(m, jd - delta / C_AU_DAY); g = [h[0] - E[0], h[1] - E[1], h[2] - E[2]]; delta = Math.hypot(...g);
+    // Pluto from Astronomy Engine: its heliocentric osculating elements drift a few arcminutes from the true orbit
+    const jd = jdOf(date), helio = m.num === 134340 ? (t) => { const p = A.HelioVector('Pluto', new Date((t - 2440587.5) * 864e5)); return [p.x, p.y, p.z]; } : (t) => cometHelio(m, t);
+    let h = helio(jd), g = [h[0] - E[0], h[1] - E[1], h[2] - E[2]], delta = Math.hypot(...g);
+    h = helio(jd - delta / C_AU_DAY); g = [h[0] - E[0], h[1] - E[1], h[2] - E[2]]; delta = Math.hypot(...g);
     const r = Math.hypot(...h), cosA = clamp((h[0] * g[0] + h[1] * g[1] + h[2] * g[2]) / (r * delta), -1, 1), alpha = Math.acos(cosA);
     const mag = isFinite(m.H) && m.H !== null ? hgMag(m.H, m.G, r, delta, alpha) : null;
     return { v: g.map((x) => x / delta), r, delta, phase: alpha * R2D, mag };

@@ -25,7 +25,8 @@
     add('scopeSat', $('scopeBar'), '<span id="scopeSat" style="flex-basis:100%;font-size:12px;color:#d0ffd8;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px"></span>', $('rotL'));
     const lg = $('logOpts'); add('hzOpts', lg && lg.parentNode, '<div id="hzOpts"></div>', lg && lg.nextSibling);
     if ($('hzOpts') && !$('hzOptsH')) { const h3 = document.createElement('h3'); h3.id = 'hzOptsH'; h3.textContent = 'Your horizon (trees, roofs, hills)'; $('hzOpts').before(h3); }
-    add('hzBar', document.body, '<div id="hzBar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-wrap:wrap;gap:6px"><span id="hzLbl"></span><button id="hzMark">Mark centre</button><button id="hzUndo">Undo</button><button id="hzClear">Clear</button><button id="hzCancel">Cancel</button><button id="hzDone">Save</button></div>', $('hint'));
+    add('hzBar', document.body, '<div id="hzBar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-wrap:wrap;gap:6px"><span id="hzLbl"></span><button id="hzMark">Mark centre</button><button id="hzCamBtn">Camera</button><button id="hzSnap" hidden>Photo</button><button id="hzUndo">Undo</button><button id="hzClear">Clear</button><button id="hzCancel">Cancel</button><button id="hzDone">Save</button></div>', $('hint'));
+    add('hzCamRow', $('hzBar'), '<div id="hzCamRow" hidden style="flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:8px"><span>Camera field</span><input type="range" id="hzFov" min="35" max="85" step="0.5" style="flex:1"><span id="hzFovLbl"></span></div>', $('hzUndo'));
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
   const { D2R, R2D, wrap360, clamp } = Sky;
@@ -49,6 +50,7 @@
     events: true, // eclipses and occultations in Tonight and the plans (2.31)
     mount: true, // the Mount / plate solve button in info boxes and on the telescope bar (2.32)
     logOn: true, // the session log: Log button and Log in info boxes (2.33)
+    camFov: 55, // the phone camera's field of view across the picture's width (horizon photos, 2.35)
     hzOn: true, // your own horizon (trees, roofs, hills) on the sky, in Tonight and in plans (2.34)
     // Which imaging targets are drawn on the sky (Layers › Which targets on the sky)
     tfilt: { qmag: 0, amag: 12, dmag: 5, dsep: 0, vmag: 6, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true, ast: true, dwarf: true, neo: true, dbl: true, vars: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
@@ -828,7 +830,8 @@
   // (or of a planned place) hides what is behind it on the sky and counts in Tonight, rise and set times and the plans.
   const HZ_KEY = 'astrotraveller.horizons', HZ_NEAR_KM = 0.5;
   let horizons = (() => { const a = safeParse(localStorage.getItem(HZ_KEY)); return Array.isArray(a) ? a.filter((r) => r && Array.isArray(r.pts)) : []; })();
-  let hzEdit = null; // while marking a horizon on the sky: {rec, pts, hist, hz}
+  let hzEdit = null; // while marking a horizon on the sky: {rec, pts, hist, hz, shots, pano, panoPx, panoNew}
+  let hzCam = null, camFovPrev = null; // the camera behind the sky while marking: {video, stream, hist, lastShot}
   const hzCache = new Map();
   const hzOf = (r) => { const k = r.id + '@' + r.at; let h = hzCache.get(k); if (!h) { h = Sky.makeHorizon(r.pts); hzCache.set(k, h); } return h; };
   // the saved horizon nearest a place, if one is within half a kilometre
@@ -842,15 +845,53 @@
   function horizonAt(L) { if (!S.hzOn) return null; const r = horizonRecAt(L); return r && r.pts.length ? hzOf(r) : null; }
   const hzKeyAt = (L) => { const r = S.hzOn && horizonRecAt(L); return r ? r.id + '@' + r.at : ''; };
   // the skyline as ENU points every half degree, for drawing
+  // 360° photo of each horizon (2.35), kept on the phone in IndexedDB as a 1800×450 picture
+  const HZ_DB = 'astrotraveller-horizons';
+  function hzDb() {
+    return new Promise((res, rej) => {
+      if (!('indexedDB' in window)) { rej(new Error('no IndexedDB')); return; }
+      const r = indexedDB.open(HZ_DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('pano');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+  }
+  async function hzPanoIo(mode, fn) {
+    const db = await hzDb();
+    return new Promise((res, rej) => { const tx = db.transaction('pano', mode), out = fn(tx.objectStore('pano')); tx.oncomplete = () => res(out && out.result); tx.onerror = () => rej(tx.error); });
+  }
+  async function hzPanoLoad(id) {
+    const blob = await hzPanoIo('readonly', (st) => st.get(id)); if (!blob) return null;
+    const bmp = await createImageBitmap(blob), c = document.createElement('canvas'); c.width = Sky.PANO.w; c.height = Sky.PANO.h;
+    const g = c.getContext('2d'); g.drawImage(bmp, 0, 0, c.width, c.height);
+    return g.getImageData(0, 0, c.width, c.height).data;
+  }
+  function hzPanoBlob(px) {
+    const c = document.createElement('canvas'); c.width = Sky.PANO.w; c.height = Sky.PANO.h;
+    c.getContext('2d').putImageData(new ImageData(px, c.width, c.height), 0, 0);
+    // WebP keeps the transparent (no photo) parts; browsers without it give PNG
+    return new Promise((res) => c.toBlob((b) => res(b), 'image/webp', 0.86));
+  }
+  let panoShown = { key: '', px: null, loading: '' };
+  // the photo of a horizon, once loaded (null until then, and for one without a photo)
+  function panoFor(r) {
+    if (!r || !r.pano) return null;
+    const key = r.id + '@' + r.at;
+    if (panoShown.key === key) return panoShown.px;
+    if (panoShown.loading !== key) {
+      panoShown.loading = key;
+      hzPanoLoad(r.id).then((px) => { panoShown = { key, px, loading: '' }; dirty = true; }).catch(() => { panoShown = { key, px: null, loading: '' }; });
+    }
+    return null;
+  }
   const hzLine = (hz) => hz.line || (hz.line = Array.from({ length: Sky.HZ_N + 1 }, (_, i) => Sky.azAltToEnu(i * Sky.HZ_STEP, hz.alt[i % Sky.HZ_N])));
 
   // ---------- rendering ----------
   const mwCanvas = document.createElement('canvas'), mwCtx = mwCanvas.getContext('2d');
   const groundCanvas = document.createElement('canvas'), gCtx = groundCanvas.getContext('2d');
   let hits = [];
-  const STEP = 5; // device px per Milky Way / ground sample
+  let STEP = 5; // device px per Milky Way / ground sample (3 while marking a horizon on its photo)
 
-  function drawRaster(cam, k, hz) {
+  function drawRaster(cam, k, hz, pano, panoDim) {
     const w = Math.ceil(W / STEP) + 1, h = Math.ceil(H / STEP) + 1;
     if (mwCanvas.width !== w || mwCanvas.height !== h) { mwCanvas.width = groundCanvas.width = w; mwCanvas.height = groundCanvas.height = h; }
     const mwImg = mwCtx.createImageData(w, h), gImg = gCtx.createImageData(w, h);
@@ -862,6 +903,10 @@
       for (let i = 0; i < w; i++) {
         const x = (i * STEP - cx) / k;
         const v = Sky.unproject(x, y, cam), o = (j * w + i) * 4;
+        if (pano && (hzEdit || v[2] < 0 || (hz && v[2] < hz.sinAt(v)))) { // your horizon's 360° photo
+          const po = Sky.panoAt(v);
+          if (po >= 0 && pano[po + 3]) { gd[o] = pano[po] * panoDim; gd[o + 1] = pano[po + 1] * panoDim; gd[o + 2] = pano[po + 2] * panoDim; gd[o + 3] = hzEdit ? 225 : 255; continue; }
+        }
         if (v[2] < 0) { // ground
           gd[o] = 8; gd[o + 1] = 10; gd[o + 2] = 14; gd[o + 3] = 255; continue;
         }
@@ -900,7 +945,8 @@
     dirty = false;
     const cam = camera();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = skyColour(); ctx.fillRect(0, 0, W, H);
+    if (hzCam) ctx.clearRect(0, 0, W, H); // the camera's picture shows through
+    else { ctx.fillStyle = skyColour(); ctx.fillRect(0, 0, W, H); }
     hits = [];
     if (!cam || !M) { renderHint(); return; }
     const k = scale(), cx = W / 2, cy = H / 2;
@@ -911,7 +957,12 @@
     const fs = (px) => Math.round(px * DPR) + 'px system-ui, sans-serif';
 
     const hzNow = hzEdit ? hzEdit.hz : horizonAt(loc());
-    drawRaster(cam, k, hzNow);
+    const panoNow = hzEdit ? hzEdit.panoPx : S.hzOn ? panoFor(horizonRecAt(loc())) : null;
+    if (hzCam) hzCamFit();
+    const sunB = bodies.find((b) => b.kind === 'sun');
+    STEP = hzEdit && panoNow ? 3 : 5;
+    if (hzCam) { if (mwCanvas.width) { mwCtx.clearRect(0, 0, mwCanvas.width, mwCanvas.height); gCtx.clearRect(0, 0, groundCanvas.width, groundCanvas.height); } }
+    else drawRaster(cam, k, hzNow, panoNow, hzEdit || (sunB && sunB.alt > -2) ? 1 : 0.4);
     ctx.imageSmoothingEnabled = true;
     if (S.layers.milkyway) ctx.drawImage(mwCanvas, 0, 0, mwCanvas.width * STEP, mwCanvas.height * STEP);
 
@@ -1138,6 +1189,7 @@
       ctx.strokeStyle = hzEdit ? 'rgba(255,207,110,0.9)' : 'rgba(150,200,160,0.55)'; ctx.lineWidth = (hzEdit ? 2 : 1.4) * DPR;
       polyline(hzLine(hzNow), cam, k);
     }
+    if (hzCam) drawHzGuide(P, cx, cy, fs);
     if (hzEdit) {
       ctx.fillStyle = '#ffcf6e'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = DPR;
       for (const q of hzEdit.pts) { const p = P(Sky.azAltToEnu(q[0], q[1])); if (!onScreen(p, 10) || p.z < 0) continue; ctx.beginPath(); ctx.arc(p.x, p.y, 6 * DPR, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
@@ -1405,6 +1457,7 @@
   const compass = (az) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(wrap360(az) / 45) % 8];
 
   function loop() {
+    if (hzCam) hzAutoShot();
     if (S.view === 'follow' || dirty) draw();
     requestAnimationFrame(loop);
   }
@@ -2107,9 +2160,13 @@
   function hzPush() { hzEdit.hist.push(hzEdit.pts.map((q) => q.slice())); if (hzEdit.hist.length > 60) hzEdit.hist.shift(); }
   function hzAdd(az, alt) { hzPush(); hzDraft(hzEdit.pts.concat([[Math.round(wrap360(az) * 10) / 10, Math.round(clamp(alt, -2, 89) * 10) / 10]])); }
   function hzLabel() {
-    const n = hzEdit.pts.length, hz = hzEdit.hz;
-    $('hzLbl').innerHTML = `<b>${esc(hzEdit.rec.name)}</b>: ${n} mark${n === 1 ? '' : 's'}${n ? `, highest ${Math.round(hz.max)}°` : ''}. Mark the top and corners of each tree, roof or hill, and where it starts and ends, in any order. Tap a mark to remove it. ` +
-      (S.view === 'follow' ? 'Aim the circle at the skyline and press <b>Mark centre</b>.' : 'Tap on the sky, or drag the cross onto the skyline and press <b>Mark centre</b>. Follow mode lets you aim the phone at the real skyline.');
+    const n = hzEdit.pts.length, hz = hzEdit.hz, ph = hzEdit.shots.length;
+    if (hzCam) {
+      $('hzLbl').innerHTML = `<b>${esc(hzEdit.rec.name)}</b>: ${ph} photo${ph === 1 ? '' : 's'} this time. Stand at the telescope and hold the phone upright at eye height over the same spot. Follow the arrow to each circle and hold still: the photo is taken by itself (or press <b>Photo</b>). Best in daylight. When done, tap Camera to stop and mark the skyline on the photo.`;
+      return;
+    }
+    $('hzLbl').innerHTML = `<b>${esc(hzEdit.rec.name)}</b>: ${n} mark${n === 1 ? '' : 's'}${n ? `, highest ${Math.round(hz.max)}°` : ''}${hzEdit.panoPx ? ', on your 360° photo' : ''}. Mark the top and corners of each tree, roof or hill, and where it starts and ends, in any order. Tap a mark to remove it. ` +
+      (hzEdit.panoPx ? '' : 'Or tap <b>Camera</b> to take photos all round and mark the skyline on them. ') + (S.view === 'follow' ? 'Aim the circle at the skyline and press <b>Mark centre</b>.' : 'Tap on the sky, or drag the cross onto the skyline and press <b>Mark centre</b>. Follow mode lets you aim the phone at the real skyline.');
   }
   function hzTap(x, y) {
     if (!lastView) return;
@@ -2127,18 +2184,25 @@
       if (!L) { const el = $('hzHereMsg'); if (el) el.textContent = 'Needs a location first.'; return; }
       rec = horizonRecAt(L) || { id: 'h' + Date.now().toString(36), name: `My horizon ${horizons.length + 1}`, lat: +L.lat.toFixed(5), lon: +L.lon.toFixed(5), pts: [], at: 0 };
     }
-    hzEdit = { rec, hist: [] }; hzDraft(rec.pts.map((q) => q.slice()));
+    hzEdit = { rec, hist: [], shots: [], pano: null, panoPx: null, panoNew: false };
+    if (rec.pano) hzPanoLoad(rec.id).then((px) => { if (hzEdit && hzEdit.rec === rec && px && !hzEdit.pano) { hzEdit.pano = Sky.panoFromPixels(px); hzEdit.panoPx = px; hzLabel(); dirty = true; } }).catch(() => {});
+    hzDraft(rec.pts.map((q) => q.slice()));
     closePopup(); selected = null; sheets.forEach((id) => $(id).classList.remove('open'));
     document.body.classList.add('hzedit'); $('hzBar').hidden = false; $('scopeBar').hidden = true;
     if (S.view !== 'follow' && S.fov > 100) S.fov = 90;
     dirty = true;
   }
-  function hzStop(keep) {
+  async function hzStop(keep) {
     if (!hzEdit) return;
+    hzCamStop();
     if (keep) {
-      const r = hzEdit.rec;
+      const r = hzEdit.rec, px = hzEdit.panoNew && hzEdit.panoPx;
       r.pts = hzEdit.pts.slice().sort((a, b) => a[0] - b[0]); r.at = Date.now();
       if (!horizons.includes(r)) horizons.push(r);
+      if (px) {
+        try { const b = await hzPanoBlob(px); await hzPanoIo('readwrite', (st) => st.put(b, r.id)); r.pano = true; panoShown = { key: r.id + '@' + r.at, px, loading: '' }; }
+        catch (e) { $('hzLbl').textContent = 'Could not save the photo on this phone (storage full?). The marks were saved.'; }
+      }
       hzSave();
     }
     hzEdit = null; document.body.classList.remove('hzedit'); $('hzBar').hidden = true;
@@ -2148,6 +2212,130 @@
     try { localStorage.setItem(HZ_KEY, JSON.stringify(horizons)); } catch (e) { /* storage full */ }
     hzCache.clear(); bestKey = ''; planTripCache = null; dirty = true;
   }
+  // The phone camera behind the sky while marking (Follow mode), and photos all round blended into a 360° panorama
+  async function hzCamStart() {
+    if (hzCam || !hzEdit) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $('hzLbl').textContent = 'This browser can’t use the camera.'; return; }
+    if (S.view !== 'follow') setView('follow'); // now, while the tap still counts (iPhone asks for motion access)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+      const video = document.createElement('video');
+      video.id = 'hzVideo'; video.playsInline = true; video.muted = true; video.srcObject = stream;
+      video.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000';
+      canvas.before(video); await video.play();
+      hzCam = { video, stream, hist: [], lastShot: 0 }; camFovPrev = S.fov;
+      $('hzCamBtn').classList.add('on'); $('hzSnap').hidden = false; $('hzCamRow').hidden = false; hzFovShow(); hzLabel(); dirty = true;
+    } catch (e) {
+      $('hzLbl').textContent = 'The camera is not available: ' + (e && e.name === 'NotAllowedError' ? 'allow camera access for Astro Traveller and try again.' : (e && e.message) || 'unknown error.');
+    }
+  }
+  function hzCamStop() {
+    if (!hzCam) return;
+    hzCam.stream.getTracks().forEach((t) => t.stop()); hzCam.video.remove(); hzCam = null;
+    if (camFovPrev) S.fov = camFovPrev;
+    $('hzCamBtn').classList.remove('on'); $('hzSnap').hidden = true; $('hzCamRow').hidden = true;
+    if (hzEdit) hzLabel(); dirty = true;
+  }
+  // The camera's focal length in its own pixels, and the sky's zoom set to match the picture on screen.
+  function hzCamGeom() {
+    const v = hzCam && hzCam.video, vw = v && v.videoWidth, vh = v && v.videoHeight;
+    if (!vw || !vh) return null;
+    const fv = vw / 2 / Math.tan(S.camFov * D2R / 2), c = Math.max(W / vw, H / vh);
+    return { vw, vh, fv, fs: fv * c, hfov: S.camFov, vfov: 2 * Math.atan(vh / 2 / fv) * R2D };
+  }
+  function hzCamFit() { const g = hzCamGeom(); if (g) S.fov = 4 * Math.atan(Math.min(W, H) / g.fs / 4) * R2D; }
+  function hzFovShow() { $('hzFov').value = S.camFov; $('hzFovLbl').textContent = `${S.camFov}°`; }
+  $('hzFov').oninput = () => { S.camFov = +$('hzFov').value; save(); hzFovShow(); if (hzCam) hzCam.targets = null; dirty = true; };
+  function hzSnap() {
+    const g = hzCamGeom(); if (!g || !orientCam || !hzEdit) return false;
+    const sc = Math.min(1, 480 / Math.max(g.vw, g.vh)), w = Math.round(g.vw * sc), h = Math.round(g.vh * sc);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const gx = c.getContext('2d', { willReadFrequently: true }); gx.drawImage(hzCam.video, 0, 0, w, h);
+    const cam = { f: orientCam.f.slice(), r: orientCam.r.slice(), u: orientCam.u.slice() };
+    if (!hzEdit.pano) hzEdit.pano = Sky.newPano();
+    Sky.panoAdd(hzEdit.pano, { data: gx.getImageData(0, 0, w, h).data, w, h, f: g.fv * sc, cam });
+    hzEdit.panoPx = Sky.panoPixels(hzEdit.pano, hzEdit.panoPx); hzEdit.panoNew = true;
+    hzEdit.shots.push(cam.f); hzCam.lastShot = performance.now();
+    if (hzCam.targets) for (const t of hzCam.targets) if (angDeg(cam.f, t.v) < 0.4 * hzCam.spacing) t.done = true;
+    if (navigator.vibrate) navigator.vibrate(30);
+    hzLabel(); dirty = true; return true;
+  }
+  // Guided photos: a ring of aiming points all round, at the height that puts the skyline in the picture with some
+  // ground below it. The app says which way to turn and tilt, checks the phone is upright, and takes the photo itself
+  // once you hold still on the point.
+  const angDeg = (a, b) => Math.acos(clamp(Sky.dot(a, b), -1, 1)) * R2D;
+  function hzTargets() {
+    if (hzCam.targets) return hzCam.targets;
+    const g = hzCamGeom(); if (!g) return null;
+    const n = Math.max(6, Math.ceil(360 / (0.62 * g.hfov))), alt = Math.round(clamp(g.vfov / 2 - 20, 0, 25));
+    hzCam.targets = Array.from({ length: n }, (_, i) => ({ az: i * 360 / n, alt, v: Sky.azAltToEnu(i * 360 / n, alt), done: false }));
+    hzCam.spacing = 360 / n;
+    for (const t of hzCam.targets) t.done = hzEdit.shots.some((f) => angDeg(f, t.v) < 0.4 * hzCam.spacing);
+    return hzCam.targets;
+  }
+  // What to do next: {t (target), text, ok (on the point, upright)}
+  function hzGuide() {
+    const T = hzTargets(); if (!T || !orientCam) return null;
+    const cur = Sky.enuToAzAlt(orientCam.f), left = T.filter((t) => !t.done);
+    if (!left.length) return { t: null, text: `All ${T.length} photos taken ✓`, sub: 'Tap Camera to stop, then mark the skyline on the photo', ok: true };
+    const dAzOf = (t) => ((t.az - cur.az + 540) % 360) - 180;
+    // the nearest point still to do, going round in the direction you are already turning
+    const t = left.reduce((a, b) => (Math.abs(dAzOf(b)) + (dAzOf(b) < 0 ? 15 : 0) < Math.abs(dAzOf(a)) + (dAzOf(a) < 0 ? 15 : 0) ? b : a));
+    const roll = Math.atan2(orientCam.r[2], orientCam.u[2]) * R2D, dAz = dAzOf(t), dAlt = t.alt - cur.alt, done = T.length - left.length;
+    let text;
+    if (cur.alt < -50 || cur.alt > 70) text = 'Hold the phone upright, camera facing the horizon';
+    else if (Math.abs(dAz) > 3) text = `Turn ${dAz > 0 ? 'right' : 'left'} ${Math.round(Math.abs(dAz))}°`;
+    else if (Math.abs(dAlt) > 3) text = `Tilt ${dAlt > 0 ? 'up' : 'down'} ${Math.round(Math.abs(dAlt))}°`;
+    else if (Math.abs(roll) > 4) text = `Straighten the phone: turn it ${roll > 0 ? 'clockwise' : 'anticlockwise'} ${Math.round(Math.abs(roll))}°`;
+    else text = 'Hold still…';
+    return { t, text, done, n: T.length, ok: angDeg(orientCam.f, t.v) <= 3 && Math.abs(roll) <= 4 };
+  }
+  function hzAutoShot() {
+    if (!hzCam || !hzEdit || !orientCam) return;
+    const t = performance.now(), f = orientCam.f, H0 = hzCam.hist;
+    H0.push({ t, f: f.slice() }); while (H0.length && t - H0[0].t > 500) H0.shift();
+    const gd = hzGuide(); hzCam.guide = gd;
+    if (!gd || !gd.t || !gd.ok || t - hzCam.lastShot < 900 || H0.length < 5 || H0[0].t > t - 450) return;
+    if (H0.some((x) => angDeg(x.f, f) > 0.6)) return;
+    if (hzSnap()) gd.t.done = true;
+  }
+  // The aiming points and what to do next, drawn over the camera picture
+  function drawHzGuide(P, cx, cy, fs) {
+    const T = hzCam.targets, gd = hzCam.guide; if (!T) return;
+    const k = scale(), rPx = Math.max(10 * DPR, 2 * Math.tan(2.5 * D2R / 2) * k);
+    for (const t of T) {
+      const p = P(t.v); if (!p || p.z <= 0) continue;
+      const next = gd && gd.t === t;
+      ctx.lineWidth = (next ? 3 : 1.5) * DPR; ctx.strokeStyle = t.done ? 'rgba(120,230,140,0.9)' : next ? '#ffcf6e' : 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.arc(p.x, p.y, next ? rPx * 1.3 : rPx, 0, 2 * Math.PI); ctx.stroke();
+      if (t.done) { ctx.beginPath(); ctx.moveTo(p.x - rPx * 0.45, p.y); ctx.lineTo(p.x - rPx * 0.1, p.y + rPx * 0.35); ctx.lineTo(p.x + rPx * 0.5, p.y - rPx * 0.35); ctx.stroke(); }
+    }
+    if (!gd) return;
+    if (gd.t) { // an arrow from the centre towards the next point
+      const p = P(gd.t.v);
+      let dx = p && p.z > 0 ? p.x - cx : (((gd.t.az - Sky.enuToAzAlt(orientCam.f).az + 540) % 360) - 180), dy = p && p.z > 0 ? p.y - cy : 0;
+      const L = Math.hypot(dx, dy);
+      if (L > 40 * DPR) {
+        dx /= L; dy /= L; const a0 = 30 * DPR, a1 = Math.min(L - rPx * 1.5, 110 * DPR);
+        ctx.strokeStyle = '#ffcf6e'; ctx.fillStyle = '#ffcf6e'; ctx.lineWidth = 4 * DPR;
+        ctx.beginPath(); ctx.moveTo(cx + dx * a0, cy + dy * a0); ctx.lineTo(cx + dx * a1, cy + dy * a1); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx + dx * (a1 + 14 * DPR), cy + dy * (a1 + 14 * DPR));
+        ctx.lineTo(cx + dx * a1 - dy * 10 * DPR, cy + dy * a1 + dx * 10 * DPR); ctx.lineTo(cx + dx * a1 + dy * 10 * DPR, cy + dy * a1 - dx * 10 * DPR); ctx.fill();
+      }
+    }
+    ctx.textAlign = 'center';
+    const y = 120 * DPR;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.font = 'bold ' + fs(20); const tw = ctx.measureText(gd.text).width;
+    const sub = gd.sub || `${gd.done} of ${gd.n} photos · keep the phone over the same spot`;
+    ctx.font = fs(13); const bw = Math.max(tw, ctx.measureText(sub).width);
+    ctx.fillRect(cx - bw / 2 - 12 * DPR, y - 26 * DPR, bw + 24 * DPR, 56 * DPR);
+    label(gd.text, cx, y, gd.ok ? '#8fe39a' : '#ffcf6e', 'bold ' + fs(20));
+    label(sub, cx, y + 22 * DPR, '#d8dde8', fs(13));
+    ctx.textAlign = 'left';
+  }
+  $('hzCamBtn').onclick = () => { if (hzCam) hzCamStop(); else hzCamStart(); };
+  $('hzSnap').onclick = () => hzSnap();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hzCamStop(); });
   $('hzMark').onclick = () => { if (!hzEdit || !lastView) return; const a = Sky.enuToAzAlt(lastView.cam.f); hzAdd(a.az, a.alt); };
   $('hzUndo').onclick = () => { if (hzEdit && hzEdit.hist.length) hzDraft(hzEdit.hist.pop()); };
   $('hzClear').onclick = () => { if (hzEdit && hzEdit.pts.length) { hzPush(); hzDraft([]); } };
@@ -2160,16 +2348,21 @@
     const fmtKm = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`);
     const list = horizons.slice().sort((a, b) => (L ? Sky.distKm(L.lat, L.lon, a.lat, a.lon) - Sky.distKm(L.lat, L.lon, b.lat, b.lon) : 0));
     el.innerHTML = `<div class="row"><span>Use my horizon on the sky, in Tonight and in plans</span><input type="checkbox" id="hzOn"${S.hzOn ? ' checked' : ''}></div>
-      <p class="small" id="hzHereMsg">${here ? `Here: <b style="color:var(--fg)">${esc(here.name)}</b>, ${here.pts.length} marks, highest ${Math.round(hzOf(here).max)}°.` : L ? 'No horizon saved within 500 m of here: the sky is drawn with a flat horizon.' : 'Needs a location first.'}</p>
+      <p class="small" id="hzHereMsg">${here ? `Here: <b style="color:var(--fg)">${esc(here.name)}</b>, ${here.pts.length} marks, highest ${Math.round(hzOf(here).max)}°${here.pano ? ', with a 360° photo' : ''}.` : L ? 'No horizon saved within 500 m of here: the sky is drawn with a flat horizon.' : 'Needs a location first.'}</p>
       <button id="hzEditHere" style="width:100%;padding:10px;margin:4px 0">${here ? `Edit “${esc(here.name)}” on the sky` : 'Mark my horizon here on the sky'}</button>
-      ${list.length ? '<ul class="results saved" id="hzList">' + list.map((r) => `<li><span><input type="text" data-hzn="${r.id}" value="${esc(r.name)}" style="width:100%"><br><span class="small">${r.lat.toFixed(4)}°, ${r.lon.toFixed(4)}° · ${r.pts.length} marks, highest ${Math.round(hzOf(r).max)}°${L ? ' · ' + fmtKm(Sky.distKm(L.lat, L.lon, r.lat, r.lon)) + ' away' : ''}</span></span><button data-hze="${r.id}">Edit</button><button data-hzd="${r.id}">${hzDel === r.id ? 'Sure?' : '✕'}</button></li>`).join('') + '</ul>' : ''}
-      <p class="small">Trees, roofs and hills hide part of the sky. Mark them once at your observing spot: what is behind them is hidden on the sky, rise and set times become the times a target clears them, and Tonight's best targets and the shooting plans only count time when a target is clear of them. A horizon belongs to the place where it was made and is used anywhere within 500 m, including plans for that place. Best done in daylight or with the phone in Follow mode, aiming at the real skyline.</p>`;
+      ${list.length ? '<ul class="results saved" id="hzList">' + list.map((r) => `<li><span><input type="text" data-hzn="${r.id}" value="${esc(r.name)}" style="width:100%"><br><span class="small">${r.lat.toFixed(4)}°, ${r.lon.toFixed(4)}° · ${r.pts.length} marks, highest ${Math.round(hzOf(r).max)}°${r.pano ? ' · 360° photo <a href="#" data-hzp="' + r.id + '">remove</a>' : ''}${L ? ' · ' + fmtKm(Sky.distKm(L.lat, L.lon, r.lat, r.lon)) + ' away' : ''}</span></span><button data-hze="${r.id}">Edit</button><button data-hzd="${r.id}">${hzDel === r.id ? 'Sure?' : '✕'}</button></li>`).join('') + '</ul>' : ''}
+      <p class="small">Trees, roofs and hills hide part of the sky. Mark them once at your observing spot: what is behind them is hidden on the sky, rise and set times become the times a target clears them, and Tonight's best targets and the shooting plans only count time when a target is clear of them. A horizon belongs to the place where it was made and is used anywhere within 500 m, including plans for that place. Best done in daylight: <b>Camera</b> in the editor shows the camera behind the sky (Follow mode) and takes photos as you turn round, which are blended into a 360° photo placed by the compass. Mark the skyline on it then or later, even indoors. The photo is shown as your horizon on the sky (darkened at night). If the drawing slides against the camera picture as you turn, adjust <b>Camera field</b> until it stays put.</p>`;
     $('hzOn').onchange = () => { S.hzOn = $('hzOn').checked; save(); hzCache.clear(); bestKey = ''; planTripCache = null; dirty = true; };
     $('hzEditHere').onclick = () => hzStartEdit(null);
     el.querySelectorAll('[data-hze]').forEach((b) => { b.onclick = () => hzStartEdit(horizons.find((r) => r.id === b.dataset.hze)); });
     el.querySelectorAll('[data-hzd]').forEach((b) => { b.onclick = () => {
       if (hzDel !== b.dataset.hzd) { hzDel = b.dataset.hzd; renderHzOpts(); return; }
-      horizons = horizons.filter((r) => r.id !== hzDel); hzDel = null; hzSave(); renderHzOpts();
+      const id = hzDel; horizons = horizons.filter((r) => r.id !== id); hzDel = null; hzSave(); renderHzOpts();
+      hzPanoIo('readwrite', (st) => st.delete(id)).catch(() => {});
+    }; });
+    el.querySelectorAll('[data-hzp]').forEach((a) => { a.onclick = (e) => {
+      e.preventDefault(); const r = horizons.find((x) => x.id === a.dataset.hzp); if (!r) return;
+      r.pano = false; r.at = Date.now(); hzSave(); renderHzOpts(); hzPanoIo('readwrite', (st) => st.delete(r.id)).catch(() => {});
     }; });
     el.querySelectorAll('[data-hzn]').forEach((i) => { i.onchange = () => { const r = horizons.find((x) => x.id === i.dataset.hzn); if (r) { r.name = i.value.trim() || r.name; hzSave(); } }; });
   }
@@ -3291,7 +3484,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.34 (4 Dec 2026: your own horizon: mark trees, roofs and hills, used on the sky, in Tonight and in plans)';
+  const APP_VERSION = '2.35 (4 Dec 2026: guided 360° horizon photos from the camera, shown as your horizon on the sky)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

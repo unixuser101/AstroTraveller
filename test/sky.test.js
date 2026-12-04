@@ -656,3 +656,17 @@ ok('horizon: simplify keeps the corners of a traced skyline', () => {
   near(S.distKm(51.5, 0, 51.5, 0.01), 0.69, 0.02, 'distance');
 });
 console.log('your own horizon: all ok');
+ok('horizon panorama: photos placed by the sensors land at the right azimuth and altitude', () => {
+  // a 200×150 photo looking south, 10° up, with a bright square in its centre (so at az 180, alt 10)
+  const fw = 200, fh = 150, data = new Uint8ClampedArray(fw * fh * 4);
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) { const o = (y * fw + x) * 4, c = Math.abs(x - 100) < 6 && Math.abs(y - 75) < 6 ? 250 : 20; data[o] = data[o + 1] = data[o + 2] = c; data[o + 3] = 255; }
+  const p = S.newPano(), f = 100 / Math.tan(25 * S.D2R); // 50° wide
+  assert(S.panoAdd(p, { data, w: fw, h: fh, f, cam: S.cameraLookAt(180, 10) }) > 1000, 'covers pixels');
+  const px = S.panoPixels(p), at = (az, alt) => px[S.panoAt(S.azAltToEnu(az, alt))];
+  assert(at(180, 10) > 200 && at(176, 10) < 40 && at(180, 15) < 40, 'bright square at S 10°');
+  assert(px[S.panoAt(S.azAltToEnu(0, 10)) + 3] === 0, 'north not covered');
+  assert(px[S.panoAt(S.azAltToEnu(160, 10)) + 3] === 255 && px[S.panoAt(S.azAltToEnu(150, 10)) + 3] === 0, 'about 50° wide');
+  // across north: a photo at az 0 fills both edges of the panorama
+  const q = S.newPano(); S.panoAdd(q, { data, w: fw, h: fh, f, cam: S.cameraLookAt(0, 0) });
+  const qp = S.panoPixels(q); assert(qp[S.panoAt(S.azAltToEnu(359, 0)) + 3] && qp[S.panoAt(S.azAltToEnu(1, 0)) + 3], 'wraps through north');
+});

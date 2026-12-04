@@ -1045,6 +1045,62 @@
     }
     return pts.filter((_, i) => keep[i]);
   }
+  // ---------- horizon panorama (2.35) ----------
+  // An equirectangular picture of the skyline round the observing spot, made from phone photos placed by the compass and
+  // tilt sensors: azimuth 0..360° left to right, altitude PANO.top down to PANO.bot, 0.2° a pixel.
+  const PANO = { w: 1800, h: 450, top: 60, bot: -30 };
+  const newPano = () => ({ w: PANO.w, h: PANO.h, top: PANO.top, bot: PANO.bot, sum: new Float32Array(PANO.w * PANO.h * 4) });
+  // Blend one photo into the panorama. fr: {data (RGBA), w, h, f (focal length in the photo's pixels), cam {f, r, u} (ENU)}.
+  // Pixels near a photo's centre count most, so overlaps fade into each other.
+  function panoAdd(p, fr) {
+    const { w, h, sum } = p, dH = (p.top - p.bot) / h, hw = fr.w / 2, hh = fr.h / 2, d = fr.data, cam = fr.cam;
+    const rho = Math.atan(Math.hypot(hw, hh) / fr.f), c = enuToAzAlt(cam.f), sc = Math.sin(c.alt * D2R), cc = Math.cos(c.alt * D2R);
+    let n = 0;
+    for (let j = 0; j < h; j++) {
+      const alt = (p.top - (j + 0.5) * dH) * D2R, sa = Math.sin(alt), ca = Math.cos(alt);
+      if (Math.abs(alt - c.alt * D2R) > rho) continue;
+      const cosD = (Math.cos(rho) - sa * sc) / Math.max(1e-9, ca * cc), span = cosD <= -1 ? 180 : Math.acos(Math.min(1, cosD)) * R2D + 0.5;
+      const k0 = Math.floor((c.az - span) / 360 * w), k1 = Math.ceil((c.az + span) / 360 * w);
+      for (let k = k0; k <= Math.min(k1, k0 + w - 1); k++) {
+        const i = ((k % w) + w) % w, az = (i + 0.5) / w * 2 * Math.PI;
+        const v0 = ca * Math.sin(az), v1 = ca * Math.cos(az);
+        const z = v0 * cam.f[0] + v1 * cam.f[1] + sa * cam.f[2]; if (z <= 0) continue;
+        const px = hw + fr.f * (v0 * cam.r[0] + v1 * cam.r[1] + sa * cam.r[2]) / z - 0.5;
+        const py = hh - fr.f * (v0 * cam.u[0] + v1 * cam.u[1] + sa * cam.u[2]) / z - 0.5;
+        if (px < 0 || py < 0 || px >= fr.w - 1 || py >= fr.h - 1) continue;
+        const ex = 1 - Math.abs(px + 0.5 - hw) / hw, ey = 1 - Math.abs(py + 0.5 - hh) / hh, wt = (ex * ey) ** 2 + 1e-4;
+        const x0 = px | 0, y0 = py | 0, tx = px - x0, ty = py - y0, o = (j * w + i) * 4;
+        const a = (y0 * fr.w + x0) * 4, b = a + 4, cI = a + fr.w * 4, dI = cI + 4;
+        const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+        for (let ch = 0; ch < 3; ch++) sum[o + ch] += wt * (d[a + ch] * w00 + d[b + ch] * w10 + d[cI + ch] * w01 + d[dI + ch] * w11);
+        sum[o + 3] += wt; n++;
+      }
+    }
+    return n;
+  }
+  // The panorama as RGBA pixels (transparent where no photo covers it).
+  function panoPixels(p, out) {
+    out = out || new Uint8ClampedArray(p.w * p.h * 4);
+    for (let o = 0; o < out.length; o += 4) {
+      const wt = p.sum[o + 3];
+      if (wt > 0) { out[o] = p.sum[o] / wt; out[o + 1] = p.sum[o + 1] / wt; out[o + 2] = p.sum[o + 2] / wt; out[o + 3] = 255; } else out[o + 3] = 0;
+    }
+    return out;
+  }
+  // Start a panorama from saved pixels (each counts as one photo's worth), so new photos blend into it.
+  function panoFromPixels(px) {
+    const p = newPano();
+    for (let o = 0; o < px.length; o += 4) if (px[o + 3] > 127) { p.sum[o] = px[o]; p.sum[o + 1] = px[o + 1]; p.sum[o + 2] = px[o + 2]; p.sum[o + 3] = 1; }
+    return p;
+  }
+  // Panorama pixel offset (RGBA) for an ENU direction, or -1 outside it.
+  function panoAt(v) {
+    const alt = Math.asin(clamp(v[2], -1, 1)) * R2D;
+    if (alt >= PANO.top || alt <= PANO.bot) return -1;
+    const j = ((PANO.top - alt) / (PANO.top - PANO.bot) * PANO.h) | 0, i = ((wrap360(Math.atan2(v[0], v[1]) * R2D) / 360 * PANO.w) | 0) % PANO.w;
+    return (j * PANO.w + i) * 4;
+  }
+
   // Distance in km between two places (haversine).
   function distKm(lat1, lon1, lat2, lon2) {
     const a = Math.sin((lat2 - lat1) * D2R / 2) ** 2 + Math.cos(lat1 * D2R) * Math.cos(lat2 * D2R) * Math.sin((lon2 - lon1) * D2R / 2) ** 2;
@@ -1702,7 +1758,7 @@
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
     BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, wikiCandidates, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
-    weatherUrl, parseWeather, rateHour, rateNight, makeHorizon, simplifyHorizon, distKm, HZ_N, HZ_STEP,
+    weatherUrl, parseWeather, rateHour, rateNight, makeHorizon, simplifyHorizon, distKm, HZ_N, HZ_STEP, PANO, newPano, panoAdd, panoPixels, panoFromPixels, panoAt,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf, asteroidElements, hgMag, asteroidView, asteroidDesig,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

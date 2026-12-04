@@ -2,7 +2,7 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.34** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.35** (December 2026).
 
 **At a glance**
 - Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
@@ -17,12 +17,13 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 - Survey picture of every target, downloadable in packs for offline use, or your own photos instead
 - Plan ahead: any place and dates, cloud forecast per night, shooting plans, trips imported from a calendar file
 - Session log of what you shot, where and with which rig, with integration totals per target
-- Your own horizon: mark the trees, roofs and hills around your telescope spot, and the sky, rise and set times, Tonight and the plans leave out what they hide
+- Your own horizon: a guided 360° photo round your telescope spot becomes the horizon on the sky, and the trees, roofs and hills you mark on it are left out of rise and set times, Tonight and the plans
 
 ## What's new
 
 | Version | What changed |
 |---|---|
+| 2.35 | 360° horizon photos: in the horizon editor, **Camera** shows the phone camera behind the sky and guides you round the spot (turn left or right, tilt up or down, straighten the phone), taking a photo by itself at each aiming circle. The photos are placed by the compass and tilt sensors and blended into a 360° picture, shown as your horizon on the sky (darkened at night), and you can mark the skyline on it at any time |
 | 2.34 | Your own horizon: mark the trees, roofs and hills around your observing spot on the sky (or aim the phone at them in Follow mode). What is behind them is hidden, rise and set times become when a target clears them, and Tonight's best targets and the shooting plans only count time when a target is clear. Saved per place and used within 500 m |
 | 2.33 | Session log: note what you shot, when, where and with which telescope, filter, exposures and gain, see total integration per target across nights, and export as CSV or a backup file |
 | 2.32 | Mount and plate solving: any target's or the frame's J2000/JNow coordinates to copy into ASIAIR, N.I.N.A., Ekos or SkySafari, the frame rotation, mosaic panel centres as CSV, and share links |
@@ -95,7 +96,9 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 
 ### Your horizon
 - **Mark your skyline**: in Layers › Your horizon, **Mark my horizon here on the sky** opens an editor on the sky. Tap the top and corners of each tree, roof or hill, and where each starts and ends; tap a mark to remove it. In Follow mode, aim the circle at the real skyline and press **Mark centre**. Marks are joined with straight lines all the way round; anywhere without marks stays at 0°. **Undo**, **Clear** and **Save**.
-- **On the sky**: everything behind your trees, roofs and hills is hidden under a dark silhouette with a green skyline.
+- **360° photo with guidance**: **Camera** in the editor switches to Follow mode with the phone camera behind the sky, and puts a ring of aiming circles all round the horizon. A big prompt says what to do next ("Turn right 40°", "Tilt up 6°", "Straighten the phone: turn it clockwise 5°", "Hold still…") and an arrow points to the next circle; hold still on it and the photo is taken by itself (or press **Photo**). Stand at the telescope and keep the phone upright at eye height over the same spot. Each photo is placed by the compass and tilt sensors and blended into a 360° panorama, which shows behind the sky straight away. If the drawing slides against the camera picture as you turn, adjust **Camera field** until it stays put. Taking more photos later adds to the panorama; **remove** in Layers deletes it.
+- **Mark the skyline on the photo**: after the photos, tap Camera to stop and tap the tops and corners of the palms, roofs and hills on the panorama, in any view and even indoors.
+- **On the sky**: your 360° photo is shown below the skyline as your real surroundings (darkened at night), and everything behind your trees, roofs and hills is hidden, with a green skyline.
 - **Rise and set times** in info boxes become the times a target clears your horizon and goes behind it ("Behind your horizon now (trees, roofs or hills). Clears it about 23:40"). Planets in Tonight say when they are behind it.
 - **Tonight's best targets and the shooting plans** only count the time a target is clear of your horizon, so a target hidden by two palm trees in the south drops out or moves to a better time.
 - **Saved per place**: each horizon keeps the place where you made it and is used anywhere within 500 m of it, both for the live sky and for plans made for that place. Name, edit or delete them in Layers; one switch turns them all off.

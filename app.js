@@ -82,7 +82,7 @@
     const db = await picDb();
     return new Promise((res, rej) => { const tx = db.transaction('pics', mode), st = tx.objectStore('pics'), out = fn(st); tx.oncomplete = () => res(out && out.result); tx.onerror = () => rej(tx.error); });
   }
-  const picUrl = (t) => ownPics.get(t.name) || Sky.targetImage(t).url;
+  const picUrl = (t) => ownPics.get(t.name) || Sky.targetImage(t, S.picPx || 512).url;
   // Thumbnail <img>; long-press it to use your own photo. size in CSS px.
   const thumbHtml = (t, size) => (t && targetByName.has(t.name) ? `<img class="thumb${ownPics.has(t.name) ? ' own' : ''}" data-pic="${esc(t.name)}" src="${esc(picUrl(t))}" width="${size}" height="${size}" alt="" loading="lazy" draggable="false" onerror="this.classList.add('noimg')">` : '');
   function refreshThumbs(name) {
@@ -595,7 +595,7 @@
       const p = P(v); const rpx = t.maj / 2 * D2R * k; if (!onScreen(p, rpx + 20)) continue;
       const ax = localAxes(t.v, P); if (!ax) continue;
       if (showPics) {
-        const ti = Sky.targetImage(t), im = picture(ti.url);
+        const ti = Sky.targetImage(t, S.picPx || 512), im = picture(ti.url);
         if (im) {
           // Image: north up, east left, ti.fov degrees across. Map pixel (u, v) -> screen.
           const s = ti.fov / im.naturalWidth;
@@ -2099,23 +2099,70 @@
   $('scopeRot').oninput = () => setRot(+$('scopeRot').value);
   $('scopeMount').value = S.scopeMount || 'altaz';
   $('scopeMount').onchange = () => { S.scopeMount = $('scopeMount').value; save(); renderScopeBar(); dirty = true; };
-  // Download every target picture so they are there at a dark site with no signal.
-  $('picsDl').onclick = async () => {
-    const list = targets.map((t) => Sky.targetImage(t).url);
+  // Download target pictures so they are there at a dark site with no signal. Three packs:
+  // Small (Messier and the big favourites), Medium (every target), Large (every target, twice as sharp).
+  const nFav = Sky.TARGETS.length + Sky.SOUTHERN.length;
+  const PACKS = {
+    small: { label: 'Small', what: 'Messier objects and the big favourites', px: 512, list: targets.filter((t, i) => i < nFav || /\bM ?\d+\b/.test(t.name)) },
+    medium: { label: 'Medium', what: 'every imaging target', px: 512, list: targets },
+    large: { label: 'Large', what: 'every imaging target, twice as sharp (1024 px)', px: 1024, list: targets },
+  };
+  // Typical size of one picture, until this phone has measured real ones (kept in localStorage).
+  const PIC_KB = { 512: 45, 1024: 150 };
+  const picKb = (px) => { const m = picMeas(px); return m.n >= 20 ? m.bytes / m.n / 1024 : PIC_KB[px]; };
+  const fmtMB = (kb) => (kb < 1024 ? Math.max(1, Math.round(kb)) + ' kB' : kb < 10240 ? (kb / 1024).toFixed(1) + ' MB' : Math.round(kb / 1024) + ' MB');
+  let picsBusy = null; // key of the pack being downloaded
+  const packMsg = {}; // progress or failure line per pack
+  const packUrls = (p) => p.list.map((t) => Sky.targetImage(t, p.px).url);
+  const picMeas = (px) => Object.assign({ n: 0, bytes: 0 }, safeParse(localStorage.getItem('msv-picsize-' + px)));
+  async function packHave(p) {
+    if (!('caches' in window)) return 0;
+    const c = await caches.open('myskyview-img'); let n = 0;
+    for (const u of packUrls(p)) if (await c.match(u)) n++;
+    return n;
+  }
+  // One row per pack: size before you download; a green tick and a greyed-out button once it is saved.
+  async function renderPicPacks() {
+    const box = $('picPacks'); if (!box) return;
+    const have = {};
+    for (const k in PACKS) have[k] = await packHave(PACKS[k]).catch(() => 0);
+    const largeDone = have.large >= PACKS.large.list.length;
+    box.innerHTML = Object.entries(PACKS).map(([k, p]) => {
+      const n = p.list.length, h = have[k], done = h >= n || (largeDone && k !== 'large'), busy = picsBusy === k;
+      const sub = packMsg[k] || (done ? (h >= n ? `${n} pictures, saved on this phone` : 'Not needed: the Large pack has them all')
+        : `${n} pictures, about ${fmtMB(n * picKb(p.px))}${h ? `. ${h} already saved, about ${fmtMB((n - h) * picKb(p.px))} to go` : ''}`);
+      return `<div class="row pack${done ? ' done' : ''}"><span><b>${p.label}</b>${done ? ' <span class="tick">✓</span>' : ''}<br><span class="small">${esc(p.what)}<br><span class="packSub">${esc(sub)}</span></span></span>` +
+        `<button data-pack="${k}"${done || picsBusy ? ' disabled' : ''}>${done ? 'Downloaded' : busy ? 'Saving…' : h ? 'Download rest' : 'Download'}</button></div>`;
+    }).join('');
+    box.querySelectorAll('button[data-pack]').forEach((b) => { b.onclick = () => downloadPack(b.dataset.pack); });
+  }
+  async function downloadPack(k) {
+    const p = PACKS[k]; if (picsBusy) return;
+    picsBusy = k; packMsg[k] = 'Starting…'; await renderPicPacks();
+    const list = packUrls(p);
     let ok = 0, fail = 0;
-    $('picsDl').disabled = true;
     const c = 'caches' in window ? await caches.open('myskyview-img') : null;
+    const meas = picMeas(p.px);
     for (const url of list) {
       try {
         if (c && await c.match(url)) { ok++; } else {
-          const r = await fetch(url, { mode: 'no-cors' });
+          // Readable (CORS) when the server allows it, so the real size is measured; else an opaque copy.
+          let r; try { r = await fetch(url, { mode: 'cors' }); if (!r.ok) throw new Error(r.status); } catch (e) { r = await fetch(url, { mode: 'no-cors' }); }
+          if (r.type !== 'opaque') { const b = await r.clone().blob(); meas.n++; meas.bytes += b.size; }
           if (c) await c.put(url, r); ok++;
         }
       } catch (e) { fail++; }
-      $('picsStatus').textContent = `Saved ${ok} of ${list.length}${fail ? `, ${fail} failed (are you online?)` : ''}`;
+      packMsg[k] = `Saved ${ok} of ${list.length}${fail ? `, ${fail} failed (are you online?)` : ''}`;
+      const el = document.querySelector(`#picPacks button[data-pack="${k}"]`)?.parentElement.querySelector('.packSub');
+      if (el) el.textContent = packMsg[k];
     }
-    $('picsDl').disabled = false;
-  };
+    if (meas.n) localStorage.setItem('msv-picsize-' + p.px, JSON.stringify(meas));
+    if (p.px > (S.picPx || 512) && !fail) { S.picPx = p.px; save(); refreshThumbs(); dirty = true; }
+    picsBusy = null;
+    packMsg[k] = fail ? `Saved ${ok} of ${list.length}, ${fail} failed (are you online?). Tap Download rest to try again.` : '';
+    await renderPicPacks();
+  }
+  renderPicPacks();
   $('scopeFree').onclick = () => { S.frameLock = null; S.mosaic = false; save(); renderScopeBar(); dirty = true; };
   $('scopeMos').onclick = () => { S.mosaic = !S.mosaic; save(); renderScopeBar(); zoomToFrame(); };
   $('scopeBest').onclick = () => bestFraming();
@@ -2125,7 +2172,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.19 (3 Dec 2026: the full Askar telescope range to pick from in Add my own telescope)';
+  const APP_VERSION = '2.20 (4 Dec 2026: Small, Medium and Large picture downloads with sizes, and a green tick once saved)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

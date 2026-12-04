@@ -1343,9 +1343,10 @@
   }
 
   // Survey picture of a target (DSS2 colour, via CDS hips2fits), north up and east left, square.
-  function targetImage(t) {
+  // px: picture size in pixels, 512 normally, 1024 for the sharper Large download pack.
+  function targetImage(t, px = 512) {
     const fov = Math.max(t.maj * 1.5, 0.6);
-    return { fov, url: `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&width=512&height=512&projection=TAN&fov=${fov.toFixed(2)}&ra=${t.ra}&dec=${t.dec}&format=jpg` };
+    return { fov, url: `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&width=${px}&height=${px}&projection=TAN&fov=${fov.toFixed(2)}&ra=${t.ra}&dec=${t.dec}&format=jpg` };
   }
   // ---------- coordinate systems ----------
   // Rotate a J2000 equatorial unit vector with an Astronomy Engine rotation (out_i = sum_j rot[j][i] in_j).

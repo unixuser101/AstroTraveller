@@ -61,6 +61,13 @@
   #scopeSat .warn { color: #ffb347; }
   #scopeMosaic { flex-basis: 100%; font-size: 12px; color: #ffd0d0; background: rgba(0,0,0,.6); padding: 3px 8px; border-radius: 8px; }
   #scopeMosaic .warn, #hint .warn { color: #ffb347; }
+  #hzBar { position: fixed; left: 10px; right: 10px; bottom: calc(env(safe-area-inset-bottom) + 70px); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  #hzBar button { padding: 6px 10px; min-width: 0; font-size: 13px; }
+  #hzBar #hzDone { border-color: var(--accent); color: var(--accent); }
+  #hzLbl { flex-basis: 100%; font-size: 12px; color: var(--fg); background: rgba(0,0,0,.65); padding: 4px 8px; border-radius: 8px; }
+  #hzLbl b { color: var(--accent); }
+  body.hzedit #scopeBar, body.hzedit #bottom2, body.hzedit #timeBar { display: none !important; }
+  body.clean #hzBar { display: none !important; }
   #scopeLbl { font-size: 13px; color: #ff9c9c; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 8px; }
   ul.results, ol.best { padding-left: 0; margin: 8px 0; list-style: none; }
   ol.best { counter-reset: b; }
@@ -164,6 +171,15 @@
   <button id="scopeFree" hidden>Unpin</button>
 </div>
 
+<div id="hzBar" hidden>
+  <span id="hzLbl"></span>
+  <button id="hzMark" title="Mark the skyline at the centre of the screen">Mark centre</button>
+  <button id="hzUndo">Undo</button>
+  <button id="hzClear">Clear</button>
+  <button id="hzCancel">Cancel</button>
+  <button id="hzDone">Save</button>
+</div>
+
 <div id="bottom2">
   <button id="findBtn">Find</button>
   <button id="layersBtn">Layers</button>
@@ -204,6 +220,8 @@
   <div id="mountOpts"></div>
   <h3 id="logOptsH">Session log</h3>
   <div id="logOpts"></div>
+  <h3 id="hzOptsH">Your horizon (trees, roofs, hills)</h3>
+  <div id="hzOpts"></div>
   <h3>Coordinates in info boxes</h3>
   <div class="chips" id="coordChips"></div>
   <div class="row"><span>Format</span><select id="coordFmt" style="width:auto"><option value="sex">h m s / ° ′ ″</option><option value="dec">Decimal degrees</option></select></div>

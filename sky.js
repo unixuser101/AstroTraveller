@@ -1001,6 +1001,56 @@
     return out;
   }
 
+  // ---------- your own horizon (2.34) ----------
+  // The altitude of trees, roofs and hills all the way round, from points [az, alt] (deg) marked on the sky or traced
+  // from a panorama. Straight lines between neighbouring points, wrapping through north; flat at 0° with no points.
+  const HZ_STEP = 0.5, HZ_N = 720;
+  function makeHorizon(pts) {
+    const alt = new Float32Array(HZ_N), sin = new Float32Array(HZ_N);
+    const p = (pts || []).filter((q) => q && isFinite(q[0]) && isFinite(q[1])).map((q) => [wrap360(q[0]), clamp(q[1], -5, 89)])
+      .sort((x, y) => x[0] - y[0]);
+    if (p.length) for (let i = 0; i < HZ_N; i++) {
+      const az = i * HZ_STEP;
+      let j = 0; while (j < p.length && p[j][0] <= az) j++;
+      const a = p[(j - 1 + p.length) % p.length], b = p[j % p.length];
+      const span = wrap360(b[0] - a[0]) || 360, f = wrap360(az - a[0]) / span;
+      alt[i] = a[1] + (b[1] - a[1]) * f;
+    }
+    let max = -90, min = 90;
+    for (let i = 0; i < HZ_N; i++) { sin[i] = Math.sin(alt[i] * D2R); max = Math.max(max, alt[i]); min = Math.min(min, alt[i]); }
+    const cell = (az) => Math.round(wrap360(az) / HZ_STEP) % HZ_N;
+    const sinAt = (e) => sin[cell(Math.atan2(e[0], e[1]) * R2D)];
+    return {
+      pts: p, alt, sin, max, min,
+      altAt: (az) => { const x = wrap360(az) / HZ_STEP, i = Math.floor(x) % HZ_N, f = x - Math.floor(x); return alt[i] * (1 - f) + alt[(i + 1) % HZ_N] * f; },
+      sinAt, // sine of the horizon's altitude in the direction of an ENU vector
+      blocked: (e) => e[2] < sinAt(e), // below the horizon line (trees, roofs, hills or the ground)
+    };
+  }
+  // An ENU vector, or a copy pushed far below the ground when the horizon hides it, so altitude tests treat it as down.
+  const behind = (e, hz) => (hz && e[2] > -1 && e[2] < hz.sinAt(e) ? [e[0], e[1], -2] : e);
+    // The skyline from a list of [az, alt] points, thinned to the points that matter (within tolDeg of a straight line).
+  function simplifyHorizon(pts, tolDeg = 0.4) {
+    if (pts.length < 3) return pts.slice();
+    const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+    const stack = [[0, pts.length - 1]];
+    while (stack.length) {
+      const [i0, i1] = stack.pop(), a = pts[i0], b = pts[i1];
+      let bi = -1, bd = tolDeg;
+      for (let i = i0 + 1; i < i1; i++) {
+        const f = (pts[i][0] - a[0]) / ((b[0] - a[0]) || 1e-9), d = Math.abs(pts[i][1] - (a[1] + (b[1] - a[1]) * f));
+        if (d > bd) { bd = d; bi = i; }
+      }
+      if (bi > 0) { keep[bi] = 1; stack.push([i0, bi], [bi, i1]); }
+    }
+    return pts.filter((_, i) => keep[i]);
+  }
+  // Distance in km between two places (haversine).
+  function distKm(lat1, lon1, lat2, lon2) {
+    const a = Math.sin((lat2 - lat1) * D2R / 2) ** 2 + Math.cos(lat1 * D2R) * Math.cos(lat2 * D2R) * Math.sin((lon2 - lon1) * D2R / 2) ** 2;
+    return 12742 * Math.asin(Math.min(1, Math.sqrt(a)));
+  }
+
   // ---------- best targets tonight ----------
   // Sky snapshots across the coming night (every 20 min while the Sun is below -15 deg; -8 deg if it never gets that dark).
   function nightSamples(date, lat, lon, height, stepMin = 20) {
@@ -1017,7 +1067,7 @@
   }
   const typeGroup = (type) => (/galax/.test(type || '') ? 'galaxy' : /emission|supernova|planetary|cluster with/.test(type || '') ? 'emission'
     : /nebula/.test(type || '') ? 'nebula' : 'cluster');
-  // Rank targets for the night. opts: {bortle, frame: {w, h} deg or null, minAlt}. Lower score is better.
+  // Rank targets for the night. opts: {bortle, frame: {w, h} deg or null, minAlt, horizon (makeHorizon)}. Lower score is better.
   function bestTonight(targets, night, opts = {}) {
     const { samples, moonFrac } = night, minAlt = opts.minAlt || 30, bortle = opts.bortle || 4, sinMin = Math.sin(minAlt * D2R);
     if (!samples.length) return [];
@@ -1027,7 +1077,7 @@
       const v = t.v || raDecToVec(t.ra, t.dec);
       let maxZ = -2, best = null, hours = 0, moonHit = 0;
       for (const s of samples) {
-        const e = mulMV(s.M, v), z = e[2];
+        const e = behind(mulMV(s.M, v), opts.horizon), z = e[2];
         if (z > maxZ) { maxZ = z; best = s; }
         if (z >= sinMin) {
           hours += stepH;
@@ -1183,7 +1233,7 @@
   // A detailed shooting plan for a run of nights at one place: back-to-back slots (up to about 2 h with 10 minutes
   // between them to re-aim), the best target for each slot, and backups. Targets are repeated on later nights to
   // build up longer stacks. nights: darkSamples(...) for each night, in order.
-  // opts: {minAlt, bortle, frame {w, h}, scopeId, homeLat, homeLimit, onlyAway, slotMax, slotMin, gapMin, maxRepeat}
+  // opts: {minAlt, bortle, frame {w, h}, scopeId, homeLat, homeLimit, onlyAway, slotMax, slotMin, gapMin, maxRepeat, horizon (makeHorizon)}
   function planTrip(targets, nights, opts = {}) {
     const minAlt = opts.minAlt ?? 20, sinMin = Math.sin(minAlt * D2R), bortle = opts.bortle || 4;
     const slotLen = opts.slotLen || 95, slotMin = opts.slotMin || 50, gapMin = opts.gapMin ?? 10, maxRepeat = opts.maxRepeat || 2;
@@ -1217,7 +1267,7 @@
       const moonFrac = night.moonFrac || 0;
       const cands = [];
       for (const c of pool) {
-        const z = S.map((s) => mulMV(s.M, c.v));
+        const z = S.map((s) => behind(mulMV(s.M, c.v), opts.horizon));
         let up = 0; for (const e of z) if (e[2] >= sinMin) up++;
         if (up) cands.push(Object.assign({ z, up }, c));
       }
@@ -1280,7 +1330,7 @@
         else if (s.moonSetsLate && (s.group === 'galaxy' || /reflection|dark/.test(s.t.type || ''))) extra.push('the Moon sets part-way through');
         else if (s.moonUp && s.group !== 'galaxy' && !/reflection|dark/.test(s.t.type || '') && !/moonlight/.test(desc)) extra.push(s.filter === 'Duo-Band' ? 'cuts through moonlight' : 'handles moonlight');
         else if (!s.moonUp && moonFrac > 0.25 && (s.group === 'galaxy' || /reflection|dark/.test(s.t.type || ''))) extra.push('in dark sky');
-        if (s.low) extra.push(`${s.tight ? 'tight window; ' : ''}check the ${s.dir.split(' → ').length > 1 ? s.dir.split(' → ')[1] : s.dir} horizon is clear`);
+        if (s.low && !opts.horizon) extra.push(`${s.tight ? 'tight window; ' : ''}check the ${s.dir.split(' → ').length > 1 ? s.dir.split(' → ')[1] : s.dir} horizon is clear`);
         else if (s.tight) extra.push('tight window');
         s.note = [desc].concat(extra).join('; ').replace(/^./, (x) => x.toUpperCase());
       }
@@ -1652,7 +1702,7 @@
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
     BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, wikiCandidates, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
-    weatherUrl, parseWeather, rateHour, rateNight,
+    weatherUrl, parseWeather, rateHour, rateNight, makeHorizon, simplifyHorizon, distKm, HZ_N, HZ_STEP,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf, asteroidElements, hgMag, asteroidView, asteroidDesig,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -1569,6 +1569,34 @@
   // Short designation for links: "12P" for numbered periodic comets, else "C/2023 A3".
   function cometDesig(name) { const m = String(name).match(/^(\d+[PDI])\//); return m ? m[1] : String(name).replace(/\s*\(.*\)\s*$/, ''); }
 
+  // ---------- minor planets and asteroids ----------
+  // JPL Small-Body Database elements (osculating, J2000 ecliptic: a semi-major axis AU, e, i, om node, w perihelion,
+  // ma mean anomaly in degrees at epoch JD) turned into the comet form (q, e, w, N, i, T), so cometHelio places them.
+  function asteroidElements(a, e, i, om, w, ma, epoch) {
+    const n = GAUSS_K / Math.pow(a, 1.5); // mean motion, rad/day
+    let M = wrap360(ma); if (M > 180) M -= 360; // the perihelion nearest the epoch
+    return { q: a * (1 - e), e, i, N: om, w, T: epoch - M * D2R / n };
+  }
+  // IAU H, G magnitude for an asteroid at distance r from the Sun and delta from Earth with phase angle alpha (rad).
+  function hgMag(H, G, r, delta, alpha) {
+    const t = Math.tan(Math.min(alpha, 3.1) / 2), g = G === null || G === undefined || !isFinite(G) ? 0.15 : G;
+    const p1 = Math.exp(-3.33 * Math.pow(t, 0.63)), p2 = Math.exp(-1.87 * Math.pow(t, 1.22));
+    return H + 5 * Math.log10(r * delta) - 2.5 * Math.log10((1 - g) * p1 + g * p2);
+  }
+  // Where an asteroid is seen from Earth: v (unit vector, J2000), r and delta (AU), phase angle (deg) and magnitude.
+  // E (optional) is Earth's heliocentric position at date, to save work when called many times.
+  function asteroidView(m, date, E) {
+    if (!E) { const ev = A.HelioVector('Earth', date); E = [ev.x, ev.y, ev.z]; }
+    const jd = jdOf(date);
+    let h = cometHelio(m, jd), g = [h[0] - E[0], h[1] - E[1], h[2] - E[2]], delta = Math.hypot(...g);
+    h = cometHelio(m, jd - delta / C_AU_DAY); g = [h[0] - E[0], h[1] - E[1], h[2] - E[2]]; delta = Math.hypot(...g);
+    const r = Math.hypot(...h), cosA = clamp((h[0] * g[0] + h[1] * g[1] + h[2] * g[2]) / (r * delta), -1, 1), alpha = Math.acos(cosA);
+    const mag = isFinite(m.H) && m.H !== null ? hgMag(m.H, m.G, r, delta, alpha) : null;
+    return { v: g.map((x) => x / delta), r, delta, phase: alpha * R2D, mag };
+  }
+  // SBDB designation for links and labels: "4 Vesta" → "4", "(2024 YR4)" → "2024 YR4".
+  function asteroidDesig(m) { return m.num ? String(m.num) : String(m.desig || m.name).replace(/[()]/g, '').trim(); }
+
   // ---------- observing weather (Open-Meteo forecast) ----------
   // Hourly forecast from Open-Meteo (timeformat=unixtime) as a list of hours: t (ms), cloud cover % (total, low, mid,
   // high), humidity %, temperature and dew point (°C), wind (km/h) and chance of rain %.
@@ -1624,7 +1652,7 @@
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
     BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, wikiCandidates, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
     weatherUrl, parseWeather, rateHour, rateNight,
-    cometHelio, cometView, parseMpcComet, cometDesig, jdOf,
+    cometHelio, cometView, parseMpcComet, cometDesig, jdOf, asteroidElements, hgMag, asteroidView, asteroidDesig,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sky = api;

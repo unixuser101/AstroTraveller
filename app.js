@@ -891,7 +891,18 @@
   let hits = [];
   let STEP = 5; // device px per Milky Way / ground sample (3 while marking a horizon on its photo)
 
-  function drawRaster(cam, k, hz, pano, panoDim) {
+  // How bright the sky is on a horizon photo (the top few degrees of what it covers), cached on the pixels
+  function panoSkyL(px) {
+    if (px.skyL) return px.skyL;
+    const { w, h } = Sky.PANO, L = [];
+    for (let i = 0; i < w; i += 6) { let j = 0; while (j < h && !px[(j * w + i) * 4 + 3]) j++; for (let k = j; k < Math.min(h, j + 15); k += 3) { const o = (k * w + i) * 4; L.push(0.3 * px[o] + 0.55 * px[o + 1] + 0.15 * px[o + 2]); } }
+    L.sort((a, b) => a - b);
+    return (px.skyL = L.length ? L[Math.floor(L.length * 0.75)] : 200);
+  }
+  // dusk: 0 shows the daylight photo as it is; 1 turns it into a night view: trees, roofs and hills as dark
+  // silhouettes, and the sky seen through gaps (between palm fronds) left clear so the stars show through
+  function drawRaster(cam, k, hz, pano, dusk) {
+    const skyL = pano && dusk > 0 ? panoSkyL(pano) : 0;
     const w = Math.ceil(W / STEP) + 1, h = Math.ceil(H / STEP) + 1;
     if (mwCanvas.width !== w || mwCanvas.height !== h) { mwCanvas.width = groundCanvas.width = w; mwCanvas.height = groundCanvas.height = h; }
     const mwImg = mwCtx.createImageData(w, h), gImg = gCtx.createImageData(w, h);
@@ -905,7 +916,14 @@
         const v = Sky.unproject(x, y, cam), o = (j * w + i) * 4;
         if (pano && (hzEdit || v[2] < 0 || (hz && v[2] < hz.sinAt(v)))) { // your horizon's 360° photo
           const po = Sky.panoAt(v);
-          if (po >= 0 && pano[po + 3]) { gd[o] = pano[po] * panoDim; gd[o + 1] = pano[po + 1] * panoDim; gd[o + 2] = pano[po + 2] * panoDim; gd[o + 3] = hzEdit ? 225 : 255; continue; }
+          if (po >= 0 && pano[po + 3]) {
+            if (!dusk) { gd[o] = pano[po]; gd[o + 1] = pano[po + 1]; gd[o + 2] = pano[po + 2]; gd[o + 3] = hzEdit ? 225 : 255; continue; }
+            const L = 0.3 * pano[po] + 0.55 * pano[po + 1] + 0.15 * pano[po + 2], skyish = v[2] >= 0 && L > 0.62 * skyL;
+            if (skyish && dusk >= 1) continue; // a gap in the trees: the night sky shows through
+            const sv = 17 + L * 0.07, m = 1 - dusk; // silhouette: dark slate, a little lighter than the night sky, with a trace of the shapes
+            gd[o] = pano[po] * m + sv * dusk; gd[o + 1] = pano[po + 1] * m + (sv + 3) * dusk; gd[o + 2] = pano[po + 2] * m + (sv + 10) * dusk;
+            gd[o + 3] = skyish ? 255 * m : 255; continue;
+          }
         }
         if (v[2] < 0) { // ground
           gd[o] = 8; gd[o + 1] = 10; gd[o + 2] = 14; gd[o + 3] = 255; continue;
@@ -962,7 +980,7 @@
     const sunB = bodies.find((b) => b.kind === 'sun');
     STEP = hzEdit && panoNow ? 3 : 5;
     if (hzCam) { if (mwCanvas.width) { mwCtx.clearRect(0, 0, mwCanvas.width, mwCanvas.height); gCtx.clearRect(0, 0, groundCanvas.width, groundCanvas.height); } }
-    else drawRaster(cam, k, hzNow, panoNow, hzEdit || (sunB && sunB.alt > -2) ? 1 : 0.4);
+    else drawRaster(cam, k, hzNow, panoNow, hzEdit || !sunB ? 0 : clamp((-2 - sunB.alt) / 8, 0, 1));
     ctx.imageSmoothingEnabled = true;
     if (S.layers.milkyway) ctx.drawImage(mwCanvas, 0, 0, mwCanvas.width * STEP, mwCanvas.height * STEP);
 
@@ -3638,7 +3656,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.37 (4 Dec 2026: horizon photos: 12 shots from north, 30° apart, phone kept level)';
+  const APP_VERSION = '2.38 (4 Dec 2026: horizon photos turn into a night view: dark silhouettes, stars through the gaps)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

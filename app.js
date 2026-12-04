@@ -3656,7 +3656,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.38 (4 Dec 2026: horizon photos turn into a night view: dark silhouettes, stars through the gaps)';
+  const APP_VERSION = '2.39 (4 Dec 2026: new app icon)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

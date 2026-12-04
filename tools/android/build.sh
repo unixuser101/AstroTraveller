@@ -22,7 +22,7 @@ perl -0pi -e 's#android:name=".MainActivity"#android:name=".MainActivity"\n     
 res=android/app/src/main/res
 # plain black launch screen instead of the Capacitor logo
 perl -pi -e 's#\@drawable/splash#\@android:color/black#' "$res/values/styles.xml"
-# Adaptive app icon: the full-bleed artwork as the background layer (no white border); legacy icons for old Android
+# Adaptive app icon: the artwork as the background layer (from tools/icon/make.py); legacy icons for old Android
 cp -r "$here"/res/mipmap-* "$res"/
 
 # 4. Version from the git commit count, so each build installs over the last one

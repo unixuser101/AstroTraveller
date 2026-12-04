@@ -1,0 +1,38 @@
+name: Update asteroids
+# Refreshes asteroids.json (the dwarf planets and asteroids the app shows) from the JPL Small-Body Database once a week.
+on:
+  schedule:
+    - cron: '37 4 * * 1'
+  workflow_dispatch:
+  push:
+    paths: [tools/build_asteroids.js, .github/workflows/asteroids.yml]
+permissions:
+  contents: write
+concurrency:
+  group: asteroids-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Download asteroid orbits
+        run: |
+          F='full-prec=true&fields=full_name,pdes,name,class,neo,pha,epoch,e,a,i,om,w,ma,H,G,diameter'
+          # asteroids and dwarf planets with absolute magnitude H < 11 (all that can reach magnitude 12)
+          curl -fsSL --retry 3 -o /tmp/bright.json "https://ssd-api.jpl.nasa.gov/sbdb_query.api?$F&sb-kind=a&sb-cdata=%7B%22AND%22%3A%5B%22H%7CLT%7C11%22%5D%7D"
+          # near-Earth asteroids whose orbits come within 0.05 AU of Earth's
+          curl -fsSL --retry 3 -o /tmp/neo.json "https://ssd-api.jpl.nasa.gov/sbdb_query.api?$F&sb-kind=a&sb-group=neo&sb-cdata=%7B%22AND%22%3A%5B%22H%7CLT%7C24%22%2C%22moid%7CLT%7C0.05%22%5D%7D"
+          ls -l /tmp/bright.json /tmp/neo.json
+      - name: Build asteroids.json
+        run: node tools/build_asteroids.js /tmp/bright.json /tmp/neo.json > asteroids.json
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- asteroids.json && git ls-files --error-unmatch asteroids.json >/dev/null 2>&1; then echo "No change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add asteroids.json
+          git commit -m "Update asteroids.json from the JPL Small-Body Database"
+          git push

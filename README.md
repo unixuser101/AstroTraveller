@@ -2,7 +2,7 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.33** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.34** (December 2026).
 
 **At a glance**
 - Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
@@ -17,11 +17,13 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 - Survey picture of every target, downloadable in packs for offline use, or your own photos instead
 - Plan ahead: any place and dates, cloud forecast per night, shooting plans, trips imported from a calendar file
 - Session log of what you shot, where and with which rig, with integration totals per target
+- Your own horizon: mark the trees, roofs and hills around your telescope spot, and the sky, rise and set times, Tonight and the plans leave out what they hide
 
 ## What's new
 
 | Version | What changed |
 |---|---|
+| 2.34 | Your own horizon: mark the trees, roofs and hills around your observing spot on the sky (or aim the phone at them in Follow mode). What is behind them is hidden, rise and set times become when a target clears them, and Tonight's best targets and the shooting plans only count time when a target is clear. Saved per place and used within 500 m |
 | 2.33 | Session log: note what you shot, when, where and with which telescope, filter, exposures and gain, see total integration per target across nights, and export as CSV or a backup file |
 | 2.32 | Mount and plate solving: any target's or the frame's J2000/JNow coordinates to copy into ASIAIR, N.I.N.A., Ekos or SkySafari, the frame rotation, mosaic panel centres as CSV, and share links |
 | 2.31 | Eclipses and occultations: lunar and solar eclipses seen from where you are, and the Moon covering planets, bright stars, the Pleiades and the Beehive, in Tonight and the plans |
@@ -90,6 +92,13 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **Starlink trail warning**: with a telescope chosen, the app checks every Starlink and bright satellite over the next 30 minutes and says under the frame's name whether any will cross the frame in sunlight, and when ("⚠ 2 satellite trails likely across the frame in the next 30 min: 22:14:05 Starlink-31785…"). It has its own switch in Layers.
 
 <p><img src="docs/readme/meteor-radiant.jpg" width="200" alt="Geminids radiant on its peak night, with the expected hourly rate"> <img src="docs/readme/satellite-iss.jpg" width="200" alt="The ISS on the sky with its next visible passes"> <img src="docs/readme/double-star.jpg" width="200" alt="Albireo, a double star, with its separation and colours"> <img src="docs/readme/starlink-warning.jpg" width="200" alt="A Starlink trail warning under the telescope frame"></p>
+
+### Your horizon
+- **Mark your skyline**: in Layers › Your horizon, **Mark my horizon here on the sky** opens an editor on the sky. Tap the top and corners of each tree, roof or hill, and where each starts and ends; tap a mark to remove it. In Follow mode, aim the circle at the real skyline and press **Mark centre**. Marks are joined with straight lines all the way round; anywhere without marks stays at 0°. **Undo**, **Clear** and **Save**.
+- **On the sky**: everything behind your trees, roofs and hills is hidden under a dark silhouette with a green skyline.
+- **Rise and set times** in info boxes become the times a target clears your horizon and goes behind it ("Behind your horizon now (trees, roofs or hills). Clears it about 23:40"). Planets in Tonight say when they are behind it.
+- **Tonight's best targets and the shooting plans** only count the time a target is clear of your horizon, so a target hidden by two palm trees in the south drops out or moves to a better time.
+- **Saved per place**: each horizon keeps the place where you made it and is used anywhere within 500 m of it, both for the live sky and for plans made for that place. Name, edit or delete them in Layers; one switch turns them all off.
 
 ### Tap anything
 - **Planets**: a close-up drawn from real surface maps, at the right phase, tilt and orientation. Jupiter shows its four big moons and Saturn its rings and eight main moons where they are now; tap a moon for facts. Mars, Uranus and Neptune list their moons with links.

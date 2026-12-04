@@ -622,3 +622,37 @@ ok('occultations: the Moon passes over the Pleiades on 21 December 2026 as seen 
   assert(!Ev.occultations(51.5, -0.1, Date.parse('2026-12-10T12:00Z'), Date.parse('2026-12-11T12:00Z'), t, { planets: false }).length, 'not on another night');
 });
 console.log('eclipses and occultations: all ok');
+
+// ---------- your own horizon (2.34) ----------
+ok('horizon: points join with straight lines through north, flat with none', () => {
+  const flat = S.makeHorizon([]);
+  assert(flat.altAt(123) === 0 && flat.max === 0, 'flat');
+  // two palms in the south (up to 30°), a house in the north (12°)
+  const hz = S.makeHorizon([[170, 2], [175, 30], [180, 2], [350, 12], [10, 12]]);
+  near(hz.altAt(175), 30, 0.01, 'palm top'); near(hz.altAt(172.5), 16, 0.01, 'palm side');
+  near(hz.altAt(0), 12, 0.01, 'house through north'); near(hz.altAt(355), 12, 0.01, 'house');
+  near(hz.altAt(90), 7, 0.01, 'east: halfway between the house (12°) and the palms (2°)');
+  assert(hz.blocked(S.azAltToEnu(175, 25)) && !hz.blocked(S.azAltToEnu(175, 35)) && !hz.blocked(S.azAltToEnu(90, 10)), 'blocked');
+  assert(Math.abs(S.makeHorizon([[45, 7]]).altAt(300) - 7) < 1e-6, 'one point = flat');
+});
+ok('horizon: Tonight and the shooting plan leave out what the trees hide', () => {
+  // from 25°N, M 42 transits low in the south: a 60° wall in the south hides it all night
+  const night = S.nightSamples(new Date('2026-12-15T18:00:00-05:00'), 25, -80, 0);
+  const m42 = { name: 'M 42', ra: 83.82, dec: -5.39, mag: 4, maj: 1, type: 'emission nebula' };
+  const open = S.bestTonight([m42], night, { minAlt: 30 });
+  const wall = S.makeHorizon([[100, 0], [110, 60], [250, 60], [260, 0]]);
+  assert(open.length === 1, 'M 42 up with an open horizon');
+  assert(S.bestTonight([m42], night, { minAlt: 30, horizon: wall }).length === 0, 'hidden behind the wall');
+  const nights = [S.darkSamples(new Date('2026-12-15T17:00:00Z'), 25, -80, 0)];
+  const p0 = S.planTrip([m42], nights, { minAlt: 20 }), p1 = S.planTrip([m42], nights, { minAlt: 20, horizon: wall });
+  assert(p0[0].slots.some((s) => s.t === m42), 'planned with an open horizon');
+  assert(!p1[0].slots.some((s) => s.t === m42) && !p1[0].backups.some((b) => b.t === m42), 'not planned behind the wall');
+});
+ok('horizon: simplify keeps the corners of a traced skyline', () => {
+  const pts = []; for (let a = 0; a < 360; a += 0.5) pts.push([a, a >= 170 && a <= 180 ? 30 - 5.6 * Math.abs(a - 175) : 2]);
+  const s = S.simplifyHorizon(pts, 0.4);
+  assert(s.length < 12, 'few points: ' + s.length);
+  const hz = S.makeHorizon(s); near(hz.altAt(175), 30, 0.5, 'palm top kept'); near(hz.altAt(90), 2, 0.5, 'flat kept');
+  near(S.distKm(51.5, 0, 51.5, 0.01), 0.69, 0.02, 'distance');
+});
+console.log('your own horizon: all ok');

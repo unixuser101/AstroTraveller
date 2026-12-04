@@ -23,6 +23,9 @@
     const eo = $('evOpts'); add('mountOpts', eo && eo.parentNode, '<div id="mountOpts"></div>', eo && eo.nextSibling);
     if ($('mountOpts') && !$('mountOptsH')) { const h3 = document.createElement('h3'); h3.id = 'mountOptsH'; h3.textContent = 'Mount and plate solving'; $('mountOpts').before(h3); }
     add('scopeSat', $('scopeBar'), '<span id="scopeSat" style="flex-basis:100%;font-size:12px;color:#d0ffd8;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px"></span>', $('rotL'));
+    const lg = $('logOpts'); add('hzOpts', lg && lg.parentNode, '<div id="hzOpts"></div>', lg && lg.nextSibling);
+    if ($('hzOpts') && !$('hzOptsH')) { const h3 = document.createElement('h3'); h3.id = 'hzOptsH'; h3.textContent = 'Your horizon (trees, roofs, hills)'; $('hzOpts').before(h3); }
+    add('hzBar', document.body, '<div id="hzBar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-wrap:wrap;gap:6px"><span id="hzLbl"></span><button id="hzMark">Mark centre</button><button id="hzUndo">Undo</button><button id="hzClear">Clear</button><button id="hzCancel">Cancel</button><button id="hzDone">Save</button></div>', $('hint'));
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
   const { D2R, R2D, wrap360, clamp } = Sky;
@@ -46,6 +49,7 @@
     events: true, // eclipses and occultations in Tonight and the plans (2.31)
     mount: true, // the Mount / plate solve button in info boxes and on the telescope bar (2.32)
     logOn: true, // the session log: Log button and Log in info boxes (2.33)
+    hzOn: true, // your own horizon (trees, roofs, hills) on the sky, in Tonight and in plans (2.34)
     // Which imaging targets are drawn on the sky (Layers › Which targets on the sky)
     tfilt: { qmag: 0, amag: 12, dmag: 5, dsep: 0, vmag: 6, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true, ast: true, dwarf: true, neo: true, dbl: true, vars: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
   };
@@ -819,13 +823,34 @@
     return Sky.cameraLookAt(wrap360(VIEW_AZ[S.view] + pan.az), clamp(baseAlt + pan.alt, -10, 90));
   }
 
+  // ---------- your own horizon (2.34): trees, roofs and hills, saved per place ----------
+  // Each saved horizon: {id, name, lat, lon, pts: [[az, alt], …], at}. The one within half a kilometre of where you are
+  // (or of a planned place) hides what is behind it on the sky and counts in Tonight, rise and set times and the plans.
+  const HZ_KEY = 'astrotraveller.horizons', HZ_NEAR_KM = 0.5;
+  let horizons = (() => { const a = safeParse(localStorage.getItem(HZ_KEY)); return Array.isArray(a) ? a.filter((r) => r && Array.isArray(r.pts)) : []; })();
+  let hzEdit = null; // while marking a horizon on the sky: {rec, pts, hist, hz}
+  const hzCache = new Map();
+  const hzOf = (r) => { const k = r.id + '@' + r.at; let h = hzCache.get(k); if (!h) { h = Sky.makeHorizon(r.pts); hzCache.set(k, h); } return h; };
+  // the saved horizon nearest a place, if one is within half a kilometre
+  function horizonRecAt(L) {
+    if (!L || !isFinite(L.lat) || !isFinite(L.lon)) return null;
+    let best = null, bd = HZ_NEAR_KM;
+    for (const r of horizons) { const d = Sky.distKm(L.lat, L.lon, r.lat, r.lon); if (d <= bd) { bd = d; best = r; } }
+    return best;
+  }
+  // the horizon in use at a place: null for an open (flat) horizon or with the switch off
+  function horizonAt(L) { if (!S.hzOn) return null; const r = horizonRecAt(L); return r && r.pts.length ? hzOf(r) : null; }
+  const hzKeyAt = (L) => { const r = S.hzOn && horizonRecAt(L); return r ? r.id + '@' + r.at : ''; };
+  // the skyline as ENU points every half degree, for drawing
+  const hzLine = (hz) => hz.line || (hz.line = Array.from({ length: Sky.HZ_N + 1 }, (_, i) => Sky.azAltToEnu(i * Sky.HZ_STEP, hz.alt[i % Sky.HZ_N])));
+
   // ---------- rendering ----------
   const mwCanvas = document.createElement('canvas'), mwCtx = mwCanvas.getContext('2d');
   const groundCanvas = document.createElement('canvas'), gCtx = groundCanvas.getContext('2d');
   let hits = [];
   const STEP = 5; // device px per Milky Way / ground sample
 
-  function drawRaster(cam, k) {
+  function drawRaster(cam, k, hz) {
     const w = Math.ceil(W / STEP) + 1, h = Math.ceil(H / STEP) + 1;
     if (mwCanvas.width !== w || mwCanvas.height !== h) { mwCanvas.width = groundCanvas.width = w; mwCanvas.height = groundCanvas.height = h; }
     const mwImg = mwCtx.createImageData(w, h), gImg = gCtx.createImageData(w, h);
@@ -839,6 +864,9 @@
         const v = Sky.unproject(x, y, cam), o = (j * w + i) * 4;
         if (v[2] < 0) { // ground
           gd[o] = 8; gd[o + 1] = 10; gd[o + 2] = 14; gd[o + 3] = 255; continue;
+        }
+        if (hz && v[2] < hz.sinAt(v)) { // behind your trees, roofs and hills: hidden, with a faint hint of what is there
+          gd[o] = 16; gd[o + 1] = 19; gd[o + 2] = 26; gd[o + 3] = hzEdit ? 200 : 232; continue;
         }
         if (!showMW) continue;
         const e = Sky.mulMtV(M, v);
@@ -882,7 +910,8 @@
     const enu = (v) => Sky.mulMV(M, v);
     const fs = (px) => Math.round(px * DPR) + 'px system-ui, sans-serif';
 
-    drawRaster(cam, k);
+    const hzNow = hzEdit ? hzEdit.hz : horizonAt(loc());
+    drawRaster(cam, k, hzNow);
     ctx.imageSmoothingEnabled = true;
     if (S.layers.milkyway) ctx.drawImage(mwCanvas, 0, 0, mwCanvas.width * STEP, mwCanvas.height * STEP);
 
@@ -1105,6 +1134,18 @@
     ctx.drawImage(groundCanvas, 0, 0, groundCanvas.width * STEP, groundCanvas.height * STEP);
     ctx.strokeStyle = 'rgba(160,170,190,0.5)'; ctx.lineWidth = 1.2 * DPR;
     polyline(Array.from({ length: 181 }, (_, i) => Sky.azAltToEnu(i * 2, 0)), cam, k);
+    if (hzNow) {
+      ctx.strokeStyle = hzEdit ? 'rgba(255,207,110,0.9)' : 'rgba(150,200,160,0.55)'; ctx.lineWidth = (hzEdit ? 2 : 1.4) * DPR;
+      polyline(hzLine(hzNow), cam, k);
+    }
+    if (hzEdit) {
+      ctx.fillStyle = '#ffcf6e'; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = DPR;
+      for (const q of hzEdit.pts) { const p = P(Sky.azAltToEnu(q[0], q[1])); if (!onScreen(p, 10) || p.z < 0) continue; ctx.beginPath(); ctx.arc(p.x, p.y, 6 * DPR, 0, 2 * Math.PI); ctx.fill(); ctx.stroke(); }
+      if (S.view !== 'follow') { // the aiming cross for Mark centre
+        ctx.strokeStyle = 'rgba(255,207,110,0.8)'; ctx.lineWidth = 1.2 * DPR; ctx.beginPath();
+        ctx.moveTo(cx - 12 * DPR, cy); ctx.lineTo(cx + 12 * DPR, cy); ctx.moveTo(cx, cy - 12 * DPR); ctx.lineTo(cx, cy + 12 * DPR); ctx.stroke();
+      }
+    }
     if (S.layers.horizon) {
       ctx.textAlign = 'center';
       const pts = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
@@ -1464,6 +1505,7 @@
     S.view = v; pan = { az: 0, alt: 0 }; save();
     document.querySelectorAll('#bottom button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
     if (v === 'follow') { startSensors(); try { screen.orientation.lock('portrait').catch(() => {}); } catch (e) { /* ignore */ } }
+    if (hzEdit) hzLabel();
     dirty = true;
   }
   document.querySelectorAll('#bottom button').forEach((b) => { b.onclick = () => setView(b.dataset.view); });
@@ -1915,7 +1957,7 @@
     const altTxt = (a) => (a < 15 ? a.toFixed(1) : Math.round(a)) + '°';
     const setTxt = (x) => `<span class="${x.filter === 'Duo-Band' ? 'bad' : 'good'}">${esc(x.settings)}</span>`;
     if (sch.slots.length) {
-      h += `<h3>${exList.html ? 'Astro Traveller\'s own plan' : 'Shooting plan'}</h3><p class="small"><b style="color:var(--fg)">${esc(moonNote(n, T))}.</b> ${sc ? scopeTitle(sc) + ', ' : ''}${minAlt}° minimum altitude${away ? '; every target either never rises at home or stays under 20° there' : ''}. Alt is the altitude at the start → end of the slot, then the direction to look. ${sc && sc.rig ? `Times are suggested sub-exposures for your f/${sc.info.fRatio.toFixed(1)} rig at about unity gain. ${sc.rig.mono ? 'Hα + OIII = narrowband filters for emission nebulae; LRGB for the rest.' : 'Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); No filter = UV/IR cut only.'}` : 'Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); Astro = no filter.'}${sc && /^dwarf|^draco/.test(sc.id) ? ' G = gain.' : ''} Stack #2 = the same target again on a later night, for a longer total exposure.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
+      h += `<h3>${exList.html ? 'Astro Traveller\'s own plan' : 'Shooting plan'}</h3><p class="small"><b style="color:var(--fg)">${esc(moonNote(n, T))}.</b> ${sc ? scopeTitle(sc) + ', ' : ''}${minAlt}° minimum altitude${horizonAt(planPlace) ? `, clear of your horizon “${esc(horizonRecAt(planPlace).name)}”` : ''}${away ? '; every target either never rises at home or stays under 20° there' : ''}. Alt is the altitude at the start → end of the slot, then the direction to look. ${sc && sc.rig ? `Times are suggested sub-exposures for your f/${sc.info.fRatio.toFixed(1)} rig at about unity gain. ${sc.rig.mono ? 'Hα + OIII = narrowband filters for emission nebulae; LRGB for the rest.' : 'Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); No filter = UV/IR cut only.'}` : 'Duo-Band = dual narrowband filter (emission nebulae, cuts through moonlight); Astro = no filter.'}${sc && /^dwarf|^draco/.test(sc.id) ? ' G = gain.' : ''} Stack #2 = the same target again on a later night, for a longer total exposure.${home ? ' Home = highest it ever gets from home.' : ''} Tap a row to see it in that night's sky.</p>`;
       h += `<table class="plan"><tr><th>Time</th><th>Target</th><th>Alt</th>${home ? '<th>Home</th>' : ''}</tr>` + sch.slots.map((x, i) => x.t
         ? `<tr data-s="${i}"><td>${T(x.from)}–<br>${T(x.to)}</td><td>${thumbHtml(x.t, 44)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj >= 0.01 ? ` · ${fmtSize(x.t.maj)}` : ''} · ${setTxt(x)} · ${esc(x.note)}${fitShort(x.t)}</span></td><td>${altTxt(x.altFrom)}→<br>${altTxt(x.altTo)}<br><span class="small">${esc(x.dir)}</span></td>${home ? `<td>${homeTxt(x.home)}</td>` : ''}</tr>`
         : `<tr><td>${T(x.from)}–<br>${T(x.to)}</td><td colspan="${home ? 3 : 2}" class="small">Nothing suitable above ${minAlt}°</td></tr>`).join('') + '</table>';
@@ -1947,13 +1989,13 @@
   }
   // Shooting plan for every night of the trip (cached until the settings change)
   function tripPlan(est, minAlt, home, away, sc) {
-    const p = planPlace, key = [minAlt, home && home.lat, !!away, dimsKey(sc), sc && sc.rig ? JSON.stringify(sc.rig) : '', S.scopeOrient, planNights.length].join('|');
+    const p = planPlace, key = [minAlt, home && home.lat, !!away, dimsKey(sc), sc && sc.rig ? JSON.stringify(sc.rig) : '', S.scopeOrient, planNights.length, hzKeyAt(p)].join('|');
     if (planTripCache && planTripCache.key === key) return planTripCache.plan;
     let plan = null;
     try {
       const nights = planNights.map((n) => Sky.darkSamples(n.noon, p.lat, p.lon, 0, 10));
       plan = Sky.planTrip(planTargets(), nights, { minAlt, bortle: est.bortle, frame: sc ? scopeDims(sc) : null, scopeId: sc ? sc.id : '', rig: sc && sc.rig,
-        homeLat: home ? home.lat : null, onlyAway: !!away, homeLimit: 20 });
+        homeLat: home ? home.lat : null, onlyAway: !!away, homeLimit: 20, horizon: horizonAt(p) });
     } catch (e) { /* leave empty */ }
     planTripCache = { key, plan };
     return plan;
@@ -2060,6 +2102,78 @@
       <p class="small">Lunar and solar eclipses seen from where you are, and the Moon passing in front of planets, the bright stars, the Pleiades and the Beehive, with the times it covers and uncovers them. Tonight also lists what is coming up from here (occultations in the next two months, eclipses in the next few years).</p>`;
     $('evOn').onchange = () => { S.events = $('evOn').checked; save(); evCache.clear(); if ($('infoSheet').classList.contains('open')) renderInfo(); };
   })();
+  // Your own horizon (Layers): mark trees, roofs and hills on the sky, saved for this place
+  function hzDraft(pts) { hzEdit.pts = pts; hzEdit.hz = Sky.makeHorizon(pts); hzLabel(); dirty = true; }
+  function hzPush() { hzEdit.hist.push(hzEdit.pts.map((q) => q.slice())); if (hzEdit.hist.length > 60) hzEdit.hist.shift(); }
+  function hzAdd(az, alt) { hzPush(); hzDraft(hzEdit.pts.concat([[Math.round(wrap360(az) * 10) / 10, Math.round(clamp(alt, -2, 89) * 10) / 10]])); }
+  function hzLabel() {
+    const n = hzEdit.pts.length, hz = hzEdit.hz;
+    $('hzLbl').innerHTML = `<b>${esc(hzEdit.rec.name)}</b>: ${n} mark${n === 1 ? '' : 's'}${n ? `, highest ${Math.round(hz.max)}°` : ''}. Mark the top and corners of each tree, roof or hill, and where it starts and ends, in any order. Tap a mark to remove it. ` +
+      (S.view === 'follow' ? 'Aim the circle at the skyline and press <b>Mark centre</b>.' : 'Tap on the sky, or drag the cross onto the skyline and press <b>Mark centre</b>. Follow mode lets you aim the phone at the real skyline.');
+  }
+  function hzTap(x, y) {
+    if (!lastView) return;
+    const { cam, k } = lastView, cx = W / 2, cy = H / 2;
+    for (let i = 0; i < hzEdit.pts.length; i++) {
+      const p = Sky.project(Sky.azAltToEnu(hzEdit.pts[i][0], hzEdit.pts[i][1]), cam);
+      if (p && p.z > 0 && Math.hypot(cx + p.x * k - x, cy - p.y * k - y) < 22 * DPR) { hzPush(); hzDraft(hzEdit.pts.filter((_, j) => j !== i)); return; }
+    }
+    const a = Sky.enuToAzAlt(Sky.unproject((x - cx) / k, (cy - y) / k, cam));
+    hzAdd(a.az, a.alt);
+  }
+  function hzStartEdit(rec) {
+    const L = loc();
+    if (!rec) {
+      if (!L) { const el = $('hzHereMsg'); if (el) el.textContent = 'Needs a location first.'; return; }
+      rec = horizonRecAt(L) || { id: 'h' + Date.now().toString(36), name: `My horizon ${horizons.length + 1}`, lat: +L.lat.toFixed(5), lon: +L.lon.toFixed(5), pts: [], at: 0 };
+    }
+    hzEdit = { rec, hist: [] }; hzDraft(rec.pts.map((q) => q.slice()));
+    closePopup(); selected = null; sheets.forEach((id) => $(id).classList.remove('open'));
+    document.body.classList.add('hzedit'); $('hzBar').hidden = false; $('scopeBar').hidden = true;
+    if (S.view !== 'follow' && S.fov > 100) S.fov = 90;
+    dirty = true;
+  }
+  function hzStop(keep) {
+    if (!hzEdit) return;
+    if (keep) {
+      const r = hzEdit.rec;
+      r.pts = hzEdit.pts.slice().sort((a, b) => a[0] - b[0]); r.at = Date.now();
+      if (!horizons.includes(r)) horizons.push(r);
+      hzSave();
+    }
+    hzEdit = null; document.body.classList.remove('hzedit'); $('hzBar').hidden = true;
+    renderScopeBar(); renderHzOpts(); dirty = true;
+  }
+  function hzSave() {
+    try { localStorage.setItem(HZ_KEY, JSON.stringify(horizons)); } catch (e) { /* storage full */ }
+    hzCache.clear(); bestKey = ''; planTripCache = null; dirty = true;
+  }
+  $('hzMark').onclick = () => { if (!hzEdit || !lastView) return; const a = Sky.enuToAzAlt(lastView.cam.f); hzAdd(a.az, a.alt); };
+  $('hzUndo').onclick = () => { if (hzEdit && hzEdit.hist.length) hzDraft(hzEdit.hist.pop()); };
+  $('hzClear').onclick = () => { if (hzEdit && hzEdit.pts.length) { hzPush(); hzDraft([]); } };
+  $('hzCancel').onclick = () => { hzStop(false); openSheet('layersSheet'); };
+  $('hzDone').onclick = () => { hzStop(true); openSheet('layersSheet'); const el = $('hzOptsH'); if (el) el.scrollIntoView({ block: 'start' }); };
+  let hzDel = null;
+  function renderHzOpts() {
+    const el = $('hzOpts'); if (!el) return;
+    const L = homeLoc(), here = horizonRecAt(L);
+    const fmtKm = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`);
+    const list = horizons.slice().sort((a, b) => (L ? Sky.distKm(L.lat, L.lon, a.lat, a.lon) - Sky.distKm(L.lat, L.lon, b.lat, b.lon) : 0));
+    el.innerHTML = `<div class="row"><span>Use my horizon on the sky, in Tonight and in plans</span><input type="checkbox" id="hzOn"${S.hzOn ? ' checked' : ''}></div>
+      <p class="small" id="hzHereMsg">${here ? `Here: <b style="color:var(--fg)">${esc(here.name)}</b>, ${here.pts.length} marks, highest ${Math.round(hzOf(here).max)}°.` : L ? 'No horizon saved within 500 m of here: the sky is drawn with a flat horizon.' : 'Needs a location first.'}</p>
+      <button id="hzEditHere" style="width:100%;padding:10px;margin:4px 0">${here ? `Edit “${esc(here.name)}” on the sky` : 'Mark my horizon here on the sky'}</button>
+      ${list.length ? '<ul class="results saved" id="hzList">' + list.map((r) => `<li><span><input type="text" data-hzn="${r.id}" value="${esc(r.name)}" style="width:100%"><br><span class="small">${r.lat.toFixed(4)}°, ${r.lon.toFixed(4)}° · ${r.pts.length} marks, highest ${Math.round(hzOf(r).max)}°${L ? ' · ' + fmtKm(Sky.distKm(L.lat, L.lon, r.lat, r.lon)) + ' away' : ''}</span></span><button data-hze="${r.id}">Edit</button><button data-hzd="${r.id}">${hzDel === r.id ? 'Sure?' : '✕'}</button></li>`).join('') + '</ul>' : ''}
+      <p class="small">Trees, roofs and hills hide part of the sky. Mark them once at your observing spot: what is behind them is hidden on the sky, rise and set times become the times a target clears them, and Tonight's best targets and the shooting plans only count time when a target is clear of them. A horizon belongs to the place where it was made and is used anywhere within 500 m, including plans for that place. Best done in daylight or with the phone in Follow mode, aiming at the real skyline.</p>`;
+    $('hzOn').onchange = () => { S.hzOn = $('hzOn').checked; save(); hzCache.clear(); bestKey = ''; planTripCache = null; dirty = true; };
+    $('hzEditHere').onclick = () => hzStartEdit(null);
+    el.querySelectorAll('[data-hze]').forEach((b) => { b.onclick = () => hzStartEdit(horizons.find((r) => r.id === b.dataset.hze)); });
+    el.querySelectorAll('[data-hzd]').forEach((b) => { b.onclick = () => {
+      if (hzDel !== b.dataset.hzd) { hzDel = b.dataset.hzd; renderHzOpts(); return; }
+      horizons = horizons.filter((r) => r.id !== hzDel); hzDel = null; hzSave(); renderHzOpts();
+    }; });
+    el.querySelectorAll('[data-hzn]').forEach((i) => { i.onchange = () => { const r = horizons.find((x) => x.id === i.dataset.hzn); if (r) { r.name = i.value.trim() || r.name; hzSave(); } }; });
+  }
+  $('layersBtn').addEventListener('click', () => renderHzOpts()); // drawn when Layers opens (it needs the location)
   $('limitStars').checked = !!S.limitStars;
   $('limitStars').onchange = () => { S.limitStars = $('limitStars').checked; save(); dirty = true; };
 
@@ -2086,7 +2200,10 @@
     $('lpLink').innerHTML = L ? `When online you can compare with the satellite-based <a href="https://www.lightpollutionmap.info/#zoom=9&lat=${L.lat.toFixed(4)}&lon=${L.lon.toFixed(4)}" target="_blank" rel="noopener">light pollution map</a>.` : '';
   }
 
-  function where(b) { return `${Math.round(b.alt)}° up in the ${compass(b.az)}`; }
+  function where(b) {
+    const hz = horizonAt(loc());
+    return `${Math.round(b.alt)}° up in the ${compass(b.az)}${hz && b.alt < hz.altAt(b.az) ? ' (behind your horizon)' : ''}`;
+  }
   function renderInfo() {
     const L = loc();
     if (!L || !eff) { $('infoBody').innerHTML = '<p>Needs a location first.</p>'; return; }
@@ -2440,8 +2557,10 @@
   }
   // When an object (J2000 vector) is up over the next day, and the best time tonight to look at it.
   function visibility(v) {
-    const mats = dayMatrices(), alts = mats.map((x) => Math.asin(clamp(Sky.mulMV(x.M, v)[2], -1, 1)) * R2D);
-    if (alts.every((x) => x < 0)) return { text: 'Never rises from here.' };
+    const mats = dayMatrices(), hz = horizonAt(loc());
+    // with your own horizon, "up" means above the trees and roofs, not just the ground
+    const alts = mats.map((x) => { const e = Sky.mulMV(x.M, v), a = Math.asin(clamp(e[2], -1, 1)) * R2D; return hz && e[2] >= 0 && e[2] < hz.sinAt(e) ? Math.min(a - hz.altAt(Sky.enuToAzAlt(e).az), -0.01) : a; });
+    if (alts.every((x) => x < 0)) return { text: hz ? 'Never clears your horizon here.' : 'Never rises from here.' };
     const dark = (t) => tn && tn.darkStart && tn.darkEnd ? t >= tn.darkStart && t <= tn.darkEnd : true;
     let hi = -1; // highest point during darkness in the next 24 h (any time if there's no darkness)
     mats.forEach((x, i) => { if (dark(x.t) && (hi < 0 || alts[i] > alts[hi])) hi = i; });
@@ -2449,10 +2568,11 @@
     const parts = [];
     if (alts[0] <= 0) {
       const r = alts.findIndex((x) => x > 0);
-      parts.push(`<b>Below the horizon now.</b> Rises about ${fmtT(mats[r].t)}.`);
-    } else if (alts.every((x) => x > 0)) parts.push('Never sets from here.');
-    else { const s2 = alts.findIndex((x) => x <= 0); parts.push(`Sets about ${fmtT(mats[s2].t)}.`); }
-    if (alts[hi] <= 0) { parts.push('Not up while it is dark tonight: try another time of year.'); return { text: parts.join(' ') }; }
+      const e0 = Sky.mulMV(mats[0].M, v);
+      parts.push(hz && e0[2] >= 0 ? `<b>Behind your horizon now</b> (trees, roofs or hills). Clears it about ${fmtT(mats[r].t)}.` : `<b>Below the horizon now.</b> ${hz ? 'Clears your horizon' : 'Rises'} about ${fmtT(mats[r].t)}.`);
+    } else if (alts.every((x) => x > 0)) parts.push(hz ? 'Stays clear of your horizon all day.' : 'Never sets from here.');
+    else { const s2 = alts.findIndex((x) => x <= 0); parts.push(`${hz ? 'Goes behind your horizon' : 'Sets'} about ${fmtT(mats[s2].t)}.`); }
+    if (alts[hi] <= 0) { parts.push(hz ? 'Not clear of your horizon while it is dark tonight: try another time of year.' : 'Not up while it is dark tonight: try another time of year.'); return { text: parts.join(' ') }; }
     parts.push(`Highest ${tn && tn.darkStart ? 'in darkness ' : ''}${hi === 0 ? 'now' : 'about ' + fmtT(mats[hi].t)} at ${Math.round(alts[hi])}°.`);
     const at = hi > 2 && alts[hi] > 10 ? mats[hi].t : null;
     return { text: parts.join(' '), at };
@@ -2546,11 +2666,11 @@
   function bestList() {
     const L = loc(); if (!L || !site) return null;
     const sc = currentScope(), d = now();
-    const key = `${L.lat.toFixed(1)},${L.lon.toFixed(1)},${Math.floor(d.getTime() / 1800e3)},${site.bortle},${dimsKey(sc)}`;
+    const key = `${L.lat.toFixed(1)},${L.lon.toFixed(1)},${Math.floor(d.getTime() / 1800e3)},${site.bortle},${dimsKey(sc)},${hzKeyAt(L)}`;
     if (key !== bestKey) {
       bestKey = key;
       const night = Sky.nightSamples(d, L.lat, L.lon, L.alt);
-      bestCache = { night, list: Sky.bestTonight(planTargets(), night, { bortle: site.bortle, frame: sc ? scopeDims(sc) : null }) };
+      bestCache = { night, list: Sky.bestTonight(planTargets(), night, { bortle: site.bortle, frame: sc ? scopeDims(sc) : null, horizon: horizonAt(L) }) };
     }
     return bestCache;
   }
@@ -2565,7 +2685,7 @@
   function bestRows(n, filter) {
     const b = bestList(); if (!b) return { html: '<p>Needs a location first.</p>', items: [] };
     const items = b.list.filter((x) => filter === 'all' || (filter === 'nebula' ? x.group === 'emission' || x.group === 'nebula' : x.group === filter)).slice(0, n);
-    if (!items.length) return { html: '<p class="small">Nothing suitable above 30° in darkness tonight.</p>', items };
+    if (!items.length) return { html: `<p class="small">Nothing suitable above 30°${horizonAt(loc()) ? ' and clear of your horizon' : ''} in darkness tonight.</p>`, items };
     const html = '<ol class="best">' + items.map((x, i) => `<li data-b="${i}">${thumbHtml(x.t, 56)}<b>${esc(x.t.name)}</b><br><span class="small">${esc(typeLabel(x.t.type))}${x.t.maj >= 0.01 ? ` · ${fmtSize(x.t.maj)}` : ''} · highest ${fmtT(x.bestTime)} at ${Math.round(x.maxAlt)}° · ${x.hours.toFixed(1)} h above 30°${fitShort(x.t)}</span></li>`).join('') + '</ol>';
     return { html, items };
   }
@@ -2577,7 +2697,8 @@
     const r = bestRows(25, bestFilter);
     const moonPct = b ? Math.round(b.night.moonFrac * 100) : 0;
     const win = b && b.night.samples.length ? `Darkness ${fmtT(b.night.samples[0].t)} to ${fmtT(b.night.samples[b.night.samples.length - 1].t)}${b.night.deep ? '' : ' (twilight only)'}, Moon ${moonPct}% lit. ` : '';
-    $('bestNote').innerHTML = `${win}Ranked for ${currentScope() ? scopeTitle(currentScope()) + ', ' : ''}a Bortle ${site ? site.bortle : '?'} site: high in the sky for longest, bright and big enough, and away from the Moon. Galaxies drop down the list in bright or moonlit skies.`;
+    const hzr = S.hzOn && horizonRecAt(loc());
+    $('bestNote').innerHTML = `${win}${hzr && hzr.pts.length ? `Your horizon “${esc(hzr.name)}” is taken into account. ` : ''}Ranked for ${currentScope() ? scopeTitle(currentScope()) + ', ' : ''}a Bortle ${site ? site.bortle : '?'} site: high in the sky for longest, bright and big enough, and away from the Moon. Galaxies drop down the list in bright or moonlit skies.`;
     $('bestBody').innerHTML = r.html; wireBest($('bestBody'), r.items);
     document.querySelectorAll('#bestFilters button').forEach((x) => x.classList.toggle('on', x.dataset.f === bestFilter));
   }
@@ -2616,6 +2737,7 @@
   canvas.addEventListener('wheel', (e) => { S.fov = clamp(S.fov * (e.deltaY > 0 ? 1.1 : 0.9), MIN_FOV, 150); save(); dirty = true; }, { passive: true });
 
   function tap(x, y) {
+    if (hzEdit) { hzTap(x, y); return; }
     let best = null, bd = 1e9;
     // Stars, planets and the Moon are points, so they win over a big deep-sky circle when the tap is close to them.
     for (const h of hits) { const d = Math.hypot(h.x - x, h.y - y), sc = h.kind === 'dso' ? d * 1.6 : h.kind === 'con' ? d * 2.5 : h.exact ? d * 0.3 : d; if (d < h.r && sc < bd) { bd = sc; best = h; } }
@@ -3169,7 +3291,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.33 (4 Dec 2026: session log of what you shot, where and with which rig)';
+  const APP_VERSION = '2.34 (4 Dec 2026: your own horizon: mark trees, roofs and hills, used on the sky, in Tonight and in plans)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

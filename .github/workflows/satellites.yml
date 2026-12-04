@@ -1,0 +1,45 @@
+name: Update satellites
+# Refreshes satellites.json (space stations and the brightest satellites) and starlink.json (every Starlink) from
+# CelesTrak (the bright ones daily, Starlink weekly), so the app's offline copy of their orbits stays fresh. When online the app also fetches the
+# newest orbits from CelesTrak itself.
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+  push:
+    paths: [tools/build_satellites.js, .github/workflows/satellites.yml]
+permissions:
+  contents: write
+concurrency:
+  group: satellites-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Download orbits from CelesTrak
+        run: |
+          G='https://celestrak.org/NORAD/elements/gp.php?FORMAT=tle&GROUP='
+          for g in stations visual starlink; do curl -fsSL --retry 3 -A 'AstroTraveller-build (GitHub Actions)' -o /tmp/$g.tle "$G$g"; done
+          wc -l /tmp/*.tle
+          # does CelesTrak let the web app fetch orbits itself (CORS)?
+          curl -sSI -H 'Origin: https://unixuser101.github.io' "${G}stations" | grep -i 'access-control\|^HTTP' || true
+      - name: Build satellites.json and starlink.json
+        run: |
+          node tools/build_satellites.js bright /tmp/stations.tle /tmp/visual.tle > /tmp/satellites.json && mv /tmp/satellites.json satellites.json
+          # Starlink (about 9,000 orbits, 0.8 MB) only once a week, to keep the repository small; the app gets fresher ones from CelesTrak when online
+          if [ "$(date +%u)" = 1 ] || [ ! -f starlink.json ] || [ "${{ github.event_name }}" != schedule ]; then
+            node tools/build_satellites.js starlink /tmp/starlink.tle > /tmp/starlink.json && mv /tmp/starlink.json starlink.json
+          fi
+          ls -l satellites.json starlink.json
+      - name: Commit if changed
+        run: |
+          git add satellites.json starlink.json
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update satellite orbits from CelesTrak"
+          git push

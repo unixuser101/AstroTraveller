@@ -14,6 +14,10 @@
     if ($('satOpts') && !$('satOptsH')) { const h3 = document.createElement('h3'); h3.id = 'satOptsH'; h3.textContent = 'Satellites'; $('satOpts').before(h3); }
     const so = $('satOpts'); add('evOpts', so && so.parentNode, '<div id="evOpts"></div>', so && so.nextSibling);
     if ($('evOpts') && !$('evOptsH')) { const h3 = document.createElement('h3'); h3.id = 'evOptsH'; h3.textContent = 'Eclipses and occultations'; $('evOpts').before(h3); }
+    add('logBtn', $('bottom2'), '<button id="logBtn">Log</button>', $('infoBtn'));
+    add('logSheet', document.body, '<section class="sheet" id="logSheet" aria-label="Session log"><h2>Session log <button class="close" data-close>Done</button></h2><div id="logBody"></div></section>', $('startChoice'));
+    const mo = $('mountOpts'); add('logOpts', mo && mo.parentNode, '<div id="logOpts"></div>', mo && mo.nextSibling);
+    if ($('logOpts') && !$('logOptsH')) { const h3 = document.createElement('h3'); h3.id = 'logOptsH'; h3.textContent = 'Session log'; $('logOpts').before(h3); }
     add('scopeCoordsBtn', $('scopeBar'), '<button id="scopeCoordsBtn" title="Coordinates for your mount or plate solver">Mount</button>', $('scopeZoom'));
     add('mountSheet', document.body, '<section class="sheet" id="mountSheet" aria-label="Mount and plate solving"><h2>Mount and plate solving <button class="close" data-close>Done</button></h2><div id="mountBody"></div></section>', $('startChoice'));
     const eo = $('evOpts'); add('mountOpts', eo && eo.parentNode, '<div id="mountOpts"></div>', eo && eo.nextSibling);
@@ -41,6 +45,7 @@
     sat: { starlink: false, warn: true, passes: true },
     events: true, // eclipses and occultations in Tonight and the plans (2.31)
     mount: true, // the Mount / plate solve button in info boxes and on the telescope bar (2.32)
+    logOn: true, // the session log: Log button and Log in info boxes (2.33)
     // Which imaging targets are drawn on the sky (Layers › Which targets on the sky)
     tfilt: { qmag: 0, amag: 12, dmag: 5, dsep: 0, vmag: 6, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true, ast: true, dwarf: true, neo: true, dbl: true, vars: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
   };
@@ -1557,7 +1562,7 @@
   applyClean();
 
   // sheets
-  const sheets = ['layersSheet', 'infoSheet', 'bortleSheet', 'findSheet', 'planSheet', 'mountSheet'].filter((id) => $(id));
+  const sheets = ['layersSheet', 'infoSheet', 'bortleSheet', 'findSheet', 'planSheet', 'mountSheet', 'logSheet'].filter((id) => $(id));
   function openSheet(id) { sheets.forEach((s) => $(s).classList.toggle('open', s === id)); }
   document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => openSheet(null); });
   $('layersBtn').onclick = () => openSheet('layersSheet');
@@ -2030,6 +2035,16 @@
     }; });
   }
   renderSatOpts();
+  // Session log (Layers, and the Log button)
+  (function renderLogOpts() {
+    const el = $('logOpts'); if (!el) return;
+    el.innerHTML = `<div class="row"><span>Session log (the Log button)</span><input type="checkbox" id="logOn"${S.logOn ? ' checked' : ''}></div>
+      <p class="small">Record what you shot, where and with which rig: target, start time, telescope (your own rigs included), filter, subs, gain, seeing and notes, with the place, Bortle and Moon filled in. It adds up the integration time per target over all nights, and exports as CSV or a JSON backup.</p>`;
+    const apply = () => { if ($('logBtn')) $('logBtn').hidden = !S.logOn; };
+    $('logOn').onchange = () => { S.logOn = $('logOn').checked; save(); apply(); };
+    apply();
+  })();
+  if ($('logBtn')) $('logBtn').onclick = () => { renderLog(); openSheet('logSheet'); };
   // Mount and plate solving (Layers)
   (function renderMountOpts() {
     const el = $('mountOpts'); if (!el) return;
@@ -2714,7 +2729,7 @@
     }
     if (planView && planReturn) txt += `<br><button id="hintPlan" style="margin-top:8px;padding:6px 14px">◂ Back to plan</button>`;
     const mountable = S.mount && M && !['sat', 'meteor', 'con', 'pole'].includes(best.kind);
-    txt += `<br>` + (mountable ? `<button id="mountBtn" style="margin-top:8px;padding:6px 14px">Mount / plate solve</button> ` : '') + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + (best.kind === 'comet' && best.comet ? `<button id="jplBtn" style="margin-top:8px;padding:6px 14px">NASA JPL</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
+    txt += `<br>` + (S.logOn && !['sat', 'meteor', 'con', 'pole'].includes(best.kind) ? `<button id="logThis" style="margin-top:8px;padding:6px 14px">Log</button> ` : '') + (mountable ? `<button id="mountBtn" style="margin-top:8px;padding:6px 14px">Mount / plate solve</button> ` : '') + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + (best.kind === 'comet' && best.comet ? `<button id="jplBtn" style="margin-top:8px;padding:6px 14px">NASA JPL</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
     popupOpen = true; $('hint').style.top = low ? '66%' : ''; $('hint').innerHTML = txt; $('hint').style.display = 'block';
     fitHint();
     if (pp && $('planetCv')) {
@@ -2759,6 +2774,7 @@
     }
     if ($('wikiBtn')) $('wikiBtn').onclick = () => openWiki(wq, best.name, best.kind === 'dso' || best.kind === 'search' ? Sky.wikiCandidates(best.name, tgt || (best.t && best.t)) : null);
     if ($('hintPlan')) $('hintPlan').onclick = backToPlan;
+    if ($('logThis')) $('logThis').onclick = () => { closePopup(); logNew({ name: best.name, v: Sky.mulMtV(M, best.v) }); };
     if ($('mountBtn')) $('mountBtn').onclick = () => { closePopup(); openMount(best.name, Sky.mulMtV(M, best.v), false); };
     if ($('jplBtn')) $('jplBtn').onclick = () => window.open('https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=' + encodeURIComponent(best.comet.desig), '_blank', 'noopener');
     if ($('atBtn')) $('atBtn').onclick = () => {
@@ -2854,6 +2870,97 @@
     history.replaceState(null, '', location.pathname + location.search);
     const known = targetByName.get(name);
     goTo(known ? { name, v: known.v || Sky.raDecToVec(+m[1], +m[2]), maj: known.maj, min: known.min, pa: known.pa, type: known.type } : { name, v: Sky.raDecToVec(+m[1], +m[2]) }, { kind: 'search', target: !!known });
+  }
+
+
+  // ---------- session log: what you shot, where, when and with which rig (kept on the phone; CSV and JSON export) ----------
+  const LOG_KEY = 'astrotraveller.log';
+  const logLoad = () => { try { const a = JSON.parse(localStorage.getItem(LOG_KEY)); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const logSave = (a) => localStorage.setItem(LOG_KEY, JSON.stringify(a));
+  const FILTERS = ['None', 'UV/IR cut', 'Light pollution (broadband)', 'Duo-band (Hα + OIII)', 'Hα', 'OIII', 'SII', 'L', 'R', 'G', 'B', 'Other'];
+  const fmtDur = (s) => { const m = Math.round(s / 60); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
+  const localInput = (ms) => { const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60e3); return d.toISOString().slice(0, 16); };
+  let logDraft = null, logDel = null;
+  // Start a new entry, filled in from now: the target (if any), where you are, your telescope, the sky and the Moon
+  function logNew(target) {
+    const L = homeLoc() || loc(), sc = currentScope(), moon = bodies.find((b) => b.kind === 'moon');
+    const q = target && target.v ? target.v : null, c = q ? Sky.coordSystems(q, now()).j2000 : null; // target.v: J2000 unit vector
+    logDraft = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), start: Date.now(), target: target ? target.name : '',
+      ra: c ? +c.ra.toFixed(4) : null, dec: c ? +c.dec.toFixed(4) : null, place: L ? (planView ? planView.name : placeName(L)) : '', lat: L ? +L.lat.toFixed(3) : null, lon: L ? +L.lon.toFixed(3) : null,
+      rig: sc ? scopeTitle(sc) : '', filter: 'None', sub: 60, count: 0, gain: '', seeing: 3, notes: '',
+      bortle: site ? site.bortle : null, moon: moon ? Math.round(moon.frac * 100) : null };
+    renderLog(); openSheet('logSheet');
+    const f = $('logForm'); if (f) f.scrollIntoView({ block: 'start' });
+  }
+  function renderLog() {
+    const el = $('logBody'); if (!el) return;
+    const all = logLoad().sort((a, b) => b.start - a.start);
+    let h = '';
+    if (logDraft) {
+      const d = logDraft, rigs = allScopes().map(scopeTitle);
+      if (d.rig && !rigs.includes(d.rig)) rigs.unshift(d.rig);
+      h += `<div id="logForm"><h3>${all.some((x) => x.id === d.id) ? 'Edit entry' : 'New entry'}</h3>
+        <div class="row"><span>Target</span><input type="text" id="lgTarget" value="${esc(d.target)}" placeholder="M 31, NGC 7000…" style="width:60%"></div>
+        <div class="row"><span>Started</span><input type="datetime-local" id="lgStart" value="${localInput(d.start)}" style="width:auto"></div>
+        <div class="row"><span>Telescope</span><select id="lgRig" style="width:auto;max-width:60%"><option value="">–</option>${rigs.map((r) => `<option${r === d.rig ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select></div>
+        <div class="row"><span>Filter</span><select id="lgFilter" style="width:auto">${FILTERS.map((f) => `<option${f === d.filter ? ' selected' : ''}>${f}</option>`).join('')}</select></div>
+        <div class="row"><span>Sub-exposure (s)</span><input type="number" id="lgSub" min="0" step="1" value="${d.sub}"></div>
+        <div class="row"><span>Number of subs</span><input type="number" id="lgCount" min="0" step="1" value="${d.count || ''}" placeholder="0"></div>
+        <div class="row"><span>Gain / ISO</span><input type="text" id="lgGain" value="${esc(d.gain)}"></div>
+        <div class="row"><span>Seeing (1 poor – 5 great)</span><select id="lgSeeing" style="width:auto">${[1, 2, 3, 4, 5].map((n) => `<option${n === d.seeing ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="row" style="display:block"><span>Notes</span><textarea id="lgNotes" rows="3" style="width:100%;margin-top:6px;font:inherit;color:var(--fg);background:#111521;border:1px solid var(--line);border-radius:8px;padding:6px 8px">${esc(d.notes)}</textarea></div>
+        <p class="small">${esc(d.place || 'Place unknown')}${d.bortle ? `, Bortle ${d.bortle}` : ''}${d.moon !== null ? `, Moon ${d.moon}% lit` : ''}.</p>
+        <div style="display:flex;gap:8px"><button id="lgSave" style="flex:1;padding:10px">Save</button><button id="lgCancel" style="flex:1;padding:10px">Cancel</button></div></div>`;
+    } else h += `<button id="lgNew" style="width:100%;padding:12px;margin:4px 0">＋ New entry</button>`;
+    if (!all.length) h += '<p class="small">Nothing logged yet. Add an entry here, or tap <b>Log</b> in any target\'s info box to start one with the target, place, telescope, sky and Moon filled in.</p>';
+    else {
+      // integration time per target, over all nights
+      const tot = new Map(); for (const e of all) if (e.target) { const t = tot.get(e.target) || { s: 0, nights: new Set() }; t.s += (+e.sub || 0) * (+e.count || 0); t.nights.add(new Date(e.start).toDateString()); tot.set(e.target, t); }
+      const top = [...tot.entries()].filter(([, t]) => t.s > 0).sort((a, b) => b[1].s - a[1].s).slice(0, 8);
+      if (top.length) h += '<h3>Integration so far</h3><ul class="vis">' + top.map(([n, t]) => `<li><b>${esc(n)}</b>: ${fmtDur(t.s)} over ${t.nights.size} night${t.nights.size > 1 ? 's' : ''}</li>`).join('') + '</ul>';
+      // by night (the evening's date) and place
+      const groups = new Map();
+      for (const e of all) { const ev = new Date(e.start - 12 * 3600e3), k = ev.toDateString() + '|' + (e.place || ''); if (!groups.has(k)) groups.set(k, { ev, place: e.place, list: [] }); groups.get(k).list.push(e); }
+      h += '<h3>Sessions</h3>';
+      for (const g of groups.values()) {
+        h += `<p style="margin-top:12px"><b>Night of ${g.ev.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</b>${g.place ? ` · ${esc(g.place)}` : ''}</p><ul class="results">` +
+          g.list.map((e) => `<li data-log="${e.id}"><b>${esc(e.target || 'Untitled')}</b> <span class="small">${new Date(e.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${e.rig ? ' · ' + esc(e.rig) : ''}${e.filter && e.filter !== 'None' ? ' · ' + esc(e.filter) : ''}${e.count ? ` · ${e.count} × ${e.sub} s = ${fmtDur(e.count * e.sub)}` : ''}${e.gain ? ' · gain ' + esc(e.gain) : ''} · seeing ${e.seeing}/5${e.bortle ? ` · Bortle ${e.bortle}` : ''}${e.moon !== null && e.moon !== undefined ? ` · Moon ${e.moon}%` : ''}</span>${e.notes ? `<br><span class="small">${esc(e.notes)}</span>` : ''}` +
+            `<br><button data-lgedit="${e.id}" style="padding:4px 10px;margin-top:6px">Edit</button> <button data-lgdel="${e.id}" style="padding:4px 10px;margin-top:6px">${logDel === e.id ? 'Tap again to delete' : 'Delete'}</button>${e.ra !== null && e.ra !== undefined ? ` <button data-lgsky="${e.id}" style="padding:4px 10px;margin-top:6px">Show on sky</button>` : ''}</li>`).join('') + '</ul>';
+      }
+    }
+    h += `<h3>Export and backup</h3><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="lgCsv" style="flex:1;padding:10px"${all.length ? '' : ' disabled'}>Download CSV</button><button id="lgJson" style="flex:1;padding:10px"${all.length ? '' : ' disabled'}>Back up (JSON)</button><button id="lgImport" style="flex:1;padding:10px">Restore…</button></div><input type="file" id="lgFile" accept=".json,application/json" hidden>
+      <p class="small">The log is kept on this phone only. Back it up now and then, or restore it on another phone; restoring adds entries you don't already have.</p>`;
+    el.innerHTML = h;
+    const v = (id) => $(id).value;
+    if ($('lgNew')) $('lgNew').onclick = () => logNew(null);
+    if ($('lgCancel')) $('lgCancel').onclick = () => { logDraft = null; renderLog(); };
+    if ($('lgSave')) $('lgSave').onclick = () => {
+      const d = Object.assign(logDraft, { target: v('lgTarget').trim(), start: new Date(v('lgStart')).getTime() || logDraft.start, rig: v('lgRig'), filter: v('lgFilter'),
+        sub: Math.max(0, +v('lgSub') || 0), count: Math.max(0, Math.round(+v('lgCount') || 0)), gain: v('lgGain').trim(), seeing: +v('lgSeeing'), notes: v('lgNotes').trim() });
+      // a target typed in by name: find its position if the app knows it
+      if (d.target && (d.ra === null || d.ra === undefined)) { const t = targetByName.get(d.target) || (() => { try { const r = Sky.searchItems(searchList, d.target, 1); return r[0] && r[0].t; } catch (e) { return null; } })(); if (t) { d.ra = t.ra; d.dec = t.dec; } }
+      const a = logLoad().filter((x) => x.id !== d.id); a.push(d); logSave(a); logDraft = null; renderLog();
+    };
+    el.querySelectorAll('[data-lgedit]').forEach((b) => { b.onclick = () => { logDraft = Object.assign({}, logLoad().find((x) => x.id === b.dataset.lgedit)); renderLog(); $('logForm').scrollIntoView({ block: 'start' }); }; });
+    el.querySelectorAll('[data-lgdel]').forEach((b) => { b.onclick = () => { if (logDel === b.dataset.lgdel) { logSave(logLoad().filter((x) => x.id !== logDel)); logDel = null; } else logDel = b.dataset.lgdel; renderLog(); }; });
+    el.querySelectorAll('[data-lgsky]').forEach((b) => { b.onclick = () => { const e = logLoad().find((x) => x.id === b.dataset.lgsky); if (e) { openSheet(null); goTo({ name: e.target, v: Sky.raDecToVec(e.ra, e.dec) }, { kind: 'search', target: targetByName.has(e.target) }); } }; });
+    const stamp = new Date().toISOString().slice(0, 10);
+    $('lgCsv').onclick = () => {
+      const q2 = (s) => `"${String(s === null || s === undefined ? '' : s).replace(/"/g, '""')}"`;
+      const cols = ['start', 'target', 'ra', 'dec', 'place', 'lat', 'lon', 'rig', 'filter', 'sub', 'count', 'gain', 'seeing', 'bortle', 'moon', 'notes'];
+      const rows = logLoad().sort((a, b) => a.start - b.start).map((e) => cols.map((c) => q2(c === 'start' ? new Date(e.start).toISOString() : e[c])).join(','));
+      download(`astro-traveller-log-${stamp}.csv`, ['start (UTC),target,RA J2000 deg,Dec J2000 deg,place,lat,lon,telescope,filter,sub-exposure s,subs,gain,seeing 1-5,Bortle,Moon % lit,notes'].concat(rows).join('\r\n') + '\r\n');
+    };
+    $('lgJson').onclick = () => download(`astro-traveller-log-${stamp}.json`, JSON.stringify({ app: 'Astro Traveller', log: logLoad() }, null, 1));
+    $('lgImport').onclick = () => $('lgFile').click();
+    $('lgFile').onchange = async () => {
+      const f = $('lgFile').files[0]; if (!f) return;
+      try {
+        const j = JSON.parse(await f.text()), add = (Array.isArray(j) ? j : j.log || []).filter((e) => e && e.id && isFinite(e.start));
+        const a = logLoad(), have = new Set(a.map((x) => x.id)); for (const e of add) if (!have.has(e.id)) a.push(e);
+        logSave(a); renderLog();
+      } catch (e) { $('lgImport').textContent = 'Not a log backup'; }
+    };
   }
 
   // hint box hides when a sheet opens; tap outside hides
@@ -3062,7 +3169,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.32 (4 Dec 2026: mount and plate-solve coordinates, frame rotation, mosaic panels as CSV and share links)';
+  const APP_VERSION = '2.33 (4 Dec 2026: session log of what you shot, where and with which rig)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

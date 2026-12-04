@@ -2,7 +2,30 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites.
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.27** (December 2026).
+
+**At a glance**
+- Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars and up to about 2,500 imaging targets
+- Offline light-pollution (Bortle) estimate, plus twilight and moonlight, so you know what your sky can show *right now*
+- Tonight: darkness, Moon, hour-by-hour clear sky forecast and the best targets for your telescope
+- Smart telescope frames (Seestar, DWARF) and your own rigs (29 Askar telescopes, 25 Sony IMX sensors), with mosaics
+- Survey picture of every target, downloadable in packs for offline use, or your own photos instead
+- Plan ahead: any place and dates, cloud forecast per night, shooting plans, trips imported from a calendar file
+
+## What's new
+
+| Version | What changed |
+|---|---|
+| 2.27 | Minor planets and asteroids from JPL's Small-Body Database (refreshed weekly), with their own switch in Layers, in Tonight and the plans |
+| 2.26 | Quasars link to SIMBAD and NED |
+| 2.25 | Wikipedia opens the object's own article for every catalogue, not a search page |
+| 2.24 | The 258 brightest quasars, with their own switch in Layers |
+| 2.23 | Switches in Layers for each catalogue, each kind of object and a magnitude/size limit |
+| 2.21–2.22 | **All you can eat** pack: 2,007 more OpenNGC, Sharpless, Barnard and Abell objects with 1024 px pictures |
+| 2.20 | Small, Medium and Large picture packs, each showing its size first and a green tick once saved |
+| 2.18 | Install steps for iPhone and iPad |
+| 2.17 | Target thumbnails, and long-press any picture to use your own photo |
+| 2.16, 2.19 | Your own telescope and camera: Sony IMX sensor list and the full Askar range (29 telescopes) |
 
 <p><img src="docs/readme/sky.jpg" width="200" alt="Southern sky with the Milky Way from the Atacama"> <img src="docs/readme/planet.jpg" width="200" alt="Jupiter close-up with its moons"> <img src="docs/readme/shooting-plan.jpg" width="200" alt="A night shooting plan"> <img src="docs/readme/tonight-forecast.jpg" width="200" alt="Tonight: clear sky forecast"></p>
 
@@ -47,7 +70,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **Layers** turn each kind of object on or off. Your choices are remembered.
 - **Which targets on the sky** (in Layers): switch imaging targets on or off by catalogue (built-in targets, more NGC/IC, Sharpless, Barnard, Abell) and by kind (galaxies, star clusters, nebulae, planetary nebulae, dark nebulae), and hide those fainter or smaller than a limit. It shows how many are left on the sky. Search, Tonight and the shooting plans still use every target.
 - **Quasars**: the 258 brightest quasars (to magnitude 16, led by 3C 273) are drawn in pink, with their own switch and brightness limit in Layers. Tap one for its redshift and how many billion years its light has travelled. Its info box links to SIMBAD and NED (searched at its position), plus Wikipedia when it has an article. They are not put into Tonight or the shooting plans.
-- **Minor planets and asteroids**: the dwarf planets (Ceres, Pluto, Eris, Haumea, Makemake), the asteroids that get brighter than magnitude 12 in the coming year (Vesta, Pallas, Juno, Hygiea, Hebe, Iris…) and near-Earth asteroids passing close enough to reach magnitude 15, about 170 in all, drawn as orange points. In Layers they have their own switch, a brightness limit (magnitude 12 by default), a switch to always show the dwarf planets however faint, and one for near-Earth asteroids. Tap one for its kind, brightness, distance, size and how fast it moves against the stars, with links to JPL's Small-Body Database and the Minor Planet Center (plus Wikipedia when it has an article). Search finds them by name or number, or type *asteroid*, *dwarf* or *NEO* for the list.
+- **Minor planets and asteroids**: the dwarf planets (Ceres, Pluto, Eris, Haumea, Makemake), the asteroids that get brighter than magnitude 12 in the coming year (Vesta, Pallas, Juno, Hygiea, Hebe, Iris…) and near-Earth asteroids passing close enough to reach magnitude 15, about 170 in all, drawn as orange points. In Layers they have their own switch, a brightness limit (magnitude 12 by default), a switch to always show the dwarf planets however faint, and one for near-Earth asteroids. Tap one for its kind, brightness, distance, size and how fast it moves against the stars, with links to JPL's Small-Body Database and the Minor Planet Center (plus Wikipedia when it has an article). Their orbits are refreshed weekly from JPL. They also appear in Tonight and in each planned night. Search finds them by name or number, or type *asteroid*, *dwarf* or *NEO* for the list.
 
 ### Tap anything
 - **Planets**: a close-up drawn from real surface maps, at the right phase, tilt and orientation. Jupiter shows its four big moons and Saturn its rings and eight main moons where they are now; tap a moon for facts. Mars, Uranus and Neptune list their moons with links.
@@ -55,6 +78,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **Constellations**: tap a name or a line. Its stick figure lights up in yellow, with a Wikipedia link.
 - **Comets**: current comets with their tails pointing away from the Sun. Each shows brightness, distance and best date, with Wikipedia and NASA JPL links. The comet list is refreshed weekly from the Minor Planet Center.
 - **Stars and deep-sky objects**: where they are, when they rise, set and are highest, which constellation they are in, and whether your sky shows them.
+- **Wikipedia links** go straight to the object's own article, whichever catalogue it is from (Messier, NGC, IC, Caldwell, Sharpless, Barnard, Abell, or its common name). Redirects are followed and disambiguation pages skipped; if no article exists it falls back to a search.
 - **Coordinates** in RA/Dec (J2000 or of date), Alt/Az, galactic or ecliptic, as h m s / ° ′ ″ or decimal. Choose them in Layers.
 
 <p><img src="docs/readme/moon.jpg" width="200" alt="Moon close-up"> <img src="docs/readme/constellation.jpg" width="200" alt="Tapping a constellation"> <img src="docs/readme/comet.jpg" width="200" alt="A comet"> <img src="docs/readme/sky-details.jpg" width="200" alt="Sky details behind the Bortle button"></p>
@@ -88,7 +112,9 @@ Pick a Seestar or DWARF in Layers and its camera frame is drawn on the sky, leve
 Pick **Camera → Wide-angle** for models that have one, to frame Milky Way shots.
 
 ### Your own telescope and camera
-Choose **＋ Add my own telescope…** in Layers to add your own rig: a name, aperture, focal length, a reducer or Barlow, and the camera. Pick your telescope from the full Askar range (FMA180 Pro, SQA55 to SQA130, FRA400/500/600, the 60F to 131F flat-field quads, 65PHQ to 151PHQ, 80ED, 103APO to 203APO, N160/N210 Newtonians) to fill in the aperture and focal length, with that model's own Askar reducer or flattener offered first, or type in any other telescope. Pick the sensor from a list of 25 Sony IMX astro sensors (IMX585, 533, 571, 294, 462, 678, 485, 455, 410, 183, 290 and more, as used in ZWO, Player One and QHY cameras), already filled in with resolution, pixel size and colour or mono. You can also type in your own sensor's numbers. The app shows the focal ratio, field of view and arcseconds per pixel. Your rig then drives the frame on the sky, the mosaics, Best targets tonight, and the shooting plans. Plans suggest sub-exposure lengths for your focal ratio and filters for colour (Duo-Band) or mono (Hα + OIII, LRGB) cameras. You can add several rigs. They are saved on the phone.
+Choose **＋ Add my own telescope…** in Layers to add your own rig: a name, aperture, focal length, a reducer or Barlow, and the camera. Pick your telescope from the full Askar range of 29 telescopes (FMA180 Pro, SQA55 to SQA130, FRA400/500/600, the 60F to 131F flat-field quads, 65PHQ to 151PHQ, 80ED, 103APO to 203APO, N160/N210 Newtonians) to fill in the aperture and focal length, with that model's own Askar reducer or flattener offered first, or type in any other telescope. Pick the sensor from a list of 25 Sony IMX astro sensors (IMX585, 533, 571, 294, 462, 678, 485, 455, 410, 183, 290 and more, as used in ZWO, Player One and QHY cameras), already filled in with resolution, pixel size and colour or mono. You can also type in your own sensor's numbers. The app shows the focal ratio, field of view and arcseconds per pixel. Your rig then drives the frame on the sky, the mosaics, Best targets tonight, and the shooting plans. Plans suggest sub-exposure lengths for your focal ratio and filters for colour (Duo-Band) or mono (Hα + OIII, LRGB) cameras. You can add several rigs. They are saved on the phone.
+
+<p><img src="docs/readme/rig-editor.jpg" width="200" alt="Adding your own telescope and camera sensor"> <img src="docs/readme/rig-frame.jpg" width="200" alt="Your own rig's frame on the Andromeda Galaxy"></p>
 
 - **Put … frame here** pins the frame to an object. **Best framing** turns it to suit the object and switches on a **mosaic** if one frame is too small (15% overlap, within each telescope's mosaic limit). **⟲ ⟳** rotate the frame in 15° steps.
 - The frame centre's **RA/Dec and Alt/Az** are shown live.

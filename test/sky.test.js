@@ -683,3 +683,20 @@ ok('horizon panorama: the skyline traced from a daylight photo finds the palms a
   assert(pts.length > 6 && pts.length < 60, 'a handful of corners: ' + pts.length);
   near(hz.altAt(170), 30, 1, 'palm 1'); near(hz.altAt(188), 34, 1, 'palm 2'); near(hz.altAt(0), 12, 1, 'roof'); near(hz.altAt(90), 0.5, 1, 'open east');
 });
+ok('horizon panorama: importing a photo sphere (with its compass heading) or a partial panorama', () => {
+  const gp = S.parseGPano('<x GPano:FullPanoWidthPixels="8000" GPano:FullPanoHeightPixels="4000" GPano:CroppedAreaLeftPixels="0" GPano:CroppedAreaTopPixels="1000" GPano:PoseHeadingDegrees="90.0"/>');
+  assert(gp && gp.fullW === 8000 && gp.top === 1000 && gp.heading === 90, 'GPano tags');
+  // an 800×200 crop of a photo sphere, with a red column at the image centre (which faces east, heading 90)
+  const w = 800, h = 200, data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 4; data[o] = Math.abs(x - 400) < 3 ? 255 : 0; data[o + 3] = 255; }
+  const m = S.panoImportMap(w, h, { fullW: 800, fullH: 400, top: 100, left: 0, heading: 90 });
+  near(m.altTop, 45, 1e-9, 'top of the crop'); assert(m.sphere && m.heading, 'sphere');
+  const px = S.panoFromImage({ data, w, h }, m), at = (az, alt) => S.panoAt(S.azAltToEnu(az, alt));
+  assert(px[at(90, 10)] === 255 && px[at(100, 10)] === 0 && px[at(90, 10) + 3] === 255, 'centre faces east');
+  assert(px[at(90, 50) + 3] === 0, 'above the crop is empty');
+  // a partial panorama spanning 120°, north in its middle
+  const pm = S.panoImportMap(1200, 300, null, 120);
+  assert(!pm.sphere && Math.abs(pm.altTop - 15) < 1e-9, 'level, 15° above and below');
+  const pp = S.panoFromImage({ data: new Uint8ClampedArray(1200 * 300 * 4).fill(255), w: 1200, h: 300 }, pm);
+  assert(pp[at(0, 0) + 3] && pp[at(55, 0) + 3] && !pp[at(65, 0) + 3] && !pp[at(0, 20) + 3], 'covers 120° by 30°');
+});

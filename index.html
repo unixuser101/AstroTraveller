@@ -68,6 +68,8 @@
   #hzLbl b { color: var(--accent); }
   #hzCamRow { flex-basis: 100%; display: flex; align-items: center; gap: 8px; font-size: 12px; background: rgba(0,0,0,.65); padding: 4px 8px; border-radius: 8px; }
   #hzCamRow input { flex: 1; }
+  #hzAlignRow { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12px; background: rgba(0,0,0,.65); padding: 4px 8px; border-radius: 8px; }
+  #hzAlignRow button { padding: 5px 8px; }
   body.hzedit #scopeBar, body.hzedit #bottom2, body.hzedit #timeBar { display: none !important; }
   body.clean #hzBar { display: none !important; }
   #scopeLbl { font-size: 13px; color: #ff9c9c; background: rgba(0,0,0,.6); padding: 4px 8px; border-radius: 8px; }
@@ -179,6 +181,9 @@
   <button id="hzCamBtn" title="Show the camera behind the sky and take photos all round">Camera</button>
   <button id="hzSnap" hidden>Photo</button>
   <button id="hzTrace" hidden title="Find the skyline on your 360° photo">Trace skyline</button>
+  <button id="hzImport" title="Use a panorama or photo sphere you already have">Import photo</button>
+  <input type="file" id="hzFile" accept="image/*" hidden>
+  <div id="hzAlignRow" hidden><span>Turn</span><button data-hza="-10">◂10°</button><button data-hza="-1">◂1°</button><button data-hza="1">1°▸</button><button data-hza="10">10°▸</button><span>Height</span><button data-hzv="1">▴</button><button data-hzv="-1">▾</button><span data-hzwide>Width</span><button data-hzw="-10" data-hzwide>−</button><button data-hzw="10" data-hzwide>+</button><button id="hzAlignOk">Done</button></div>
   <div id="hzCamRow" hidden><span>Camera field</span><input type="range" id="hzFov" min="35" max="85" step="0.5"><span id="hzFovLbl"></span></div>
   <button id="hzUndo">Undo</button>
   <button id="hzClear">Clear</button>

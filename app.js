@@ -25,7 +25,7 @@
     add('scopeSat', $('scopeBar'), '<span id="scopeSat" style="flex-basis:100%;font-size:12px;color:#d0ffd8;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px"></span>', $('rotL'));
     const lg = $('logOpts'); add('hzOpts', lg && lg.parentNode, '<div id="hzOpts"></div>', lg && lg.nextSibling);
     if ($('hzOpts') && !$('hzOptsH')) { const h3 = document.createElement('h3'); h3.id = 'hzOptsH'; h3.textContent = 'Your horizon (trees, roofs, hills)'; $('hzOpts').before(h3); }
-    add('hzBar', document.body, '<div id="hzBar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-wrap:wrap;gap:6px"><span id="hzLbl"></span><button id="hzMark">Mark centre</button><button id="hzCamBtn">Camera</button><button id="hzSnap" hidden>Photo</button><button id="hzTrace" hidden>Trace skyline</button><button id="hzUndo">Undo</button><button id="hzClear">Clear</button><button id="hzCancel">Cancel</button><button id="hzDone">Save</button></div>', $('hint'));
+    add('hzBar', document.body, '<div id="hzBar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-wrap:wrap;gap:6px"><span id="hzLbl"></span><button id="hzMark">Mark centre</button><button id="hzCamBtn">Camera</button><button id="hzSnap" hidden>Photo</button><button id="hzTrace" hidden>Trace skyline</button><button id="hzImport">Import photo</button><input type="file" id="hzFile" accept="image/*" hidden><div id="hzAlignRow" hidden style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:8px"><span>Turn</span><button data-hza="-10">◂10°</button><button data-hza="-1">◂1°</button><button data-hza="1">1°▸</button><button data-hza="10">10°▸</button><span>Height</span><button data-hzv="1">▴</button><button data-hzv="-1">▾</button><span data-hzwide>Width</span><button data-hzw="-10" data-hzwide>−</button><button data-hzw="10" data-hzwide>+</button><button id="hzAlignOk">Done</button></div><button id="hzUndo">Undo</button><button id="hzClear">Clear</button><button id="hzCancel">Cancel</button><button id="hzDone">Save</button></div>', $('hint'));
     add('hzCamRow', $('hzBar'), '<div id="hzCamRow" hidden style="flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:8px"><span>Camera field</span><input type="range" id="hzFov" min="35" max="85" step="0.5" style="flex:1"><span id="hzFovLbl"></span></div>', $('hzUndo'));
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
@@ -2161,7 +2161,14 @@
   function hzAdd(az, alt) { hzPush(); hzDraft(hzEdit.pts.concat([[Math.round(wrap360(az) * 10) / 10, Math.round(clamp(alt, -2, 89) * 10) / 10]])); }
   function hzLabel() {
     const n = hzEdit.pts.length, hz = hzEdit.hz, ph = hzEdit.shots.length;
-    $('hzTrace').hidden = !hzEdit.panoPx || !!hzCam;
+    $('hzTrace').hidden = !hzEdit.panoPx || !!hzCam || !!hzEdit.imp; $('hzImport').hidden = !!hzCam || !!hzEdit.imp;
+    $('hzAlignRow').hidden = !hzEdit.imp;
+    if (hzEdit.imp) {
+      const m = hzEdit.imp.m;
+      document.querySelectorAll('#hzAlignRow [data-hzwide]').forEach((b) => { b.hidden = m.sphere; });
+      $('hzLbl').innerHTML = `<b>Line up your photo</b>${m.sphere ? ' (photo sphere' + (m.heading ? ', its compass direction is already set' : '') + ')' : ` (panorama, ${Math.round(m.degX * hzEdit.imp.w)}° wide)`}. Turn it until something you know the direction of sits in its true direction (N, E, S and W are marked on the sky; in Follow mode, aim the phone at it), and move it up or down until the far horizon sits on the 0° line.${m.sphere ? '' : ' Use Width if the photo is stretched or squeezed compared with the sky.'} Then tap Done and Trace skyline.`;
+      return;
+    }
     if (hzCam) {
       $('hzLbl').innerHTML = `<b>${esc(hzEdit.rec.name)}</b>: ${ph} photo${ph === 1 ? '' : 's'} this time. Stand at the telescope and hold the phone upright at eye height over the same spot. Follow the arrow to each circle and hold still: the photo is taken by itself (or press <b>Photo</b>). Best in daylight. When done, tap Camera to stop and mark the skyline on the photo.`;
       return;
@@ -2196,6 +2203,7 @@
   async function hzStop(keep) {
     if (!hzEdit) return;
     hzCamStop();
+    if (hzEdit.imp) hzEdit.imp = null;
     if (keep) {
       const r = hzEdit.rec, px = hzEdit.panoNew && hzEdit.panoPx;
       r.pts = hzEdit.pts.slice().sort((a, b) => a[0] - b[0]); r.at = Date.now();
@@ -2340,6 +2348,37 @@
     if (!pts.length) { $('hzLbl').textContent = 'Could not find the sky on the photo: it needs daylight photos with open sky in their upper part. Mark the skyline by tapping instead.'; return; }
     hzPush(); hzDraft(pts.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]));
   };
+  // Import a panorama or photo sphere you already have (phone pano mode, Google Camera photo sphere, a 360° camera)
+  $('hzImport').onclick = () => { $('hzFile').value = ''; $('hzFile').click(); };
+  $('hzFile').onchange = async () => {
+    const f = $('hzFile').files[0]; if (!f || !hzEdit) return;
+    try {
+      // photo sphere tags sit in the XMP near the start of the JPEG
+      const head = await f.slice(0, 256 * 1024).text(), gp = Sky.parseGPano(head);
+      const bmp = await createImageBitmap(f), sc = Math.min(1, 4096 / bmp.width, 2048 / bmp.height);
+      const w = Math.round(bmp.width * sc), h = Math.round(bmp.height * sc), c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d'); g.drawImage(bmp, 0, 0, w, h);
+      const m = Sky.panoImportMap(bmp.width, bmp.height, gp, 180);
+      // the map is in the original's pixels; the copy is scaled by sc
+      m.degX /= sc; m.degY /= sc;
+      hzEdit.imp = { data: g.getImageData(0, 0, w, h).data, w, h, m, before: hzEdit.panoPx };
+      if (S.view === 'follow' && !hzCam) setView('S');
+      hzImpDraw();
+    } catch (e) { $('hzLbl').textContent = 'Could not open that picture: ' + ((e && e.message) || 'unknown error'); }
+  };
+  function hzImpDraw() {
+    const I = hzEdit.imp; I.m.az0 = wrap360(I.m.az0);
+    hzEdit.panoPx = Sky.panoFromImage({ data: I.data, w: I.w, h: I.h }, I.m); hzEdit.pano = Sky.panoFromPixels(hzEdit.panoPx); hzEdit.panoNew = true;
+    hzLabel(); dirty = true;
+  }
+  document.querySelectorAll('#hzAlignRow [data-hza]').forEach((b) => { b.onclick = () => { if (!hzEdit || !hzEdit.imp) return; hzEdit.imp.m.az0 += +b.dataset.hza; hzImpDraw(); }; });
+  document.querySelectorAll('#hzAlignRow [data-hzv]').forEach((b) => { b.onclick = () => { if (!hzEdit || !hzEdit.imp) return; hzEdit.imp.m.altTop += 0.5 * +b.dataset.hzv; hzImpDraw(); }; });
+  document.querySelectorAll('#hzAlignRow [data-hzw]').forEach((b) => { b.onclick = () => {
+    const I = hzEdit && hzEdit.imp; if (!I || I.m.sphere) return;
+    const span = clamp(I.m.degX * I.w + +b.dataset.hzw, 30, 360), mid = I.m.az0 + I.m.degX * I.w / 2, midAlt = I.m.altTop - I.m.degY * I.h / 2;
+    I.m.degX = I.m.degY = span / I.w; I.m.az0 = mid - span / 2; I.m.altTop = midAlt + I.m.degY * I.h / 2; hzImpDraw();
+  }; });
+  $('hzAlignOk').onclick = () => { if (!hzEdit) return; hzEdit.imp = null; hzLabel(); dirty = true; };
   $('hzCamBtn').onclick = () => { if (hzCam) hzCamStop(); else hzCamStart(); };
   $('hzSnap').onclick = () => hzSnap();
   document.addEventListener('visibilitychange', () => { if (document.hidden) hzCamStop(); });
@@ -2358,7 +2397,7 @@
       <p class="small" id="hzHereMsg">${here ? `Here: <b style="color:var(--fg)">${esc(here.name)}</b>, ${here.pts.length} marks, highest ${Math.round(hzOf(here).max)}°${here.pano ? ', with a 360° photo' : ''}.` : L ? 'No horizon saved within 500 m of here: the sky is drawn with a flat horizon.' : 'Needs a location first.'}</p>
       <button id="hzEditHere" style="width:100%;padding:10px;margin:4px 0">${here ? `Edit “${esc(here.name)}” on the sky` : 'Mark my horizon here on the sky'}</button>
       ${list.length ? '<ul class="results saved" id="hzList">' + list.map((r) => `<li><span><input type="text" data-hzn="${r.id}" value="${esc(r.name)}" style="width:100%"><br><span class="small">${r.lat.toFixed(4)}°, ${r.lon.toFixed(4)}° · ${r.pts.length} marks, highest ${Math.round(hzOf(r).max)}°${r.pano ? ' · 360° photo <a href="#" data-hzp="' + r.id + '">remove</a>' : ''}${L ? ' · ' + fmtKm(Sky.distKm(L.lat, L.lon, r.lat, r.lon)) + ' away' : ''}</span></span><button data-hze="${r.id}">Edit</button><button data-hzd="${r.id}">${hzDel === r.id ? 'Sure?' : '✕'}</button></li>`).join('') + '</ul>' : ''}
-      <p class="small">Trees, roofs and hills hide part of the sky. Mark them once at your observing spot: what is behind them is hidden on the sky, rise and set times become the times a target clears them, and Tonight's best targets and the shooting plans only count time when a target is clear of them. A horizon belongs to the place where it was made and is used anywhere within 500 m, including plans for that place. Best done in daylight: <b>Camera</b> in the editor shows the camera behind the sky (Follow mode) and takes photos as you turn round, which are blended into a 360° photo placed by the compass. Mark the skyline on it then or later, even indoors. The photo is shown as your horizon on the sky (darkened at night). If the drawing slides against the camera picture as you turn, adjust <b>Camera field</b> until it stays put.</p>`;
+      <p class="small">Trees, roofs and hills hide part of the sky. Mark them once at your observing spot: what is behind them is hidden on the sky, rise and set times become the times a target clears them, and Tonight's best targets and the shooting plans only count time when a target is clear of them. A horizon belongs to the place where it was made and is used anywhere within 500 m, including plans for that place. Already have a panorama or photo sphere taken from the spot? <b>Import photo</b> in the editor lays it round the horizon: photo spheres with a compass direction line up by themselves, others you turn and raise until they match. Or, best in daylight: <b>Camera</b> in the editor shows the camera behind the sky (Follow mode) and takes photos as you turn round, which are blended into a 360° photo placed by the compass. Mark the skyline on it then or later, even indoors. The photo is shown as your horizon on the sky (darkened at night). If the drawing slides against the camera picture as you turn, adjust <b>Camera field</b> until it stays put.</p>`;
     $('hzOn').onchange = () => { S.hzOn = $('hzOn').checked; save(); hzCache.clear(); bestKey = ''; planTripCache = null; dirty = true; };
     $('hzEditHere').onclick = () => hzStartEdit(null);
     el.querySelectorAll('[data-hze]').forEach((b) => { b.onclick = () => hzStartEdit(horizons.find((r) => r.id === b.dataset.hze)); });

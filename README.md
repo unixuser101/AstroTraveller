@@ -31,7 +31,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 **First run on iPhone**
 - **Location:** tap **Allow** when asked. If you said no, go to **Settings › Privacy & Security › Location Services › Safari Websites** and choose **While Using the App**. You can also type your location in by hand with the **Bortle** button.
 - **Compass (Follow mode):** iPhone only shares the compass after a tap. Tap **Follow** and then **Allow** on the "Motion & Orientation Access" prompt. If you tapped Don't Allow, close the app, reopen it and tap Follow again. If it still doesn't ask, delete the Home Screen icon and add it again. Calibrate by moving the phone in a figure-of-eight if the view drifts.
-- **Offline:** open the app once with a connection before a trip, and download a target picture pack in **Layers** (Small, Medium or Large; the size is shown first, and a saved pack gets a green tick). It then works with no signal.
+- **Offline:** open the app once with a connection before a trip, and download a target picture pack in **Layers** (Small, Medium, Large or All you can eat; the size is shown first, and a saved pack gets a green tick). It then works with no signal.
 - **Storage:** settings, plans, your own telescopes and your own photos are kept on the phone. iPhone keeps a Home Screen app's data, but data for a page only used inside Safari can be cleared after a few weeks without use. Use the Home Screen app.
 - **Your own photos:** long-pressing a picture and choosing *Use my own photo…* offers Photo Library, Take Photo or Choose File.
 - The Android APK does not run on iPhone. Use the web app.
@@ -39,7 +39,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 ## Features
 
 ### The sky
-- **Live sky** with the Milky Way, stars, constellation lines and names, planets, the Moon with its real phase, comets and about 500 imaging targets. Everything is placed for your position and time.
+- **Live sky** with the Milky Way, stars, constellation lines and names, planets, the Moon with its real phase, comets and about 500 imaging targets (about 2,500 with the All you can eat download). Everything is placed for your position and time.
 - **N / E / S / W** views with the horizon near the bottom. Drag to look around and pinch to zoom.
 - **Follow**: hold the phone up and the view follows it, using the compass and tilt sensors. Magnetic declination is corrected with the built-in World Magnetic Model. **Line up on this** fixes any leftover compass error using a bright object.
 - **Top bar**: where you are and the date and time. **⌂ Home** returns to here and now from a planned night or a shifted time. **Red** switches on night-vision mode and **Hide** clears the screen so it is all sky.
@@ -90,7 +90,7 @@ Choose **＋ Add my own telescope…** in Layers to add your own rig: a name, ap
 - **Put … frame here** pins the frame to an object. **Best framing** turns it to suit the object and switches on a **mosaic** if one frame is too small (15% overlap, within each telescope's mosaic limit). **⟲ ⟳** rotate the frame in 15° steps.
 - The frame centre's **RA/Dec and Alt/Az** are shown live.
 - **Imaging targets**: about 500 of the best: all Messier and Caldwell objects, the best-rated larger OpenNGC objects, and about 40 big northern and southern favourites (Heart, Soul, California, Horsehead, Rosette, Veil, North America, Omega Centauri, Carina, Running Chicken, Magellanic Clouds…). Each is outlined at true size and angle.
-- **Target pictures**: a real survey photo (Digitized Sky Survey colour, via CDS hips2fits) under each outline. Before a trip, download a pack in Layers to keep them offline: **Small** (141 pictures: Messier objects and the big favourites), **Medium** (all 513 targets) or **Large** (all 513 at 1024 px, sharper when zoomed in). Each shows its download size first (an estimate, replaced by the real average once the phone has downloaded some), and once saved it gets a green tick and its button greys out.
+- **Target pictures**: a real survey photo (Digitized Sky Survey colour, via CDS hips2fits) under each outline. Before a trip, download a pack in Layers to keep them offline: **Small** (141 pictures: Messier objects and the big favourites), **Medium** (all 513 targets) or **Large** (all 513 at 1024 px, sharper when zoomed in). At the bottom, **All you can eat** (2,007 pictures, about 88 MB) adds 2,007 more objects to the catalogue: the brighter NGC/IC galaxies (to magnitude 12), globular and open clusters, planetary and bright nebulae from OpenNGC, every Sharpless HII region, every Barnard dark nebula and every Abell planetary nebula. They join the sky, search, Best targets tonight and the shooting plans as soon as the download starts. Compact northern objects get sharper Pan-STARRS pictures; big nebulae, dark clouds and the far south use the Digitized Sky Survey. Each shows its download size first (an estimate, replaced by the real average once the phone has downloaded some), and once saved it gets a green tick and its button greys out.
 - **Thumbnails** of each target in **Best targets tonight**, the shooting plans and the info box. These are the same survey pictures, kept for offline use. **Long-press any picture** to use your own photo, picked from your gallery, files or downloads. Your photo is kept on the phone and shown wherever that object appears, and you can go back to the survey picture at any time. The sky overlay keeps the survey picture, because that one is lined up north-up at true size.
 - **Find**: search about 2,700 objects by name or catalogue number (M 31, NGC 7000, IC 434, C 14, Sh2-…, B 33, Mel 111), plus stars, planets, constellations and comets.
 
@@ -132,12 +132,13 @@ Every push to `main` builds an Android app with GitHub Actions (`.github/workflo
 - Cloud forecast: [Open-Meteo](https://open-meteo.com/) (free, no key; data CC BY 4.0).
 - Planet surface maps in `planets/`: [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), based on NASA imagery; resized. The Moon map (`planets/moon.jpg`): NASA's Scientific Visualization Studio, CGI Moon Kit, from Lunar Reconnaissance Orbiter LROC images (public domain); resized.
 
-- Extra targets: [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga, CC BY-SA 4.0 (positions, sizes and angles in `data.js`).
+- Extra targets: [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga, CC BY-SA 4.0 (positions, sizes and angles in `data.js` and `extra.js`).
+- All you can eat pack (`extra.js`, built by `tools/build_extra.py`): Sharpless (1959) HII regions and Barnard (1927) dark nebulae with positions, sizes and cross-identifications from the [Stellarium](https://github.com/Stellarium/stellarium) deep-sky catalogue; Abell (1966) planetary nebulae, each position checked against Stellarium's catalogue.
 
 - Star, constellation and Milky Way data: [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn (BSD-3-Clause); star positions originate from the HYG database (CC BY-SA 4.0).
 - Towns: [Natural Earth](https://www.naturalearthdata.com/) populated places (public domain).
 - Ephemerides: Astronomy Engine by Don Cross (MIT), bundled in `vendor/`.
 - Magnetic declination: World Magnetic Model WMM2025 (NOAA/BGS, public domain).
-- Target pictures (fetched at run time, not stored in this repo): Digitized Sky Survey II colour images via the [CDS hips2fits](https://alasky.cds.unistra.fr/hips-image-services/hips2fits) service. The DSS was produced at the Space Telescope Science Institute; please see its acknowledgement terms.
+- Target pictures (fetched at run time, not stored in this repo): Digitized Sky Survey II colour images via the [CDS hips2fits](https://alasky.cds.unistra.fr/hips-image-services/hips2fits) service. The DSS was produced at the Space Telescope Science Institute; please see its acknowledgement terms (non-commercial use). Compact northern objects of the All you can eat pack use Pan-STARRS1 DR1 colour images (the Pan-STARRS1 Surveys, PS1 Science Consortium and Space Telescope Science Institute), via the same service.
 
 Everything is worked out on the phone. The only things sent anywhere are a place name when you search for one (Open-Meteo geocoding), your rounded position for the cloud forecast (Open-Meteo), and the sky position of a target when its picture is fetched (CDS). Nothing is sent to us.

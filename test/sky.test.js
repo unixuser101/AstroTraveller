@@ -436,4 +436,27 @@ ok('Askar telescope presets: unique ids, sane numbers, 131F and its reducer', ()
   const r = S.rigInfo({ aperture: m.aperture, fl: m.fl, factor: m.reducers[0][0], w: s.w, h: s.h, px: s.px });
   near(r.efl, 727, 1, 'reduced focal length'); near(r.fRatio, 5.55, 0.01, 'reduced f-ratio');
 });
+ok('All you can eat pack: about 2,000 new objects, no duplicates, pictures, search and plans', () => {
+  const EXTRA = require(path.join(__dirname, '..', 'extra.js'));
+  const T = S.allTargets(DATA.messier, DATA.catalog).map((t) => Object.assign(t, { v: S.raDecToVec(t.ra, t.dec) }));
+  const X = S.extraTargets(EXTRA, T).map((t) => Object.assign(t, { v: S.raDecToVec(t.ra, t.dec) }));
+  assert(X.length > 1900 && X.length < 2200, 'extra count ' + X.length);
+  const names = new Set(T.map((t) => t.name));
+  assert(X.every((t) => !names.has(t.name)), 'no name already in the catalogue');
+  assert.strictEqual(new Set(X.map((t) => t.name)).size, X.length, 'unique names');
+  for (const re of [/^Sh2-\d/, /^B \d/, /^Abell \d/, /^NGC \d/]) assert(EXTRA.filter((r) => re.test(r[0])).length > 50, 'has ' + re);
+  const medusa = X.find((t) => t.label === 'Abell 21 Medusa Nebula');
+  assert.strictEqual(medusa.name, 'Medusa Nebula (Abell 21)');
+  assert(/PanSTARRS/.test(S.targetImage(medusa).url) && S.targetImage(medusa).survey === 'Pan-STARRS', 'compact northern object uses Pan-STARRS');
+  const bat = X.find((t) => t.label.startsWith('Sh2-129'));
+  assert(/DSS2/.test(S.targetImage(bat).url), 'big nebula uses DSS2');
+  assert(/DSS2/.test(S.targetImage(T[0]).url), 'built-in targets keep DSS2');
+  const all = T.concat(X), list = S.buildSearch(all, DATA.search);
+  assert.strictEqual(S.searchItems(list, 'Sh2-129')[0].name, bat.name);
+  assert(S.searchItems(list, 'LDN 66')[0].name.includes('Snake'), 'other names are searchable');
+  const t0 = Date.now(), days = ['2026-12-17', '2026-12-18'];
+  const nights = days.map((d) => S.darkSamples(S.localNoon(d, -78.9), 9.5, -78.9, 0, 10));
+  const plan = S.planTrip(all, nights, { minAlt: 20, bortle: 2, frame: { w: 2.1, h: 1.2 }, scopeId: 'dwarfmini' });
+  assert(plan.length === 2 && Date.now() - t0 < 20000, 'plans still work with every object (' + (Date.now() - t0) + ' ms)');
+});
 console.log(`\n${n} tests passed`);

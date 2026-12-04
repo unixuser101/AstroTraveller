@@ -749,7 +749,7 @@
   };
   for (const k of Object.keys(NICKNAMES)) if (!NICKNAMES[k] || k !== k.trim()) delete NICKNAMES[k];
   // Show names as "Common name (catalogue number)" where the catalogue number leads or trails the label.
-  const CAT = String.raw`(?:M ?\d+|RCW \d+|Cl \d+|HCG \d+|MWSC \d+|H \d+|NGC \d+|IC \d+|C \d+|Mel \d+|Cr \d+|Sh2-\d+|B \d+|Tr \d+|Stock \d+|ESO\S+|vdB \d+)`;
+  const CAT = String.raw`(?:M ?\d+|RCW \d+|Cl \d+|HCG \d+|MWSC \d+|H \d+|NGC \d+|IC \d+|C \d+|Mel \d+|Cr \d+|Sh2-\d+|B \d+|Tr \d+|Stock \d+|ESO\S+|vdB \d+|Abell \d+)`;
   const CURATED_DISPLAY = { 'M81 & M82': "Bode's & Cigar Galaxies (M 81, M 82)", 'Lagoon & Trifid M8/M20': 'Lagoon & Trifid (M 8, M 20)' };
   const tidy = (n) => { n = n.replace(/^the\s+/i, ''); return n[0].toUpperCase() + n.slice(1); };
   function displayName(label) {
@@ -771,7 +771,7 @@
   function buildSearch(targets, index) {
     const items = targets.map((t) => {
       const info = CURATED_INFO[t.label || t.name];
-      const names = [t.name, t.label || t.name, ...(info && info[2] ? info[2].split('|') : [])];
+      const names = [t.name, t.label || t.name, ...(info && info[2] ? info[2].split('|') : []), ...(t.aka || [])];
       return { name: t.name, names, t, ids: new Set(names.flatMap(catIds)) };
     });
     const byId = new Map();
@@ -1342,11 +1342,24 @@
     return plan.nx <= lim.n && plan.ny <= lim.n;
   }
 
-  // Survey picture of a target (DSS2 colour, via CDS hips2fits), north up and east left, square.
+  // Survey picture of a target (via CDS hips2fits), north up and east left, square. DSS2 colour normally; Pan-STARRS DR1
+  // colour for the compact northern objects of the All you can eat pack (t.survey 'p'), which it shows much sharper.
   // px: picture size in pixels, 512 normally, 1024 for the sharper Large download pack.
+  const SURVEYS = { d: 'CDS%2FP%2FDSS2%2Fcolor', p: 'CDS%2FP%2FPanSTARRS%2FDR1%2Fcolor-z-zg-g' };
   function targetImage(t, px = 512) {
-    const fov = Math.max(t.maj * 1.5, 0.6);
-    return { fov, url: `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=CDS%2FP%2FDSS2%2Fcolor&width=${px}&height=${px}&projection=TAN&fov=${fov.toFixed(2)}&ra=${t.ra}&dec=${t.dec}&format=jpg` };
+    const fov = Math.max(t.maj * 1.5, 0.6), survey = t.survey === 'p' ? 'p' : 'd';
+    return { fov, survey: survey === 'p' ? 'Pan-STARRS' : 'Digitized Sky Survey',
+      url: `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=${SURVEYS[survey]}&width=${px}&height=${px}&projection=TAN&fov=${fov.toFixed(2)}&ra=${t.ra}&dec=${t.dec}&format=jpg` };
+  }
+  // The All you can eat pack's objects (rows of extra.js) as targets, leaving out any the list already has by name.
+  function extraTargets(rows, have) {
+    const ids = new Set((have || []).flatMap((t) => catIds(t.label || t.name)));
+    const out = [];
+    for (const [label, ra, dec, maj, min, pa, type, mag, survey, aka] of rows || []) {
+      if (catIds(label).some((id) => ids.has(id))) continue;
+      out.push({ label, name: displayName(label), ra, dec, maj, min, pa, type, mag, survey, aka: aka ? aka.split('|') : [], extra: true });
+    }
+    return out;
   }
   // ---------- coordinate systems ----------
   // Rotate a J2000 equatorial unit vector with an Astronomy Engine rotation (out_i = sum_j rot[j][i] in_j).
@@ -1549,7 +1562,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
     weatherUrl, parseWeather, rateHour, rateNight,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf,
   };

@@ -66,6 +66,16 @@
   const conByAbbr = Object.fromEntries(constNames.map((c) => [c.ab, c]));
   const targets = Sky.allTargets(SKYDATA.messier, SKYDATA.catalog).map((t) => Object.assign(t, { v: Sky.raDecToVec(t.ra, t.dec) }));
   const targetByName = new Map(targets.map((t) => [t.name, t]));
+  const baseTargets = targets.slice(); // the built-in targets, without the All you can eat pack
+  // The All you can eat pack's extra objects (extra.js) join the target list once that pack has been downloaded.
+  function addExtras() {
+    if (targets.length > baseTargets.length || typeof SKYEXTRA === 'undefined') return [];
+    const add = Sky.extraTargets(SKYEXTRA, targets).map((t) => Object.assign(t, { v: Sky.raDecToVec(t.ra, t.dec) }))
+      .filter((t) => !targetByName.has(t.name));
+    for (const t of add) { targets.push(t); targetByName.set(t.name, t); }
+    return add;
+  }
+  if (S.extraPack) addExtras();
 
   // ---------- target pictures: the survey photo, or your own (kept on the phone in IndexedDB) ----------
   const ownPics = new Map(); // target name -> object URL of your photo
@@ -139,7 +149,7 @@
     picFor = name;
     const own = ownPics.has(name);
     m.innerHTML = `<b>${esc(name)}</b><img src="${esc(picUrl(t))}" alt="" onerror="this.style.display='none'">
-      <div class="small" id="picMenuMsg">${own ? 'Showing your own photo.' : 'Showing the survey picture (Digitized Sky Survey).'} Your photo is kept on this phone and shown in Best targets tonight, the shooting plans and the info box.</div>
+      <div class="small" id="picMenuMsg">${own ? 'Showing your own photo.' : `Showing the survey picture (${Sky.targetImage(t).survey}).`} Your photo is kept on this phone and shown in Best targets tonight, the shooting plans and the info box.</div>
       <button id="picChoose">${own ? 'Choose a different photo…' : 'Use my own photo…'}</button>
       ${own ? '<button id="picReset">Go back to the survey picture</button>' : ''}
       <button id="picCancel">Cancel</button>`;
@@ -1672,7 +1682,7 @@
   }
 
   // ---------- find: search and tonight's best targets ----------
-  const searchList = Sky.buildSearch(targets, SKYDATA.search);
+  let searchList = Sky.buildSearch(targets, SKYDATA.search);
   let selected = null; // {name, v (J2000 unit vector)} picked from search or the best-targets list
   // Yellow ring round the picked object, or an arrow at the screen edge pointing to it.
   function drawSelected(P, onScreen, enu, k, cx, cy, fs) {
@@ -2103,10 +2113,16 @@
   // Small (Messier and the big favourites), Medium (every target), Large (every target, twice as sharp).
   const nFav = Sky.TARGETS.length + Sky.SOUTHERN.length;
   const PACKS = {
-    small: { label: 'Small', what: 'Messier objects and the big favourites', px: 512, list: targets.filter((t, i) => i < nFav || /\bM ?\d+\b/.test(t.name)) },
-    medium: { label: 'Medium', what: 'every imaging target', px: 512, list: targets },
-    large: { label: 'Large', what: 'every imaging target, twice as sharp (1024 px)', px: 1024, list: targets },
+    small: { label: 'Small', what: 'Messier objects and the big favourites', px: 512, list: baseTargets.filter((t, i) => i < nFav || /\bM ?\d+\b/.test(t.name)) },
+    medium: { label: 'Medium', what: 'every imaging target', px: 512, list: baseTargets },
+    large: { label: 'Large', what: 'every imaging target, twice as sharp (1024 px)', px: 1024, list: baseTargets },
   };
+  // All you can eat: adds about 2,000 more objects to the catalogue (brighter NGC/IC galaxies, clusters and nebulae from
+  // OpenNGC, every Sharpless HII region, Barnard dark nebula and Abell planetary nebula), with a picture of each.
+  const extraList = () => (targets.length > baseTargets.length ? targets.slice(baseTargets.length)
+    : Sky.extraTargets(typeof SKYEXTRA === 'undefined' ? [] : SKYEXTRA, baseTargets).filter((t) => !targetByName.has(t.name)));
+  PACKS.all = { label: 'All you can eat', what: '', px: 512, extra: true, list: extraList() };
+  PACKS.all.what = `adds ${PACKS.all.list.length.toLocaleString('en')} more objects to the catalogue, with their pictures: brighter NGC/IC galaxies, clusters and nebulae, every Sharpless nebula, Barnard dark nebula and Abell planetary nebula`;
   // Typical size of one picture, until this phone has measured real ones (kept in localStorage).
   const PIC_KB = { 512: 45, 1024: 150 };
   const picKb = (px) => { const m = picMeas(px); return m.n >= 20 ? m.bytes / m.n / 1024 : PIC_KB[px]; };
@@ -2128,7 +2144,7 @@
     for (const k in PACKS) have[k] = await packHave(PACKS[k]).catch(() => 0);
     const largeDone = have.large >= PACKS.large.list.length;
     box.innerHTML = Object.entries(PACKS).map(([k, p]) => {
-      const n = p.list.length, h = have[k], done = h >= n || (largeDone && k !== 'large'), busy = picsBusy === k;
+      const n = p.list.length, h = have[k], done = h >= n || (largeDone && (k === 'small' || k === 'medium')), busy = picsBusy === k;
       const sub = packMsg[k] || (done ? (h >= n ? `${n} pictures, saved on this phone` : 'Not needed: the Large pack has them all')
         : `${n} pictures, about ${fmtMB(n * picKb(p.px))}${h ? `. ${h} already saved, about ${fmtMB((n - h) * picKb(p.px))} to go` : ''}`);
       return `<div class="row pack${done ? ' done' : ''}"><span><b>${p.label}</b>${done ? ' <span class="tick">✓</span>' : ''}<br><span class="small">${esc(p.what)}<br><span class="packSub">${esc(sub)}</span></span></span>` +
@@ -2138,7 +2154,13 @@
   }
   async function downloadPack(k) {
     const p = PACKS[k]; if (picsBusy) return;
-    picsBusy = k; packMsg[k] = 'Starting…'; await renderPicPacks();
+    picsBusy = k; packMsg[k] = 'Starting…';
+    if (p.extra && !S.extraPack) {
+      // The objects join the catalogue straight away; their pictures follow.
+      S.extraPack = true; save(); addExtras();
+      searchList = Sky.buildSearch(targets, SKYDATA.search); bestCache = null; dirty = true;
+    }
+    await renderPicPacks();
     const list = packUrls(p);
     let ok = 0, fail = 0;
     const c = 'caches' in window ? await caches.open('myskyview-img') : null;
@@ -2172,7 +2194,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.20 (4 Dec 2026: Small, Medium and Large picture downloads with sizes, and a green tick once saved)';
+  const APP_VERSION = '2.21 (4 Dec 2026: All you can eat download, about 2,000 more objects with their pictures)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

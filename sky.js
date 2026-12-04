@@ -1376,6 +1376,29 @@
     if (f.size && t.maj * 60 < f.size) return false;
     return true;
   }
+  // Wikipedia titles to try for a deep-sky object, best first. name: the shown name ("Flying Bat Nebula (Sh2-129)");
+  // t: its target, if any (label, other names, type). Wikipedia files many objects under their common name and keeps
+  // redirects for catalogue numbers in its own spelling ("Messier 31", "Caldwell 14", "Sh2-155", "Barnard 33").
+  // need: a word the article's short description must contain, so "Abell 39" can't land on a galaxy cluster of that number.
+  function wikiCandidates(name, t) {
+    const info = t ? CURATED_INFO[t.label || t.name] || [] : [];
+    const all = [name, t && t.label, ...((t && t.aka) || []), info[2] || ''].filter(Boolean).join(' | ');
+    const out = [], add = (x, need) => { if (x && !out.some((o) => o.title === x)) out.push({ title: x, need }); };
+    const common = String(name).replace(/\s*\([^)]*\)\s*$/, '').trim();
+    const isCat = new RegExp(`^${CAT}$`).test(common) || /^(Abell|Sh2-|LBN|LDN|PG|PKS|3C|4C|HE|HS|Mrk|PDS|PHL)\b/.test(common) || /\d{3}/.test(common);
+    let m;
+    if ((m = all.match(/\bM ?(\d+)\b/))) add('Messier ' + m[1]);
+    if (!isCat) add(common);
+    for (const x of all.matchAll(/\b(NGC|IC) ?(\d+)\b/g)) add(x[1] + ' ' + x[2]);
+    if ((m = all.match(/(?:^|[\s(|,])C ?(\d+)\b/))) add('Caldwell ' + m[1]);
+    if ((m = all.match(/\bSh2-(\d+)\b/))) { add('Sh2-' + m[1]); add('Sh 2-' + m[1]); add('Sharpless 2-' + m[1]); add('Sharpless ' + m[1]); }
+    if ((m = all.match(/(?:^|[\s(|,])B ?(\d+)\b/))) add('Barnard ' + m[1], 'nebula');
+    if ((m = all.match(/\bAbell (\d+)\b/))) add('Abell ' + m[1], t && t.type === 'planetary nebula' ? 'nebula' : null);
+    for (const x of all.matchAll(/\b(LBN|LDN|vdB) ?(\d+)\b/g)) add(x[1] + ' ' + x[2]);
+    if (t && t.quasar) add(t.label, null);
+    if (isCat) add(common);
+    return out;
+  }
   // The brightest quasars (rows of quasars.js) as targets: points, with a small picture around them.
   function quasarTargets(rows) {
     return (rows || []).map(([name, ra, dec, mag, z]) => ({ label: name, name: `${name} (quasar)`, ra, dec, maj: 0.004, min: 0.004, pa: 0,
@@ -1599,7 +1622,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, wikiCandidates, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
     weatherUrl, parseWeather, rateHour, rateNight,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf,
   };

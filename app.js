@@ -25,7 +25,7 @@
     add('scopeSat', $('scopeBar'), '<span id="scopeSat" style="flex-basis:100%;font-size:12px;color:#d0ffd8;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px"></span>', $('rotL'));
     const lg = $('logOpts'); add('hzOpts', lg && lg.parentNode, '<div id="hzOpts"></div>', lg && lg.nextSibling);
     if ($('hzOpts') && !$('hzOptsH')) { const h3 = document.createElement('h3'); h3.id = 'hzOptsH'; h3.textContent = 'Your horizon (Beta)'; $('hzOpts').before(h3); }
-    add('hzBar', document.body, '<div id="hzBar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-wrap:wrap;gap:6px"><span id="hzLbl"></span><button id="hzMark">Mark centre</button><button id="hzCamBtn">Camera</button><button id="hzSnap" hidden>Photo</button><button id="hzRetakeBtn" hidden>Retake last</button><button id="hzHelpBtn">Help</button><button id="hzTrace" hidden>Trace skyline</button><button id="hzImport">Import photo</button><input type="file" id="hzFile" accept="image/*" hidden><div id="hzAlignRow" hidden style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:8px"><span>Turn</span><button data-hza="-10">◂10°</button><button data-hza="-1">◂1°</button><button data-hza="1">1°▸</button><button data-hza="10">10°▸</button><span>Height</span><button data-hzv="1">▴</button><button data-hzv="-1">▾</button><span data-hzwide>Width</span><button data-hzw="-10" data-hzwide>−</button><button data-hzw="10" data-hzwide>+</button><button id="hzAlignOk">Done</button></div><button id="hzUndo">Undo</button><button id="hzClear">Clear</button><button id="hzCancel">Cancel</button><button id="hzDone">Save</button></div>', $('hint'));
+    add('hzBar', document.body, '<div id="hzBar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-wrap:wrap;gap:6px"><span id="hzLbl"></span><button id="hzMark">Mark centre</button><button id="hzCamBtn">Camera</button><button id="hzSnap" hidden>Photo</button><button id="hzRetakeBtn" hidden>Retake last</button><button id="hzHighBtn" hidden>High photo ▲</button><button id="hzHelpBtn">Help</button><button id="hzTrace" hidden>Trace skyline</button><button id="hzImport">Import photo</button><input type="file" id="hzFile" accept="image/*" hidden><div id="hzAlignRow" hidden style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:8px"><span>Turn</span><button data-hza="-10">◂10°</button><button data-hza="-1">◂1°</button><button data-hza="1">1°▸</button><button data-hza="10">10°▸</button><span>Height</span><button data-hzv="1">▴</button><button data-hzv="-1">▾</button><span data-hzwide>Width</span><button data-hzw="-10" data-hzwide>−</button><button data-hzw="10" data-hzwide>+</button><button id="hzAlignOk">Done</button></div><button id="hzUndo">Undo</button><button id="hzClear">Clear</button><button id="hzCancel">Cancel</button><button id="hzDone">Save</button></div>', $('hint'));
     add('hzCamRow', $('hzBar'), '<div id="hzCamRow" hidden style="flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:8px"><span>Camera field</span><input type="range" id="hzFov" min="35" max="85" step="0.5" style="flex:1"><span id="hzFovLbl"></span></div>', $('hzUndo'));
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
@@ -2162,15 +2162,16 @@
   function hzLabel() {
     const n = hzEdit.pts.length, hz = hzEdit.hz, ph = hzEdit.shots.length;
     $('hzTrace').hidden = !hzEdit.panoPx || !!hzCam || !!hzEdit.imp; $('hzImport').hidden = !!hzCam || !!hzEdit.imp;
-    $('hzRetakeBtn').hidden = !hzCam; $('hzHelpBtn').classList.toggle('on', !!hzEdit.help);
+    $('hzRetakeBtn').hidden = !hzCam; $('hzHighBtn').hidden = !hzCam; $('hzHelpBtn').classList.toggle('on', !!hzEdit.help);
     if (hzEdit.help) {
       $('hzLbl').innerHTML = `<b>How to take your horizon photos</b> (best in daylight)<br>
         1. Stand at the telescope and hold the phone upright at eye height. Keep it over the same spot all the way round.<br>
         2. Face north: the arrow and “Turn left / right” show the way. Hold still on the circle and photo 1 is taken by itself.<br>
         3. Turn right 30° to the next circle, hold still, and repeat for all 12. Keep the phone level: the prompt tells you to tilt up or down, or to turn it if it leans.<br>
-        4. The ring (top right) fills in green as each photo is taken; yellow is the next one, and the needle is where the phone points. Tap a green segment twice to retake that photo, or press <b>Retake last</b>.<br>
-        5. If the stars and lines slide against the camera picture as you turn, move <b>Camera field</b> until they stay put.<br>
-        6. When the ring is all green, tap <b>Camera</b> to stop, then <b>Trace skyline</b>, check it, and <b>Save</b>.<br>
+        4. Tall palms, trees or a roof cut off at the top of the photo? Face them and press <b>High photo ▲</b>: tilt up as told and one more photo is taken above the level one, shown as an outer segment on the ring. Then carry on round.<br>
+        5. The ring (top right) fills in green as each photo is taken; yellow is the next one, and the needle is where the phone points. Tap a green segment twice to retake that photo, or press <b>Retake last</b>.<br>
+        6. If the stars and lines slide against the camera picture as you turn, move <b>Camera field</b> until they stay put.<br>
+        7. When the ring is all green, tap <b>Camera</b> to stop, then <b>Trace skyline</b>, check it, and <b>Save</b>.<br>
         Tap <b>Help</b> again to close this.`;
       return;
     }
@@ -2289,12 +2290,13 @@
     const cam = { f: orientCam.f.slice(), r: orientCam.r.slice(), u: orientCam.u.slice() }, frame = { data, w, h, f: g.fv * sc, cam, at: Date.now() };
     // which of the twelve this photo is (the nearest circle within a third of the way to the next)
     let t = null;
-    if (hzCam.targets) for (const x of hzCam.targets) if (angDeg(cam.f, x.v) < 0.35 * hzCam.spacing && (!t || angDeg(cam.f, x.v) < angDeg(cam.f, t.v))) t = x;
+    for (const x of hzAllTargets()) if (angDeg(cam.f, x.v) < 0.35 * hzCam.spacing && (!t || angDeg(cam.f, x.v) < angDeg(cam.f, t.v))) t = x;
     if (t) { const redo = !!t.frame; t.frame = frame; t.done = true; if (redo) hzRebuild(); else hzAddFrame(frame); }
     else { hzCam.extra.push(frame); hzAddFrame(frame); }
     hzEdit.shots.push(cam.f);
     const T = hzCam.targets, k = T ? T.filter((x) => x.done).length : 0;
-    hzFlash(t ? (k === T.length ? 'All 12 photos taken ✓' : `Photo ${k} of ${T.length} ✓`) : 'Photo added ✓', true);
+    if (t && t.high && hzCam.focus === t) hzCam.focus = null;
+    hzFlash(t && t.high ? 'High photo ✓ Back to the level row' : t ? (k === T.length ? 'All 12 photos taken ✓' : `Photo ${k} of ${T.length} ✓`) : 'Photo added ✓', true);
     if (navigator.vibrate) navigator.vibrate(30);
     hzLabel(); dirty = true; return true;
   }
@@ -2306,8 +2308,9 @@
   // the panorama again from the photo it started from and this round's photos (after one is retaken or dropped)
   function hzRebuild() {
     hzEdit.pano = hzCam.base ? Sky.panoFromPixels(hzCam.base) : Sky.newPano();
-    for (const fr of hzCam.extra.concat((hzCam.targets || []).filter((t) => t.frame).map((t) => t.frame))) Sky.panoAdd(hzEdit.pano, fr);
-    hzEdit.panoPx = hzCam.base || hzCam.extra.length || (hzCam.targets || []).some((t) => t.frame) ? Sky.panoPixels(hzEdit.pano) : null;
+    const frames = hzCam.extra.concat(hzAllTargets().filter((t) => t.frame).map((t) => t.frame));
+    for (const fr of frames) Sky.panoAdd(hzEdit.pano, fr);
+    hzEdit.panoPx = hzCam.base || frames.length ? Sky.panoPixels(hzEdit.pano) : null;
     if (!hzEdit.panoPx) hzEdit.pano = null;
     hzEdit.panoNew = true; dirty = true;
   }
@@ -2315,7 +2318,8 @@
   function hzRetake(t) {
     if (!hzCam || !t) return;
     t.done = false; t.frame = null; hzCam.lastShot = performance.now(); hzRebuild();
-    hzFlash(`Retake: turn to the ${['north', 'NNE', 'ENE', 'east', 'ESE', 'SSE', 'south', 'SSW', 'WSW', 'west', 'WNW', 'NNW'][Math.round(t.az / 30) % 12]} circle`, true);
+    if (t.high) hzCam.focus = t;
+    hzFlash(`Retake: turn to the ${t.high ? 'high ' : ''}${['north', 'NNE', 'ENE', 'east', 'ESE', 'SSE', 'south', 'SSW', 'WSW', 'west', 'WNW', 'NNW'][Math.round(t.az / 30) % 12]} circle`, true);
     hzLabel();
   }
   // Guided photos: twelve shots, starting facing north and turning right 30° each time, with the phone level (camera on
@@ -2330,18 +2334,31 @@
     hzCam.spacing = 360 / n;
     return hzCam.targets;
   }
+  const hzAllTargets = () => (hzCam && hzCam.targets ? hzCam.targets.concat(hzCam.high || []) : []);
+  // High photo: for tall trees or roofs in the direction you face, one more photo tilted up above the level one
+  function hzHigh() {
+    if (!hzCam || !orientCam || !hzTargets()) return;
+    const g = hzCamGeom(), alt = Math.round(clamp(g.vfov * 0.6, 30, 50)), az = (Math.round(Sky.enuToAzAlt(orientCam.f).az / 30) % 12) * 30;
+    hzCam.high = hzCam.high || [];
+    let t = hzCam.high.find((x) => x.az === az);
+    if (!t) { t = { az, alt, v: Sky.azAltToEnu(az, alt), done: false, high: true }; hzCam.high.push(t); }
+    else if (t.done) { hzRetake(t); return; }
+    hzCam.focus = t; hzCam.lastShot = performance.now(); dirty = true;
+  }
   // What to do next: {t (target), text, ok (on the point, upright)}
   function hzGuide() {
     const T = hzTargets(); if (!T || !orientCam) return null;
     const cur = Sky.enuToAzAlt(orientCam.f), left = T.filter((t) => !t.done);
-    if (!left.length) return { t: null, text: `All ${T.length} photos taken ✓`, sub: 'Tap Camera to stop, then mark the skyline on the photo', ok: true };
+    if (!left.length && !(hzCam.focus && !hzCam.focus.done)) return { t: null, text: `All ${T.length} photos taken ✓`, sub: 'Tap Camera to stop, then mark the skyline on the photo', ok: true };
     const dAzOf = (t) => ((t.az - cur.az + 540) % 360) - 180;
-    // in order: north first, then 30° to the right each time
-    const t = left[0];
+    // in order: north first, then 30° to the right each time; a high photo you asked for comes first
+    const t = hzCam.focus && !hzCam.focus.done ? hzCam.focus : left[0];
     const roll = Math.atan2(orientCam.r[2], orientCam.u[2]) * R2D, dAz = dAzOf(t), dAlt = t.alt - cur.alt, done = T.length - left.length;
     let text;
     const dir = ['north', 'NNE', 'ENE', 'east', 'ESE', 'SSE', 'south', 'SSW', 'WSW', 'west', 'WNW', 'NNW'][Math.round(t.az / 30) % 12];
     if (cur.alt < -50 || cur.alt > 70) text = 'Hold the phone upright, camera facing the horizon';
+    else if (t.high && Math.abs(dAz) > 3) text = `High photo: turn ${dAz > 0 ? 'right' : 'left'} ${Math.round(Math.abs(dAz))}° to ${dir}`;
+    else if (t.high && Math.abs(dAlt) > 3) text = `High photo: tilt ${dAlt > 0 ? 'up' : 'down'} ${Math.round(Math.abs(dAlt))}°`;
     else if (Math.abs(dAz) > 3) text = done === 0 ? `Face north: turn ${dAz > 0 ? 'right' : 'left'} ${Math.round(Math.abs(dAz))}°` : `Turn ${dAz > 0 ? 'right' : 'left'} ${Math.round(Math.abs(dAz))}° to ${dir}`;
     else if (Math.abs(dAlt) > 3) text = `Keep it level: tilt ${dAlt > 0 ? 'up' : 'down'} ${Math.round(Math.abs(dAlt))}°`;
     else if (Math.abs(roll) > 3) text = `Keep it level: turn it ${roll > 0 ? 'clockwise' : 'anticlockwise'} ${Math.round(Math.abs(roll))}°`;
@@ -2363,13 +2380,17 @@
   function drawHzRing(T, gd) {
     const R = 36 * DPR, x = W - R - 14 * DPR, y = 205 * DPR, n = T.length, gap = 4;
     hzCam.ring = { x, y, R };
-    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(x, y, R + 10 * DPR, 0, 2 * Math.PI); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.arc(x, y, R + 14 * DPR, 0, 2 * Math.PI); ctx.fill();
     ctx.lineWidth = 9 * DPR; ctx.lineCap = 'butt';
     T.forEach((t, i) => {
       const a0 = (t.az - 180 / n + gap / 2 - 90) * D2R, a1 = (t.az + 180 / n - gap / 2 - 90) * D2R;
       ctx.strokeStyle = hzCam.retakeAsk && hzCam.retakeAsk.t === t ? '#ff9c8c' : t.done ? '#3ecf6a' : gd && gd.t === t ? '#ffcf6e' : 'rgba(200,205,220,0.35)';
       ctx.beginPath(); ctx.arc(x, y, R, a0, a1); ctx.stroke();
     });
+    for (const t of hzCam.high || []) {
+      ctx.lineWidth = 5 * DPR; ctx.strokeStyle = t.done ? '#3ecf6a' : gd && gd.t === t ? '#ffcf6e' : 'rgba(200,205,220,0.35)';
+      ctx.beginPath(); ctx.arc(x, y, R + 9 * DPR, (t.az - 180 / n + gap / 2 - 90) * D2R, (t.az + 180 / n - gap / 2 - 90) * D2R); ctx.stroke();
+    }
     if (orientCam) {
       const az = Sky.enuToAzAlt(orientCam.f).az, a = (az - 90) * D2R;
       ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5 * DPR; ctx.beginPath();
@@ -2383,8 +2404,9 @@
   }
   function drawHzGuide(P, cx, cy, fs) {
     const T = hzCam.targets; let gd = hzCam.guide; if (!T) return;
+    const TT = hzAllTargets();
     const k = scale(), rPx = Math.max(10 * DPR, 2 * Math.tan(2.5 * D2R / 2) * k);
-    for (const t of T) {
+    for (const t of TT) {
       const p = P(t.v); if (!p || p.z <= 0) continue;
       const next = gd && gd.t === t;
       ctx.lineWidth = (next ? 3 : 1.5) * DPR; ctx.strokeStyle = t.done ? 'rgba(120,230,140,0.9)' : next ? '#ffcf6e' : 'rgba(255,255,255,0.55)';
@@ -2409,7 +2431,7 @@
     const y = 120 * DPR, fl = hzCam.flash && performance.now() < hzCam.flash.until ? hzCam.flash : null;
     if (fl) gd = { text: fl.text, ok: fl.good, sub: fl.good ? 'The ring shows your progress' : 'Photo not kept' };
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.font = 'bold ' + fs(20); const tw = ctx.measureText(gd.text).width;
-    const sub = gd.sub || `Photo ${gd.done + 1} of ${gd.n} · keep the phone level, over the same spot`;
+    const sub = gd.sub || (gd.t && gd.t.high ? 'High photo for tall trees or roofs · keep the phone over the same spot' : `Photo ${gd.done + 1} of ${gd.n} · keep the phone level, over the same spot`);
     ctx.font = fs(13); const bw = Math.max(tw, ctx.measureText(sub).width);
     ctx.fillRect(cx - bw / 2 - 12 * DPR, y - 26 * DPR, bw + 24 * DPR, 56 * DPR);
     label(gd.text, cx, y, gd.ok ? '#8fe39a' : fl ? '#ff9c8c' : '#ffcf6e', 'bold ' + fs(20));
@@ -2457,9 +2479,10 @@
   $('hzSnap').onclick = () => hzSnap();
   $('hzRetakeBtn').onclick = () => {
     if (!hzCam || !hzCam.targets) return;
-    const last = hzCam.targets.filter((t) => t.frame).sort((a, b) => b.frame.at - a.frame.at)[0];
+    const last = hzAllTargets().filter((t) => t.frame).sort((a, b) => b.frame.at - a.frame.at)[0];
     if (last) hzRetake(last); else hzFlash('No photo to retake yet', false);
   };
+  $('hzHighBtn').onclick = () => hzHigh();
   $('hzHelpBtn').onclick = () => { if (hzEdit) { hzEdit.help = !hzEdit.help; hzLabel(); } };
   document.addEventListener('visibilitychange', () => { if (document.hidden) hzCamStop(); });
   $('hzMark').onclick = () => { if (!hzEdit || !lastView) return; const a = Sky.enuToAzAlt(lastView.cam.f); hzAdd(a.az, a.alt); };

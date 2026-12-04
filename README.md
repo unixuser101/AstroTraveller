@@ -103,6 +103,8 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **Tonight's best targets and the shooting plans** only count the time a target is clear of your horizon, so a target hidden by two palm trees in the south drops out or moves to a better time.
 - **Saved per place**: each horizon keeps the place where you made it and is used anywhere within 500 m of it, both for the live sky and for plans made for that place. Name, edit or delete them in Layers; one switch turns them all off.
 
+<p><img src="docs/readme/horizon-trace.jpg" width="200" alt="The skyline traced on a 360° photo of two palm trees"> <img src="docs/readme/horizon-sky.jpg" width="200" alt="The palms as the horizon on the night sky, hiding what is behind them"></p>
+
 ### Tap anything
 - **Planets**: a close-up drawn from real surface maps, at the right phase, tilt and orientation. Jupiter shows its four big moons and Saturn its rings and eight main moons where they are now; tap a moon for facts. Mars, Uranus and Neptune list their moons with links.
 - **The Moon**: a close-up from NASA's Lunar Reconnaissance Orbiter map, lit to match tonight's phase, with its distance and size.

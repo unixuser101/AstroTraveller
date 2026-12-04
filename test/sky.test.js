@@ -656,3 +656,47 @@ ok('horizon: simplify keeps the corners of a traced skyline', () => {
   near(S.distKm(51.5, 0, 51.5, 0.01), 0.69, 0.02, 'distance');
 });
 console.log('your own horizon: all ok');
+ok('horizon panorama: photos placed by the sensors land at the right azimuth and altitude', () => {
+  // a 200×150 photo looking south, 10° up, with a bright square in its centre (so at az 180, alt 10)
+  const fw = 200, fh = 150, data = new Uint8ClampedArray(fw * fh * 4);
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) { const o = (y * fw + x) * 4, c = Math.abs(x - 100) < 6 && Math.abs(y - 75) < 6 ? 250 : 20; data[o] = data[o + 1] = data[o + 2] = c; data[o + 3] = 255; }
+  const p = S.newPano(), f = 100 / Math.tan(25 * S.D2R); // 50° wide
+  assert(S.panoAdd(p, { data, w: fw, h: fh, f, cam: S.cameraLookAt(180, 10) }) > 1000, 'covers pixels');
+  const px = S.panoPixels(p), at = (az, alt) => px[S.panoAt(S.azAltToEnu(az, alt))];
+  assert(at(180, 10) > 200 && at(176, 10) < 40 && at(180, 15) < 40, 'bright square at S 10°');
+  assert(px[S.panoAt(S.azAltToEnu(0, 10)) + 3] === 0, 'north not covered');
+  assert(px[S.panoAt(S.azAltToEnu(160, 10)) + 3] === 255 && px[S.panoAt(S.azAltToEnu(150, 10)) + 3] === 0, 'about 50° wide');
+  // across north: a photo at az 0 fills both edges of the panorama
+  const q = S.newPano(); S.panoAdd(q, { data, w: fw, h: fh, f, cam: S.cameraLookAt(0, 0) });
+  const qp = S.panoPixels(q); assert(qp[S.panoAt(S.azAltToEnu(359, 0)) + 3] && qp[S.panoAt(S.azAltToEnu(1, 0)) + 3], 'wraps through north');
+});
+ok('horizon panorama: the skyline traced from a daylight photo finds the palms and the house', () => {
+  const P = S.PANO, px = new Uint8ClampedArray(P.w * P.h * 4), rows = P.h, dH = (P.top - P.bot) / P.h;
+  // blue sky getting paler down to the horizon; green ground below 0°; two palms in the south (up to 30° and 34°) and a roof at 12° in the north
+  const solidTo = (az) => (Math.abs(az - 170) < 4 ? 30 - 1.5 * Math.abs(az - 170) : Math.abs(az - 188) < 3 ? 34 : az > 330 || az < 25 ? 12 : 0.5);
+  for (let j = 0; j < rows; j++) for (let i = 0; i < P.w; i++) {
+    const alt = P.top - (j + 0.5) * dH, az = (i + 0.5) * 360 / P.w, o = (j * P.w + i) * 4, n = (i * 7 + j * 13) % 9;
+    if (alt < solidTo(az)) { px[o] = 40 + n; px[o + 1] = 60 + n; px[o + 2] = 35; } else { const p = Math.max(0, 1 - alt / 60); px[o] = 90 + 110 * p + n; px[o + 1] = 150 + 70 * p + n; px[o + 2] = 235; }
+    px[o + 3] = 255;
+  }
+  const pts = S.traceSkyline(px), hz = S.makeHorizon(pts);
+  assert(pts.length > 6 && pts.length < 60, 'a handful of corners: ' + pts.length);
+  near(hz.altAt(170), 30, 1, 'palm 1'); near(hz.altAt(188), 34, 1, 'palm 2'); near(hz.altAt(0), 12, 1, 'roof'); near(hz.altAt(90), 0.5, 1, 'open east');
+});
+ok('horizon panorama: importing a photo sphere (with its compass heading) or a partial panorama', () => {
+  const gp = S.parseGPano('<x GPano:FullPanoWidthPixels="8000" GPano:FullPanoHeightPixels="4000" GPano:CroppedAreaLeftPixels="0" GPano:CroppedAreaTopPixels="1000" GPano:PoseHeadingDegrees="90.0"/>');
+  assert(gp && gp.fullW === 8000 && gp.top === 1000 && gp.heading === 90, 'GPano tags');
+  // an 800×200 crop of a photo sphere, with a red column at the image centre (which faces east, heading 90)
+  const w = 800, h = 200, data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = (y * w + x) * 4; data[o] = Math.abs(x - 400) < 3 ? 255 : 0; data[o + 3] = 255; }
+  const m = S.panoImportMap(w, h, { fullW: 800, fullH: 400, top: 100, left: 0, heading: 90 });
+  near(m.altTop, 45, 1e-9, 'top of the crop'); assert(m.sphere && m.heading, 'sphere');
+  const px = S.panoFromImage({ data, w, h }, m), at = (az, alt) => S.panoAt(S.azAltToEnu(az, alt));
+  assert(px[at(90, 10)] === 255 && px[at(100, 10)] === 0 && px[at(90, 10) + 3] === 255, 'centre faces east');
+  assert(px[at(90, 50) + 3] === 0, 'above the crop is empty');
+  // a partial panorama spanning 120°, north in its middle
+  const pm = S.panoImportMap(1200, 300, null, 120);
+  assert(!pm.sphere && Math.abs(pm.altTop - 15) < 1e-9, 'level, 15° above and below');
+  const pp = S.panoFromImage({ data: new Uint8ClampedArray(1200 * 300 * 4).fill(255), w: 1200, h: 300 }, pm);
+  assert(pp[at(0, 0) + 3] && pp[at(55, 0) + 3] && !pp[at(65, 0) + 3] && !pp[at(0, 20) + 3], 'covers 120° by 30°');
+});

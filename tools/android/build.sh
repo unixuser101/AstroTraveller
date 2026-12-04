@@ -15,9 +15,9 @@ rm -rf android
 npx cap add android
 npx cap sync android
 
-# 3. Location permission (GPS), keep the screen on, app icon
+# 3. Location permission (GPS), camera (horizon photos), keep the screen on, app icon
 man=android/app/src/main/AndroidManifest.xml
-perl -0pi -e 's#(<manifest[^>]*>)#$1\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />#' "$man"
+perl -0pi -e 's#(<manifest[^>]*>)#$1\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-feature android:name="android.hardware.location.gps" android:required="false" />\n    <uses-feature android:name="android.hardware.sensor.compass" android:required="false" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' "$man"
 perl -0pi -e 's#android:name=".MainActivity"#android:name=".MainActivity"\n            android:screenOrientation="portrait"#' "$man"
 res=android/app/src/main/res
 # plain black launch screen instead of the Capacitor logo

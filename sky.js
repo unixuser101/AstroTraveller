@@ -1045,6 +1045,140 @@
     }
     return pts.filter((_, i) => keep[i]);
   }
+  // ---------- horizon panorama (2.35) ----------
+  // An equirectangular picture of the skyline round the observing spot, made from phone photos placed by the compass and
+  // tilt sensors: azimuth 0..360° left to right, altitude PANO.top down to PANO.bot, 0.2° a pixel.
+  const PANO = { w: 1800, h: 450, top: 60, bot: -30 };
+  const newPano = () => ({ w: PANO.w, h: PANO.h, top: PANO.top, bot: PANO.bot, sum: new Float32Array(PANO.w * PANO.h * 4) });
+  // Blend one photo into the panorama. fr: {data (RGBA), w, h, f (focal length in the photo's pixels), cam {f, r, u} (ENU)}.
+  // Pixels near a photo's centre count most, so overlaps fade into each other.
+  function panoAdd(p, fr) {
+    const { w, h, sum } = p, dH = (p.top - p.bot) / h, hw = fr.w / 2, hh = fr.h / 2, d = fr.data, cam = fr.cam;
+    const rho = Math.atan(Math.hypot(hw, hh) / fr.f), c = enuToAzAlt(cam.f), sc = Math.sin(c.alt * D2R), cc = Math.cos(c.alt * D2R);
+    let n = 0;
+    for (let j = 0; j < h; j++) {
+      const alt = (p.top - (j + 0.5) * dH) * D2R, sa = Math.sin(alt), ca = Math.cos(alt);
+      if (Math.abs(alt - c.alt * D2R) > rho) continue;
+      const cosD = (Math.cos(rho) - sa * sc) / Math.max(1e-9, ca * cc), span = cosD <= -1 ? 180 : Math.acos(Math.min(1, cosD)) * R2D + 0.5;
+      const k0 = Math.floor((c.az - span) / 360 * w), k1 = Math.ceil((c.az + span) / 360 * w);
+      for (let k = k0; k <= Math.min(k1, k0 + w - 1); k++) {
+        const i = ((k % w) + w) % w, az = (i + 0.5) / w * 2 * Math.PI;
+        const v0 = ca * Math.sin(az), v1 = ca * Math.cos(az);
+        const z = v0 * cam.f[0] + v1 * cam.f[1] + sa * cam.f[2]; if (z <= 0) continue;
+        const px = hw + fr.f * (v0 * cam.r[0] + v1 * cam.r[1] + sa * cam.r[2]) / z - 0.5;
+        const py = hh - fr.f * (v0 * cam.u[0] + v1 * cam.u[1] + sa * cam.u[2]) / z - 0.5;
+        if (px < 0 || py < 0 || px >= fr.w - 1 || py >= fr.h - 1) continue;
+        const ex = 1 - Math.abs(px + 0.5 - hw) / hw, ey = 1 - Math.abs(py + 0.5 - hh) / hh, wt = (ex * ey) ** 2 + 1e-4;
+        const x0 = px | 0, y0 = py | 0, tx = px - x0, ty = py - y0, o = (j * w + i) * 4;
+        const a = (y0 * fr.w + x0) * 4, b = a + 4, cI = a + fr.w * 4, dI = cI + 4;
+        const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+        for (let ch = 0; ch < 3; ch++) sum[o + ch] += wt * (d[a + ch] * w00 + d[b + ch] * w10 + d[cI + ch] * w01 + d[dI + ch] * w11);
+        sum[o + 3] += wt; n++;
+      }
+    }
+    return n;
+  }
+  // The panorama as RGBA pixels (transparent where no photo covers it).
+  function panoPixels(p, out) {
+    out = out || new Uint8ClampedArray(p.w * p.h * 4);
+    for (let o = 0; o < out.length; o += 4) {
+      const wt = p.sum[o + 3];
+      if (wt > 0) { out[o] = p.sum[o] / wt; out[o + 1] = p.sum[o + 1] / wt; out[o + 2] = p.sum[o + 2] / wt; out[o + 3] = 255; } else out[o + 3] = 0;
+    }
+    return out;
+  }
+  // Start a panorama from saved pixels (each counts as one photo's worth), so new photos blend into it.
+  function panoFromPixels(px) {
+    const p = newPano();
+    for (let o = 0; o < px.length; o += 4) if (px[o + 3] > 127) { p.sum[o] = px[o]; p.sum[o + 1] = px[o + 1]; p.sum[o + 2] = px[o + 2]; p.sum[o + 3] = 1; }
+    return p;
+  }
+  // A panorama you already have, laid onto the horizon panorama. src: {data (RGBA), w, h}. m: {az0 (azimuth of the
+  // picture's left edge), degX, degY (degrees per pixel across and down), altTop (altitude of its top row)}.
+  function panoFromImage(src, m) {
+    const out = new Uint8ClampedArray(PANO.w * PANO.h * 4), dH = (PANO.top - PANO.bot) / PANO.h, spanX = src.w * m.degX;
+    for (let j = 0; j < PANO.h; j++) {
+      const y = Math.floor((m.altTop - (PANO.top - (j + 0.5) * dH)) / m.degY);
+      if (y < 0 || y >= src.h) continue;
+      for (let i = 0; i < PANO.w; i++) {
+        const dx = wrap360((i + 0.5) * 360 / PANO.w - m.az0); if (dx >= spanX) continue;
+        const x = Math.min(src.w - 1, Math.floor(dx / m.degX)), si = (y * src.w + x) * 4, o = (j * PANO.w + i) * 4;
+        if (src.data[si + 3] < 128) continue;
+        out[o] = src.data[si]; out[o + 1] = src.data[si + 1]; out[o + 2] = src.data[si + 2]; out[o + 3] = 255;
+      }
+    }
+    return out;
+  }
+  // How a panorama picture maps onto the sky. A 360° photo sphere (twice as wide as tall, or with Google's GPano
+  // tags) covers everything; another picture is taken as a level panorama whose width spans spanDeg. Photo sphere tags
+  // give its compass heading and any cropping; otherwise north is put at the centre, to be turned by hand.
+  function panoImportMap(w, h, gp, spanDeg) {
+    gp = gp || {};
+    const sphere = gp.fullW > 0 || Math.abs(w / h - 2) < 0.03;
+    if (sphere) {
+      const fullW = gp.fullW || w, fullH = gp.fullH || h, deg = 360 / fullW;
+      return { sphere: true, az0: wrap360((gp.heading || 0) - fullW / 2 * deg + (gp.left || 0) * deg), degX: deg, degY: 180 / fullH,
+        altTop: 90 - (gp.top || 0) * 180 / fullH, heading: isFinite(gp.heading) };
+    }
+    const deg = (spanDeg || 180) / w;
+    return { sphere: false, az0: wrap360(-w / 2 * deg), degX: deg, degY: deg, altTop: h / 2 * deg, heading: false };
+  }
+  // Google photo sphere (GPano) tags from a JPEG's XMP text, if any.
+  function parseGPano(text) {
+    const g = (k) => { const m = new RegExp('GPano:' + k + '(?:="|>)\\s*(-?[\\d.]+)').exec(text); return m ? +m[1] : undefined; };
+    const fullW = g('FullPanoWidthPixels'); if (!fullW) return null;
+    return { fullW, fullH: g('FullPanoHeightPixels'), left: g('CroppedAreaLeftPixels') || 0, top: g('CroppedAreaTopPixels') || 0, heading: g('PoseHeadingDegrees') };
+  }
+  // Panorama pixel offset (RGBA) for an ENU direction, or -1 outside it.
+  function panoAt(v) {
+    const alt = Math.asin(clamp(v[2], -1, 1)) * R2D;
+    if (alt >= PANO.top || alt <= PANO.bot) return -1;
+    const j = ((PANO.top - alt) / (PANO.top - PANO.bot) * PANO.h) | 0, i = ((wrap360(Math.atan2(v[0], v[1]) * R2D) / 360 * PANO.w) | 0) % PANO.w;
+    return (j * PANO.w + i) * 4;
+  }
+
+  // The skyline traced from a daylight panorama: in each column, from the top down, the first place where the sky (bright,
+  // and the colour of the sky at the top of the photos) gives way to something solid for at least a degree. Returns [az, alt] points,
+  // thinned to the corners, for makeHorizon. Columns with no photo are skipped (straight lines bridge them).
+  function traceSkyline(px, tolDeg = 0.35) {
+    const { w, h, top, bot } = PANO, dH = (top - bot) / h, lum = (o) => 0.3 * px[o] + 0.55 * px[o + 1] + 0.15 * px[o + 2];
+    // the sky's colour: the brighter half of the top few degrees of each column the photos cover
+    const hi = [], band = Math.round(4 / dH);
+    for (let i = 0; i < w; i += 2) {
+      let j = 0; while (j < h && !px[(j * w + i) * 4 + 3]) j++;
+      for (let k = j; k < Math.min(h, j + band); k++) hi.push((k * w + i) * 4);
+    }
+    if (hi.length < 200) return [];
+    hi.sort((a, b) => lum(b) - lum(a));
+    const ref = [0, 0, 0], half = hi.slice(0, Math.ceil(hi.length / 2));
+    for (const o of half) for (let c = 0; c < 3; c++) ref[c] += px[o + c] / half.length;
+    const refL = 0.3 * ref[0] + 0.55 * ref[1] + 0.15 * ref[2];
+    const sky = (o) => {
+      const L = lum(o); if (L < 0.55 * refL) return false;
+      const d = Math.hypot(px[o] - ref[0], px[o + 1] - ref[1], px[o + 2] - ref[2]);
+      // close to the sky's colour, or brighter and no yellower (the sky gets paler towards the horizon)
+      return d < 0.22 * refL + 18 || (L >= 0.9 * refL && px[o + 2] >= 0.8 * px[o]);
+    };
+    const run = Math.max(3, Math.round(1 / dH)), alt = new Float32Array(w).fill(NaN);
+    for (let i = 0; i < w; i++) {
+      let solid = 0, first = -1, seen = false;
+      for (let j = 0; j < h; j++) {
+        const o = (j * w + i) * 4; if (!px[o + 3]) { if (seen) break; continue; }
+        if (!seen) { seen = true; if (!sky(o)) { first = j; break; } } // something solid right at the top of the photo
+        if (sky(o)) solid = 0; else if (++solid >= run) { first = j - run + 1; break; }
+      }
+      if (first >= 0) alt[i] = top - first * dH;
+    }
+    // smooth single-column noise with a median of 5
+    const out = [];
+    for (let i = 0; i < w; i++) {
+      if (isNaN(alt[i])) continue;
+      const win = []; for (let k = -2; k <= 2; k++) { const a = alt[(i + k + w) % w]; if (!isNaN(a)) win.push(a); }
+      win.sort((a, b) => a - b);
+      out.push([(i + 0.5) * 360 / w, Math.max(-5, win[win.length >> 1])]);
+    }
+    return simplifyHorizon(out, tolDeg);
+  }
   // Distance in km between two places (haversine).
   function distKm(lat1, lon1, lat2, lon2) {
     const a = Math.sin((lat2 - lat1) * D2R / 2) ** 2 + Math.cos(lat1 * D2R) * Math.cos(lat2 * D2R) * Math.sin((lon2 - lon1) * D2R / 2) ** 2;
@@ -1702,7 +1836,7 @@
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
     BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, wikiCandidates, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
-    weatherUrl, parseWeather, rateHour, rateNight, makeHorizon, simplifyHorizon, distKm, HZ_N, HZ_STEP,
+    weatherUrl, parseWeather, rateHour, rateNight, makeHorizon, simplifyHorizon, distKm, HZ_N, HZ_STEP, PANO, newPano, panoAdd, panoPixels, panoFromPixels, panoAt, traceSkyline, panoFromImage, panoImportMap, parseGPano,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf, asteroidElements, hgMag, asteroidView, asteroidDesig,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

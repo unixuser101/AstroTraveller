@@ -459,4 +459,21 @@ ok('All you can eat pack: about 2,000 new objects, no duplicates, pictures, sear
   const plan = S.planTrip(all, nights, { minAlt: 20, bortle: 2, frame: { w: 2.1, h: 1.2 }, scopeId: 'dwarfmini' });
   assert(plan.length === 2 && Date.now() - t0 < 20000, 'plans still work with every object (' + (Date.now() - t0) + ' ms)');
 });
+ok('Layers target filter: catalogue, kind, brightness and size', () => {
+  const EXTRA = require(path.join(__dirname, '..', 'extra.js'));
+  const T = S.allTargets(DATA.messier, DATA.catalog), X = S.extraTargets(EXTRA, T), all = T.concat(X);
+  const g = (re) => S.targetGroups(all.find((t) => re.test(t.label)));
+  assert.deepStrictEqual(g(/^Sh2-129/), { cat: 'sh2', kind: 'nebula' });
+  assert.deepStrictEqual(g(/^B 72/), { cat: 'b', kind: 'dark' });
+  assert.deepStrictEqual(g(/^Abell 21/), { cat: 'abell', kind: 'planetary' });
+  assert.strictEqual(S.targetGroups(T[0]).cat, 'core'); assert.strictEqual(S.targetGroups(T[0]).kind, 'galaxy');
+  const on = { cat: { core: true, ngc: true, sh2: true, b: true, abell: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 };
+  assert.strictEqual(all.filter((t) => S.targetShown(t, on)).length, all.length, 'everything on by default');
+  const coreOnly = Object.assign({}, on, { cat: { core: true, ngc: false, sh2: false, b: false, abell: false } });
+  assert.strictEqual(all.filter((t) => S.targetShown(t, coreOnly)).length, T.length, 'only the built-in targets');
+  const noGal = Object.assign({}, on, { kind: Object.assign({}, on.kind, { galaxy: false }) });
+  assert(all.filter((t) => S.targetShown(t, noGal)).every((t) => !/galax/.test(t.type)), 'galaxies hidden');
+  const big = Object.assign({}, on, { size: 10, mag: 10 });
+  assert(all.filter((t) => S.targetShown(t, big)).every((t) => t.maj * 60 >= 10 && !(t.mag > 10)), 'size and brightness limits');
+});
 console.log(`\n${n} tests passed`);

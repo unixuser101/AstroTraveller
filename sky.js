@@ -1351,6 +1351,28 @@
     return { fov, survey: survey === 'p' ? 'Pan-STARRS' : 'Digitized Sky Survey',
       url: `https://alasky.cds.unistra.fr/hips-image-services/hips2fits?hips=${SURVEYS[survey]}&width=${px}&height=${px}&projection=TAN&fov=${fov.toFixed(2)}&ra=${t.ra}&dec=${t.dec}&format=jpg` };
   }
+  // Which on/off groups in Layers a target belongs to: its catalogue and its kind of object.
+  // cat: 'core' (built-in targets: Messier, Caldwell, the best NGC/IC and the big favourites), or for the All you can eat
+  // pack 'ngc' (more NGC/IC objects), 'sh2' (Sharpless), 'b' (Barnard), 'abell' (Abell planetary nebulae).
+  // kind: 'galaxy', 'cluster', 'nebula', 'planetary' or 'dark'.
+  function targetGroups(t) {
+    const label = t.label || t.name || '', type = t.type || '';
+    const cat = !t.extra ? 'core' : /^Sh2-/.test(label) ? 'sh2' : /^B \d/.test(label) ? 'b' : /^Abell /.test(label) ? 'abell' : 'ngc';
+    const kind = /galax/.test(type) ? 'galaxy' : /planetary/.test(type) ? 'planetary' : /dark/.test(type) ? 'dark'
+      : /cluster with/.test(type) ? 'nebula' : /cluster|star cloud|star field/.test(type) ? 'cluster' : 'nebula';
+    return { cat, kind };
+  }
+  // Whether a target passes the Layers filters f = {cat: {core, ngc, ...}, kind: {galaxy, ...}, mag (faintest, or 0 = any),
+  // size (smallest, arcmin, or 0 = any)}. Objects with no known magnitude (most nebulae and dark clouds) pass the magnitude limit.
+  function targetShown(t, f) {
+    if (!f) return true;
+    const g = t._grp || (t._grp = targetGroups(t));
+    if (f.cat && f.cat[g.cat] === false) return false;
+    if (f.kind && f.kind[g.kind] === false) return false;
+    if (f.mag && t.mag !== null && t.mag !== undefined && t.mag > f.mag) return false;
+    if (f.size && t.maj * 60 < f.size) return false;
+    return true;
+  }
   // The All you can eat pack's objects (rows of extra.js) as targets, leaving out any the list already has by name.
   function extraTargets(rows, have) {
     const ids = new Set((have || []).flatMap((t) => catIds(t.label || t.name)));
@@ -1562,7 +1584,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
     weatherUrl, parseWeather, rateHour, rateNight,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf,
   };

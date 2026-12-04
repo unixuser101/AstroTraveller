@@ -28,10 +28,14 @@
     bortleManual: false, bortleValue: 3, locManual: false, mLat: null, mLon: null, corr: 0, lastFix: null,
     scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz', mosaic: false, mosaicMax: 'auto', startAsk: true, plan: null, rigs: [],
     coords: { j2000: true, jnow: false, altaz: true, gal: false, ecl: false, fmt: 'sex' },
+    // Which imaging targets are drawn on the sky (Layers › Which targets on the sky)
+    tfilt: { cat: { core: true, ngc: true, sh2: true, b: true, abell: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
   S.layers = Object.assign({}, DEFAULTS.layers, S.layers);
   S.coords = Object.assign({}, DEFAULTS.coords, S.coords);
+  S.tfilt = Object.assign({}, DEFAULTS.tfilt, S.tfilt);
+  S.tfilt.cat = Object.assign({}, DEFAULTS.tfilt.cat, S.tfilt.cat); S.tfilt.kind = Object.assign({}, DEFAULTS.tfilt.kind, S.tfilt.kind);
   function safeParse(t) { try { return JSON.parse(t) || {}; } catch (e) { return {}; } }
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
   if (S.layers && S.layers.comets === undefined) S.layers.comets = true; // layer added in 2.12
@@ -603,6 +607,7 @@
   function drawTargets(P, onScreen, enu, k, fs) {
     const showPics = S.layers.pictures && S.fov <= 40;
     for (const t of targets) {
+      if (!Sky.targetShown(t, S.tfilt) && !(selected && selected.name === t.name)) continue;
       const v = enu(t.v); if (v[2] < 0.02) continue;
       const p = P(v); const rpx = t.maj / 2 * D2R * k; if (!onScreen(p, rpx + 20)) continue;
       const ax = localAxes(t.v, P); if (!ax) continue;
@@ -1383,6 +1388,24 @@
     el.checked = !!S.layers[el.dataset.layer];
     el.onchange = () => { S.layers[el.dataset.layer] = el.checked; save(); renderStatus(); dirty = true; };
   });
+  // Which imaging targets are drawn: by catalogue, by kind, and by brightness and size. Search, Tonight and plans still use them all.
+  const TCATS = [['core', 'Built-in targets (Messier, Caldwell, best NGC/IC)'], ['ngc', 'More NGC/IC objects'], ['sh2', 'Sharpless nebulae'], ['b', 'Barnard dark nebulae'], ['abell', 'Abell planetary nebulae']];
+  const TKINDS = [['galaxy', 'Galaxies'], ['cluster', 'Star clusters'], ['nebula', 'Nebulae'], ['planetary', 'Planetary nebulae'], ['dark', 'Dark nebulae']];
+  function renderTargetFilter() {
+    const f = S.tfilt, nExtra = targets.length - baseTargets.length;
+    const box = (grp, k, t) => `<label><input type="checkbox" data-tf="${grp}" data-k="${k}"${f[grp][k] !== false ? ' checked' : ''}> ${t}</label>`;
+    const shown = targets.filter((t) => Sky.targetShown(t, f)).length;
+    $('tfilt').innerHTML = `<p class="small">Catalogues${nExtra ? '' : ' (the last four come with the All you can eat download)'}</p>
+      <div class="toggles">${TCATS.map(([k, t]) => box('cat', k, t)).join('')}</div>
+      <p class="small">Kinds of object</p><div class="toggles">${TKINDS.map(([k, t]) => box('kind', k, t)).join('')}</div>
+      <div class="row"><span>Hide fainter than</span><select id="tfMag" style="width:auto">${[[0, 'Show all'], [8, 'mag 8'], [9, 'mag 9'], [10, 'mag 10'], [11, 'mag 11'], [12, 'mag 12']].map(([v, t]) => `<option value="${v}"${+f.mag === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="row"><span>Hide smaller than</span><select id="tfSize" style="width:auto">${[[0, 'Show all'], [2, '2′'], [5, '5′'], [10, '10′'], [20, '20′'], [60, '1°']].map(([v, t]) => `<option value="${v}"${+f.size === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+      <p class="small">Showing <b>${shown.toLocaleString('en')}</b> of ${targets.length.toLocaleString('en')} targets on the sky. Search, Tonight and the shooting plans still use them all. Nebulae and dark clouds with no known brightness are kept by the brightness limit.</p>`;
+    $('tfilt').querySelectorAll('[data-tf]').forEach((el) => { el.onchange = () => { f[el.dataset.tf][el.dataset.k] = el.checked; save(); dirty = true; renderTargetFilter(); }; });
+    $('tfMag').onchange = () => { f.mag = +$('tfMag').value; save(); dirty = true; renderTargetFilter(); };
+    $('tfSize').onchange = () => { f.size = +$('tfSize').value; save(); dirty = true; renderTargetFilter(); };
+  }
+  renderTargetFilter();
   $('limitStars').checked = !!S.limitStars;
   $('limitStars').onchange = () => { S.limitStars = $('limitStars').checked; save(); dirty = true; };
 
@@ -2160,7 +2183,7 @@
     if (p.extra && !S.extraPack) {
       // The objects join the catalogue straight away; their pictures follow.
       S.extraPack = true; save(); addExtras();
-      searchList = Sky.buildSearch(targets, SKYDATA.search); bestCache = null; dirty = true;
+      searchList = Sky.buildSearch(targets, SKYDATA.search); bestCache = null; dirty = true; renderTargetFilter();
     }
     await renderPicPacks();
     const list = packUrls(p);
@@ -2196,7 +2219,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.22 (4 Dec 2026: All you can eat pictures as sharp as the Large pack, 1024 px)';
+  const APP_VERSION = '2.23 (4 Dec 2026: choose which targets show on the sky, by catalogue, kind, brightness and size)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

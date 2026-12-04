@@ -592,3 +592,16 @@ ok('meteor rates: Geminids active at their peak, radiant drifts, rate falls with
   assert(Met.SHOWERS.find((s) => s.code === 'ETA').wiki === 'Eta Aquariids' && Met.SHOWERS.find((s) => s.code === 'NTA').wiki === 'Taurids', 'Wikipedia titles');
 });
 console.log('meteors: all ok');
+
+// ---------- double and variable stars (stars2.json) ----------
+ok('double and variable star catalogue: showpieces and well-known variables are there with sane values', () => {
+  const j = JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'stars2.json'), 'utf8'));
+  const d = Object.fromEntries(j.doubles.map((r) => [r[0], r])), v = Object.fromEntries(j.vars.map((r) => [r[0], r]));
+  for (const n of ['Albireo', 'Mizar', 'Castor', 'Almach', 'Double Double']) assert(d[n] && d[n][6] === 0, 'showpiece ' + n);
+  near(d.Albireo[1], 292.68, 0.05, 'Albireo RA'); near(d.Albireo[4], 34.6, 0.5, 'Albireo separation');
+  assert(j.doubles.length > 1000 && j.doubles.every((r) => r[4] >= 1 && r[3] <= 7.5), 'doubles');
+  near(v.Algol[6], 2.867, 0.001, 'Algol period'); assert(v.Mira && v.Mira[5] === 'M' && v.Mira[4] - v.Mira[3] > 5, 'Mira range');
+  assert(j.vars.length > 300 && j.vars.every((r) => r[3] <= 8.5 && r[4] > r[3]), 'variables');
+  assert(new Set(j.doubles.map((r) => r[0])).size > j.doubles.length * 0.9, 'labels mostly unique');
+});
+console.log('doubles and variables: all ok');

@@ -274,7 +274,7 @@
           const m = fineM(t), lk = look(s, m);
           if (prev && lk && lk.lit && prev.lk.lit && (lk.alt > 0 || prev.lk.alt > 0)) {
             const r = arcDist(prev.lk.dir, lk.dir, target);
-            if (r.d <= radius && (!best || r.d < best.sep)) best = { sat: s, ms: prev.m.ms + r.f * (m.ms - prev.m.ms), sep: r.d, alt: lk.alt, mag: magnitude(o.std, lk, m) };
+            if (r.d <= radius && (!best || r.d < best.sep)) best = { sat: s, ms: prev.m.ms + r.f * (m.ms - prev.m.ms), sep: r.d, alt: lk.alt, mag: magnitude(s.std !== undefined ? s.std : o.std, lk, m) };
           }
           prev = lk ? { lk, m } : null;
         }
@@ -292,7 +292,10 @@
     return n;
   }
 
-  const api = { fromTle, parseTleText, fromRow, toRow, sgp4, posAt, gmst, observer, sunDir, sunlit, moment, look, magnitude, passes, arcDist, crossings, litCount, RE };
+  // Standard magnitudes where known (ISS, Tiangong, Hubble, Fermi); the crewed stations kept from CelesTrak's "stations" list.
+  const STD = { 25544: -1.8, 48274: -0.8, 20580: 2.2, 33053: 4.0 };
+  const STATIONS = new Set([25544, 48274]);
+  const api = { STD, STATIONS, fromTle, parseTleText, fromRow, toRow, sgp4, posAt, gmst, observer, sunDir, sunlit, moment, look, magnitude, passes, arcDist, crossings, litCount, RE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sat = api;
 })(typeof window !== 'undefined' ? window : globalThis);

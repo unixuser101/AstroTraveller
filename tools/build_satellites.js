@@ -9,9 +9,8 @@ const Sat = require(path.join(__dirname, '..', 'sat.js'));
 const [kind, ...files] = process.argv.slice(2);
 if (!/^(bright|starlink)$/.test(kind || '') || !files.length) { console.error('usage: build_satellites.js bright|starlink file.tle…'); process.exit(1); }
 // Standard magnitudes (at 1000 km, half lit) where known; others get 4 (bright list) or 5 (Starlink) in the app.
-const STD = { 25544: -1.8, 48274: -0.8, 20580: 2.2, 37820: 1.0 };
 // From the stations list, keep the crewed stations only (the rest are small craft and debris).
-const STATIONS = new Set([25544, 48274]);
+const { STD, STATIONS } = Sat;
 const seen = new Set(), list = [];
 for (const f of files) {
   const st = /station/i.test(path.basename(f));

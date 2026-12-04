@@ -529,3 +529,43 @@ ok('Wikipedia: likely article titles for every catalogue', () => {
   assert(all.every((t) => S.wikiCandidates(t.name, t).length), 'every target has a title to try');
 });
 console.log(`\n${n} tests passed`);
+
+// ---------- satellites (sat.js) ----------
+const Sat = require(path.join(__dirname, '..', 'sat.js'));
+ok('SGP4 matches the Vallado (2006) reference vectors', () => {
+  const s = Sat.fromTle('', '1 00005U 58002B   00179.78495062  .00000023  00000-0  28098-4 0  4753', '2 00005  34.2682 348.7242 1859667 331.7664  19.3264 10.82419157413667');
+  const ref = { 0: [7022.46529266, -1400.08296755, 0.03995155], 360: [-7154.03120202, -3783.17682504, -3536.19412294], 720: [-7134.59340119, 6531.68641334, 3260.27186483] };
+  for (const t of Object.keys(ref)) Sat.sgp4(s, +t).forEach((x, i) => near(x, ref[t][i], 1e-3, `00005 t=${t} [${i}]`));
+  const b = Sat.fromTle('', '1 06251U 62025E   06176.82412014  .00008885  00000-0  12808-3 0  3985', '2 06251  58.0579  54.0425 0030035 139.1568 221.1854 15.56387291  6774');
+  Sat.sgp4(b, 0).forEach((x, i) => near(x, [3988.31022699, 5498.96657235, 0.90055879][i], 1e-3, `06251 [${i}]`));
+});
+ok('compact rows round-trip; deep-space orbits are skipped', () => {
+  const s = Sat.fromTle('ISS (ZARYA)', '1 25544U 98067A   26338.50000000  .00016717  00000-0  30230-3 0  9990', '2 25544  51.6400 120.0000 0003000  90.0000 270.0000 15.50000000400000');
+  const r = Sat.fromRow(Sat.toRow(s));
+  assert(r.ok && r.id === 25544 && r.name === 'ISS (ZARYA)');
+  const t = s.epoch + 3600e3; Sat.posAt(s, t).forEach((x, i) => near(x, Sat.posAt(r, t)[i], 0.5, 'row ' + i));
+  const geo = Sat.fromTle('', '1 99999U 00000A   26338.50000000  .00000000  00000-0  00000-0 0  9990', '2 99999   0.0100  80.0000 0001000  90.0000 270.0000  1.00270000    10');
+  assert(!geo.ok, 'geostationary should be skipped');
+});
+ok('sidereal time and Sun direction agree with Astronomy Engine', () => {
+  const t = Date.parse('2026-12-15T22:00:00Z');
+  near(Sat.gmst(t) * 12 / Math.PI, Astronomy.SiderealTime(new Date(t)), 0.001, 'GMST hours');
+  const sd = Sat.sunDir(t), eq = Astronomy.Equator('Sun', new Date(t), new Astronomy.Observer(0, 0, 0), true, false);
+  near(angSep(sd, S.raDecToVec(eq.ra * 15, eq.dec)), 0, 0.05, 'Sun direction');
+});
+ok('a satellite straight overhead is seen at the zenith, and passes and frame crossings line up', () => {
+  const s = Sat.fromTle('ISS', '1 25544U 98067A   26338.50000000  .00016717  00000-0  30230-3 0  9990', '2 25544  51.6400 120.0000 0003000  90.0000 270.0000 15.50000000400000');
+  const t = s.epoch + 8 * 3600e3, p = Sat.posAt(s, t), g = Sat.gmst(t);
+  const x = p[0] * Math.cos(g) + p[1] * Math.sin(g), y = -p[0] * Math.sin(g) + p[1] * Math.cos(g), r = Math.hypot(p[0], p[1], p[2]);
+  const lat = Math.atan(Math.tan(Math.asin(p[2] / r)) / (1 - 0.00669438)) * S.R2D, lon = Math.atan2(y, x) * S.R2D;
+  const lk = Sat.look(s, Sat.moment(Sat.observer(lat, lon, 0), t));
+  assert(lk.alt > 89.5, 'overhead alt ' + lk.alt); near(lk.range, r - 6371, 25, 'range = height');
+  // a crossing found for the sky direction where it is in 5 minutes, from a place 1000 km away
+  const obs = Sat.observer(lat + 9, lon, 0), t2 = t + 300e3, m2 = Sat.moment(obs, t2), l2 = Sat.look(s, m2);
+  assert(l2.alt > 4 && l2.lit, 'test setup: up and sunlit');
+  const c = Sat.crossings([s], obs, l2.dir, t, t + 900e3, 1);
+  assert(c.length === 1, 'one crossing'); near(c[0].ms, t2, 2000, 'crossing time'); assert(c[0].sep < 0.1, 'sep ' + c[0].sep);
+  assert(!Sat.crossings([s], obs, l2.dir, t + 600e3, t + 900e3, 1).length, 'none after it has passed');
+  assert(Sat.arcDist([1, 0, 0], [0, 1, 0], S.norm([1, 1, 0.02])).d < 1.2, 'arc distance');
+});
+console.log(`satellites: all ok`);

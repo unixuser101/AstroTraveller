@@ -92,7 +92,9 @@
     const db = await picDb();
     return new Promise((res, rej) => { const tx = db.transaction('pics', mode), st = tx.objectStore('pics'), out = fn(st); tx.oncomplete = () => res(out && out.result); tx.onerror = () => rej(tx.error); });
   }
-  const picUrl = (t) => ownPics.get(t.name) || Sky.targetImage(t, S.picPx || 512).url;
+  // Picture size: the All you can eat objects always come at 1024 px; the built-in targets at 512 px, or 1024 once the Large pack is saved.
+  const picPx = (t) => (t.extra ? 1024 : S.picPx || 512);
+  const picUrl = (t) => ownPics.get(t.name) || Sky.targetImage(t, picPx(t)).url;
   // Thumbnail <img>; long-press it to use your own photo. size in CSS px.
   const thumbHtml = (t, size) => (t && targetByName.has(t.name) ? `<img class="thumb${ownPics.has(t.name) ? ' own' : ''}" data-pic="${esc(t.name)}" src="${esc(picUrl(t))}" width="${size}" height="${size}" alt="" loading="lazy" draggable="false" onerror="this.classList.add('noimg')">` : '');
   function refreshThumbs(name) {
@@ -605,7 +607,7 @@
       const p = P(v); const rpx = t.maj / 2 * D2R * k; if (!onScreen(p, rpx + 20)) continue;
       const ax = localAxes(t.v, P); if (!ax) continue;
       if (showPics) {
-        const ti = Sky.targetImage(t, S.picPx || 512), im = picture(ti.url);
+        const ti = Sky.targetImage(t, picPx(t)), im = picture(ti.url);
         if (im) {
           // Image: north up, east left, ti.fov degrees across. Map pixel (u, v) -> screen.
           const s = ti.fov / im.naturalWidth;
@@ -2121,8 +2123,8 @@
   // OpenNGC, every Sharpless HII region, Barnard dark nebula and Abell planetary nebula), with a picture of each.
   const extraList = () => (targets.length > baseTargets.length ? targets.slice(baseTargets.length)
     : Sky.extraTargets(typeof SKYEXTRA === 'undefined' ? [] : SKYEXTRA, baseTargets).filter((t) => !targetByName.has(t.name)));
-  PACKS.all = { label: 'All you can eat', what: '', px: 512, extra: true, list: extraList() };
-  PACKS.all.what = `adds ${PACKS.all.list.length.toLocaleString('en')} more objects to the catalogue, with their pictures: brighter NGC/IC galaxies, clusters and nebulae, every Sharpless nebula, Barnard dark nebula and Abell planetary nebula`;
+  PACKS.all = { label: 'All you can eat', what: '', px: 1024, extra: true, list: extraList() };
+  PACKS.all.what = `adds ${PACKS.all.list.length.toLocaleString('en')} more objects to the catalogue, with sharp 1024 px pictures like the Large pack: brighter NGC/IC galaxies, clusters and nebulae, every Sharpless nebula, Barnard dark nebula and Abell planetary nebula`;
   // Typical size of one picture, until this phone has measured real ones (kept in localStorage).
   const PIC_KB = { 512: 45, 1024: 150 };
   const picKb = (px) => { const m = picMeas(px); return m.n >= 20 ? m.bytes / m.n / 1024 : PIC_KB[px]; };
@@ -2179,7 +2181,7 @@
       if (el) el.textContent = packMsg[k];
     }
     if (meas.n) localStorage.setItem('msv-picsize-' + p.px, JSON.stringify(meas));
-    if (p.px > (S.picPx || 512) && !fail) { S.picPx = p.px; save(); refreshThumbs(); dirty = true; }
+    if (!p.extra && p.px > (S.picPx || 512) && !fail) { S.picPx = p.px; save(); refreshThumbs(); dirty = true; }
     picsBusy = null;
     packMsg[k] = fail ? `Saved ${ok} of ${list.length}, ${fail} failed (are you online?). Tap Download rest to try again.` : '';
     await renderPicPacks();
@@ -2194,7 +2196,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.21 (4 Dec 2026: All you can eat download, about 2,000 more objects with their pictures)';
+  const APP_VERSION = '2.22 (4 Dec 2026: All you can eat pictures as sharp as the Large pack, 1024 px)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

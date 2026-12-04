@@ -14,6 +14,10 @@
     if ($('satOpts') && !$('satOptsH')) { const h3 = document.createElement('h3'); h3.id = 'satOptsH'; h3.textContent = 'Satellites'; $('satOpts').before(h3); }
     const so = $('satOpts'); add('evOpts', so && so.parentNode, '<div id="evOpts"></div>', so && so.nextSibling);
     if ($('evOpts') && !$('evOptsH')) { const h3 = document.createElement('h3'); h3.id = 'evOptsH'; h3.textContent = 'Eclipses and occultations'; $('evOpts').before(h3); }
+    add('scopeCoordsBtn', $('scopeBar'), '<button id="scopeCoordsBtn" title="Coordinates for your mount or plate solver">Mount</button>', $('scopeZoom'));
+    add('mountSheet', document.body, '<section class="sheet" id="mountSheet" aria-label="Mount and plate solving"><h2>Mount and plate solving <button class="close" data-close>Done</button></h2><div id="mountBody"></div></section>', $('startChoice'));
+    const eo = $('evOpts'); add('mountOpts', eo && eo.parentNode, '<div id="mountOpts"></div>', eo && eo.nextSibling);
+    if ($('mountOpts') && !$('mountOptsH')) { const h3 = document.createElement('h3'); h3.id = 'mountOptsH'; h3.textContent = 'Mount and plate solving'; $('mountOpts').before(h3); }
     add('scopeSat', $('scopeBar'), '<span id="scopeSat" style="flex-basis:100%;font-size:12px;color:#d0ffd8;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px"></span>', $('rotL'));
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
@@ -36,6 +40,7 @@
     // Satellites (2.28): Starlink drawn on the sky, the trail warning for the telescope frame, passes in Tonight and plans
     sat: { starlink: false, warn: true, passes: true },
     events: true, // eclipses and occultations in Tonight and the plans (2.31)
+    mount: true, // the Mount / plate solve button in info boxes and on the telescope bar (2.32)
     // Which imaging targets are drawn on the sky (Layers › Which targets on the sky)
     tfilt: { qmag: 0, amag: 12, dmag: 5, dsep: 0, vmag: 6, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true, ast: true, dwarf: true, neo: true, dbl: true, vars: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
   };
@@ -1257,6 +1262,7 @@
     $('scopeLbl').textContent = `${scopeTitle(sc)} ${d.w.toFixed(1)}°×${d.h.toFixed(1)}°` + (S.frameLock ? ` on ${S.frameLock.name}` : '') +
       (S.scopeRot ? ` · rot ${S.scopeRot > 0 ? '+' : ''}${S.scopeRot}°` : '') + (S.scopeMount === 'eq' ? ' · EQ' : '');
     $('scopeFree').hidden = !S.frameLock;
+    if ($('scopeCoordsBtn')) $('scopeCoordsBtn').hidden = !S.mount;
     $('scopeBest').hidden = $('scopeMos').hidden = !lockedObject();
     $('scopeMos').classList.toggle('on', !!S.mosaic);
     $('scopeCoord').textContent = frameCoordText();
@@ -1551,7 +1557,7 @@
   applyClean();
 
   // sheets
-  const sheets = ['layersSheet', 'infoSheet', 'bortleSheet', 'findSheet', 'planSheet'];
+  const sheets = ['layersSheet', 'infoSheet', 'bortleSheet', 'findSheet', 'planSheet', 'mountSheet'].filter((id) => $(id));
   function openSheet(id) { sheets.forEach((s) => $(s).classList.toggle('open', s === id)); }
   document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => openSheet(null); });
   $('layersBtn').onclick = () => openSheet('layersSheet');
@@ -2024,6 +2030,14 @@
     }; });
   }
   renderSatOpts();
+  // Mount and plate solving (Layers)
+  (function renderMountOpts() {
+    const el = $('mountOpts'); if (!el) return;
+    el.innerHTML = `<div class="row"><span>“Mount / plate solve” buttons</span><input type="checkbox" id="mountOn"${S.mount ? ' checked' : ''}></div>
+      <p class="small">Adds a button to every info box, and <b>Mount</b> to the telescope bar, with the target's (or the frame centre's) J2000 and JNow coordinates to copy into ASIAIR, N.I.N.A., Ekos or SkySafari, the frame rotation, every mosaic panel's centre, a CSV download and a link to share.</p>`;
+    $('mountOn').onchange = () => { S.mount = $('mountOn').checked; save(); renderScopeBar(); };
+  })();
+  if ($('scopeCoordsBtn')) $('scopeCoordsBtn').onclick = () => { if (!lastFrameCentre || !M) return; openMount(S.frameLock ? S.frameLock.name : 'Frame centre', Sky.mulMtV(M, lastFrameCentre), true); };
   // Eclipses and occultations (Layers)
   (function renderEvOpts() {
     const el = $('evOpts'); if (!el) return;
@@ -2699,7 +2713,8 @@
       txt += `<br><a class="extLink" href="https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=${id}" target="_blank" rel="noopener">JPL Small-Body Database</a> <a class="extLink" href="https://minorplanetcenter.net/db_search/show_object?object_id=${id}" target="_blank" rel="noopener">Minor Planet Center</a><span id="astWiki"></span>`;
     }
     if (planView && planReturn) txt += `<br><button id="hintPlan" style="margin-top:8px;padding:6px 14px">◂ Back to plan</button>`;
-    txt += `<br>` + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + (best.kind === 'comet' && best.comet ? `<button id="jplBtn" style="margin-top:8px;padding:6px 14px">NASA JPL</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
+    const mountable = S.mount && M && !['sat', 'meteor', 'con', 'pole'].includes(best.kind);
+    txt += `<br>` + (mountable ? `<button id="mountBtn" style="margin-top:8px;padding:6px 14px">Mount / plate solve</button> ` : '') + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + (best.kind === 'comet' && best.comet ? `<button id="jplBtn" style="margin-top:8px;padding:6px 14px">NASA JPL</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
     popupOpen = true; $('hint').style.top = low ? '66%' : ''; $('hint').innerHTML = txt; $('hint').style.display = 'block';
     fitHint();
     if (pp && $('planetCv')) {
@@ -2744,6 +2759,7 @@
     }
     if ($('wikiBtn')) $('wikiBtn').onclick = () => openWiki(wq, best.name, best.kind === 'dso' || best.kind === 'search' ? Sky.wikiCandidates(best.name, tgt || (best.t && best.t)) : null);
     if ($('hintPlan')) $('hintPlan').onclick = backToPlan;
+    if ($('mountBtn')) $('mountBtn').onclick = () => { closePopup(); openMount(best.name, Sky.mulMtV(M, best.v), false); };
     if ($('jplBtn')) $('jplBtn').onclick = () => window.open('https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=' + encodeURIComponent(best.comet.desig), '_blank', 'noopener');
     if ($('atBtn')) $('atBtn').onclick = () => {
       const obj = { name: best.name, v: Sky.mulMtV(M, best.v), maj: best.maj, min: best.min, pa: best.pa, type: best.type };
@@ -2765,6 +2781,79 @@
       S.corr = clamp(Math.round(((S.corr || 0) + dAz) * 2) / 2, -30, 30); $('corr').value = S.corr; $('corrLbl').textContent = S.corr + '°'; save();
       orientCam = null; closePopup();
     };
+  }
+
+
+  // ---------- mount and plate solving: coordinates to copy, a share link, the frame centre and mosaic panels as CSV ----------
+  // Pointing an ASIAIR, NINA, Ekos or SkySafari setup at a target: they all take J2000 (or JNow) RA/Dec typed or pasted in.
+  const hms = (deg) => { let t = Math.round((((deg % 360) + 360) % 360) / 15 * 36000) / 10; const h = Math.floor(t / 3600) % 24; t -= Math.floor(t / 3600) * 3600; const m = Math.floor(t / 60); return `${String(h).padStart(2, '0')}h${String(m).padStart(2, '0')}m${(t - m * 60).toFixed(1).padStart(4, '0')}s`; };
+  const dms = (deg) => { const sg = deg < 0 ? '-' : '+'; let t = Math.round(Math.abs(deg) * 3600); const d = Math.floor(t / 3600); t -= d * 3600; const m = Math.floor(t / 60); return `${sg}${String(d).padStart(2, '0')}°${String(m).padStart(2, '0')}'${String(t - m * 60).padStart(2, '0')}"`; };
+  const radec = (q) => { const c = Sky.coordSystems(q, now()); return { j: c.j2000, n: c.jnow || c.j2000 }; };
+  // Position angle (degrees east of north) of the frame's "up" at its centre t (ENU), as NINA's framing calls rotation
+  function framePA(t) {
+    if (!M) return 0;
+    const q = Sky.mulMtV(M, t), nDir = Sky.norm([-q[0] * q[2], -q[1] * q[2], 1 - q[2] * q[2]]), eDir = Sky.norm(Sky.cross([0, 0, 1], q));
+    const up = Sky.frameBasis(t, frameUp(), S.scopeRot).up, N = Sky.mulMV(M, nDir), E = Sky.mulMV(M, eDir);
+    return wrap360(Math.atan2(Sky.dot(up, E), Sky.dot(up, N)) * R2D);
+  }
+  function copyText(txt, btn) {
+    const done = () => { if (btn) { const o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(() => { btn.textContent = o; }, 1500); } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, () => prompt('Copy:', txt));
+    else prompt('Copy:', txt);
+  }
+  function download(name, text) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  // The panel: name and J2000 vector of a target (q), or the telescope frame (with its rotation and mosaic panels)
+  function openMount(name, q, frame) {
+    const el = $('mountBody'); if (!el || !q) return;
+    const c = radec(q), shareUrl = LIVE + '#t=' + c.j.ra.toFixed(5) + ',' + c.j.dec.toFixed(5) + ',' + encodeURIComponent(name);
+    const rows = [
+      ['J2000 (ASIAIR, NINA, Ekos, SkySafari)', `${hms(c.j.ra)} ${dms(c.j.dec)}`],
+      ['J2000, decimal degrees', `${c.j.ra.toFixed(5)} ${c.j.dec >= 0 ? '+' : ''}${c.j.dec.toFixed(5)}`],
+      ['JNow (of date)', `${hms(c.n.ra)} ${dms(c.n.dec)}`],
+    ];
+    let panels = [];
+    const sc = frame && currentScope();
+    if (sc && lastFrameCentre) {
+      const pa = framePA(lastFrameCentre), d = scopeDims(sc);
+      rows.push(['Frame rotation (position angle of its top, east of north)', `${pa.toFixed(1)}°`]);
+      const plan = S.mosaic ? currentPlan(sc, lastFrameCentre) : null;
+      if (plan && plan.nx * plan.ny > 1) {
+        const basis = Sky.frameBasis(lastFrameCentre, frameUp(), S.scopeRot), sx = d.w * (1 - OVERLAP), sy = d.h * (1 - OVERLAP);
+        for (let j = 0; j < plan.ny; j++) for (let i = 0; i < plan.nx; i++) {
+          const cc = radec(Sky.mulMtV(M, Sky.offsetCentre(lastFrameCentre, basis, (i - (plan.nx - 1) / 2) * sx, ((plan.ny - 1) / 2 - j) * sy)));
+          panels.push({ n: panels.length + 1, row: j + 1, col: i + 1, c: cc.j });
+        }
+      }
+    }
+    el.innerHTML = `<p><b>${esc(name)}</b></p>` + rows.map(([k, v], i) => `<div class="row"><span><span class="small">${k}</span><br><b style="font-variant-numeric:tabular-nums">${v}</b></span><button data-copy="${i}" style="padding:6px 12px">Copy</button></div>`).join('') +
+      (panels.length ? `<p class="small">Mosaic: ${panels.length} panels, ${Math.round(OVERLAP * 100)}% overlap.</p><table class="plan"><tr><th>Panel</th><th>RA (J2000)</th><th>Dec</th></tr>${panels.map((p) => `<tr><td>${p.n} (r${p.row} c${p.col})</td><td>${hms(p.c.ra)}</td><td>${dms(p.c.dec)}</td></tr>`).join('')}</table>` : '') +
+      `<button id="mShare" style="width:100%;padding:10px;margin:6px 0">Share a link to this target</button>` +
+      `<button id="mCsv" style="width:100%;padding:10px;margin:0 0 6px">Download as CSV${panels.length ? ' (all panels)' : ''}</button>` +
+      `<p class="small">In <b>ASIAIR</b>: Preview or Autorun › Go To › enter the J2000 RA and Dec, then use Plate Solve to centre. In <b>N.I.N.A.</b>: Framing Assistant › paste the coordinates and set the rotation; the CSV loads into the Advanced Sequencer's target import. In <b>Ekos</b> and <b>SkySafari</b>: search or type the coordinates. Smart telescopes (Seestar, DWARF) take the target by name in their own apps. Coordinates are J2000 unless marked JNow; most mounts and plate solvers want J2000.</p>`;
+    el.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = () => copyText(rows[+b.dataset.copy][1], b); });
+    $('mShare').onclick = () => {
+      const text = `${name}: ${rows[0][1]} (J2000)`;
+      if (navigator.share) navigator.share({ title: name, text, url: shareUrl }).catch(() => {}); else copyText(`${text} ${shareUrl}`, $('mShare'));
+    };
+    $('mCsv').onclick = () => {
+      const fn = (name.replace(/[^\w-]+/g, '_') || 'target') + '.csv', q2 = (s) => `"${String(s).replace(/"/g, '""')}"`;
+      const pa = sc && lastFrameCentre ? framePA(lastFrameCentre).toFixed(1) : '';
+      const lines = ['Name,RA (J2000),Dec (J2000),RA deg,Dec deg,Rotation deg'].concat(
+        (panels.length ? panels.map((p) => ({ nm: `${name} panel ${p.n}`, c: p.c })) : [{ nm: name, c: c.j }]).map((x) => [q2(x.nm), hms(x.c.ra), q2(dms(x.c.dec)), x.c.ra.toFixed(5), x.c.dec.toFixed(5), pa].join(',')));
+      download(fn, lines.join('\r\n') + '\r\n');
+    };
+    openSheet('mountSheet');
+  }
+  // A shared link (…#t=RA,Dec,name) opens the app on that target
+  function openSharedTarget() {
+    const m = location.hash.match(/^#t=(-?[\d.]+),(-?[\d.]+),?(.*)$/); if (!m || !M) return;
+    const name = decodeURIComponent(m[3] || '') || 'Shared target';
+    history.replaceState(null, '', location.pathname + location.search);
+    const known = targetByName.get(name);
+    goTo(known ? { name, v: known.v || Sky.raDecToVec(+m[1], +m[2]), maj: known.maj, min: known.min, pa: known.pa, type: known.type } : { name, v: Sky.raDecToVec(+m[1], +m[2]) }, { kind: 'search', target: !!known });
   }
 
   // hint box hides when a sheet opens; tap outside hides
@@ -2973,7 +3062,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.31 (4 Dec 2026: eclipses and occultations of planets and bright stars by the Moon)';
+  const APP_VERSION = '2.32 (4 Dec 2026: mount and plate-solve coordinates, frame rotation, mosaic panels as CSV and share links)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {
@@ -3001,6 +3090,9 @@
 
   // ---------- go ----------
   applyNight(); setView(S.view); recompute(true); keepAwake();
+  // a shared target link (#t=…): open it once the sky is ready
+  if (/^#t=/.test(location.hash)) { const tryOpen = (n) => { if (M) openSharedTarget(); else if (n > 0) setTimeout(() => tryOpen(n - 1), 1000); }; setTimeout(() => tryOpen(20), 800); }
+  addEventListener('hashchange', () => { if (/^#t=/.test(location.hash)) openSharedTarget(); });
   if (!loc() && !('geolocation' in navigator)) geoErr = 'not supported';
   requestAnimationFrame(loop);
   setInterval(() => { if (S.view !== 'follow') dirty = true; renderStatus(); }, 30000);

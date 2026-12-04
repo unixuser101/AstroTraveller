@@ -2,7 +2,7 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.35** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.36** (December 2026).
 
 **At a glance**
 - Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
@@ -17,12 +17,13 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 - Survey picture of every target, downloadable in packs for offline use, or your own photos instead
 - Plan ahead: any place and dates, cloud forecast per night, shooting plans, trips imported from a calendar file
 - Session log of what you shot, where and with which rig, with integration totals per target
-- Your own horizon: a guided 360° photo round your telescope spot becomes the horizon on the sky, and the trees, roofs and hills you mark on it are left out of rise and set times, Tonight and the plans
+- Your own horizon (Beta): a 360° panorama or a guided 360° photo round your telescope spot becomes the horizon on the sky, and the trees, roofs and hills you mark on it are left out of rise and set times, Tonight and the plans
 
 ## What's new
 
 | Version | What changed |
 |---|---|
+| 2.36 | Your horizon is marked **Beta** in Layers while it is being built, with **Import a 360° panorama** as the main way to start |
 | 2.35 | 360° horizon photos, or **Import photo** for a panorama or photo sphere you already have (lined up by its compass tag, or by turning and raising it by hand): in the horizon editor, **Camera** shows the phone camera behind the sky and guides you round the spot (turn left or right, tilt up or down, straighten the phone), taking a photo by itself at each aiming circle. The photos are placed by the compass and tilt sensors and blended into a 360° picture, shown as your horizon on the sky (darkened at night), and **Trace skyline** finds the skyline on it for you, to touch up by hand |
 | 2.34 | Your own horizon: mark the trees, roofs and hills around your observing spot on the sky (or aim the phone at them in Follow mode). What is behind them is hidden, rise and set times become when a target clears them, and Tonight's best targets and the shooting plans only count time when a target is clear. Saved per place and used within 500 m |
 | 2.33 | Session log: note what you shot, when, where and with which telescope, filter, exposures and gain, see total integration per target across nights, and export as CSV or a backup file |
@@ -94,7 +95,9 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 
 <p><img src="docs/readme/meteor-radiant.jpg" width="200" alt="Geminids radiant on its peak night, with the expected hourly rate"> <img src="docs/readme/satellite-iss.jpg" width="200" alt="The ISS on the sky with its next visible passes"> <img src="docs/readme/double-star.jpg" width="200" alt="Albireo, a double star, with its separation and colours"> <img src="docs/readme/starlink-warning.jpg" width="200" alt="A Starlink trail warning under the telescope frame"></p>
 
-### Your horizon
+### Your horizon (Beta)
+Still being built and may change. In Layers › Your horizon (Beta), **Import a 360° panorama** is the quickest start: pick a panorama or photo sphere taken from your observing spot, line it up, then **Trace skyline**.
+
 - **Mark your skyline**: in Layers › Your horizon, **Mark my horizon here on the sky** opens an editor on the sky. Tap the top and corners of each tree, roof or hill, and where each starts and ends; tap a mark to remove it. In Follow mode, aim the circle at the real skyline and press **Mark centre**. Marks are joined with straight lines all the way round; anywhere without marks stays at 0°. **Undo**, **Clear** and **Save**.
 - **360° photo with guidance**: **Camera** in the editor switches to Follow mode with the phone camera behind the sky, and puts a ring of aiming circles all round the horizon. A big prompt says what to do next ("Turn right 40°", "Tilt up 6°", "Straighten the phone: turn it clockwise 5°", "Hold still…") and an arrow points to the next circle; hold still on it and the photo is taken by itself (or press **Photo**). Stand at the telescope and keep the phone upright at eye height over the same spot. Each photo is placed by the compass and tilt sensors and blended into a 360° panorama, which shows behind the sky straight away. If the drawing slides against the camera picture as you turn, adjust **Camera field** until it stays put. Taking more photos later adds to the panorama; **remove** in Layers deletes it.
 - **Import a panorama you already have**: **Import photo** in the editor takes a picture from the phone's panorama mode, a Google Camera photo sphere or a 360° camera. Photo spheres cover the whole horizon, and those with a compass direction (GPano tags) are lined up by themselves; other panoramas are laid level, 180° wide to start with. Turn the picture (◂10° ◂1° 1°▸ 10°▸) until something you know the direction of sits in its true direction, move it up or down until the far horizon sits on the 0° line, and adjust Width for a partial panorama, then tap Done.

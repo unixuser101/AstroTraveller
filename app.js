@@ -1558,6 +1558,12 @@
     const search = 'https://en.m.wikipedia.org/w/index.php?search=' + encodeURIComponent(q) + '&title=Special:Search&go=Go';
     if (!cands || !cands.length || navigator.onLine === false) { show(search); return; }
     $('wikiFrame').src = 'about:blank';
+    const t = await wikiFind(cands);
+    show(t ? 'https://en.m.wikipedia.org/wiki/' + encodeURIComponent(t.replace(/ /g, '_')) : search);
+  }
+  // The first of the candidate titles that has a real Wikipedia article (null if none, offline or slow).
+  async function wikiFind(cands) {
+    if (!cands || !cands.length || navigator.onLine === false) return null;
     try {
       const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 5000);
       const api = 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&redirects=1&prop=description%7Cpageprops&ppprop=disambiguation&titles=' +
@@ -1569,10 +1575,10 @@
         const p = pages.get(hop(qy.redirects, hop(qy.normalized, c.title)));
         if (!p || p.missing || p.invalid || (p.pageprops && 'disambiguation' in p.pageprops)) continue;
         if (c.need && !new RegExp(c.need, 'i').test((p.description || '') + ' ' + p.title)) continue;
-        show('https://en.m.wikipedia.org/wiki/' + encodeURIComponent(p.title.replace(/ /g, '_'))); return;
+        return p.title;
       }
-    } catch (e) { /* offline or slow: search instead */ }
-    show(search);
+    } catch (e) { /* offline or slow */ }
+    return null;
   }
   $('wikiClose').onclick = () => { $('wikiPanel').hidden = true; $('wikiFrame').src = 'about:blank'; };
 
@@ -1996,7 +2002,14 @@
     if (vis) txt += `<br>${vis.text}` + (vis.at ? `<br><button id="atBtn" style="margin-top:6px">Show the sky at ${fmtT(vis.at)}</button>` : '');
     if (currentScope() && best.kind !== 'star' && best.kind !== 'con') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
-    const wq = wikiQuery(best);
+    // Quasars: SIMBAD and NED (searched at its position) have the real data; Wikipedia only if it has an article.
+    const qso = tgt && tgt.quasar ? tgt : null;
+    const wq = qso ? null : wikiQuery(best);
+    if (qso) {
+      const simbad = `https://simbad.cds.unistra.fr/simbad/sim-coo?Coord=${qso.ra}+${qso.dec >= 0 ? '%2B' : ''}${qso.dec}&CooFrame=ICRS&CooEpoch=2000&CooEqui=2000&Radius=10&Radius.unit=arcsec`;
+      const ned = `https://ned.ipac.caltech.edu/conesearch?search_type=Near%20Position%20Search&in_csys=Equatorial&in_equinox=J2000&coordinates=${qso.ra}d%20${qso.dec}d&radius=0.17`;
+      txt += `<br><a class="extLink" href="${simbad}" target="_blank" rel="noopener">SIMBAD</a> <a class="extLink" href="${ned}" target="_blank" rel="noopener">NED</a><span id="qsoWiki"></span>`;
+    }
     if (planView && planReturn) txt += `<br><button id="hintPlan" style="margin-top:8px;padding:6px 14px">◂ Back to plan</button>`;
     txt += `<br>` + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + (best.kind === 'comet' && best.comet ? `<button id="jplBtn" style="margin-top:8px;padding:6px 14px">NASA JPL</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
     popupOpen = true; $('hint').style.top = low ? '66%' : ''; $('hint').innerHTML = txt; $('hint').style.display = 'block';
@@ -2020,6 +2033,15 @@
       document.querySelectorAll('#hint .moonChip').forEach((b) => { b.onclick = () => { document.querySelectorAll('#hint .moonChip').forEach((x) => x.classList.toggle('on', x === b)); showMoonInfo(b.dataset.m, pp.v.name, ''); }; });
     }
     $('hintClose').onclick = () => { closePopup(); selected = null; dirty = true; };
+    if (qso && navigator.onLine !== false) {
+      const cands = Sky.wikiCandidates(best.name, qso);
+      wikiFind(cands).then((title) => {
+        const el = $('qsoWiki'); if (!title || !el) return;
+        el.innerHTML = ' <button id="qsoWikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button>';
+        $('qsoWikiBtn').onclick = () => openWiki(title, best.name, [{ title }]);
+        fitHint();
+      });
+    }
     if ($('wikiBtn')) $('wikiBtn').onclick = () => openWiki(wq, best.name, best.kind === 'dso' || best.kind === 'search' ? Sky.wikiCandidates(best.name, tgt || (best.t && best.t)) : null);
     if ($('hintPlan')) $('hintPlan').onclick = backToPlan;
     if ($('jplBtn')) $('jplBtn').onclick = () => window.open('https://ssd.jpl.nasa.gov/tools/sbdb_lookup.html#/?sstr=' + encodeURIComponent(best.comet.desig), '_blank', 'noopener');
@@ -2251,7 +2273,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.25 (4 Dec 2026: Wikipedia opens the object\'s own article for Sharpless, Barnard, Abell, quasars and more)';
+  const APP_VERSION = '2.26 (4 Dec 2026: quasars link to SIMBAD and NED, and to Wikipedia only when it has an article)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

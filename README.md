@@ -46,7 +46,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **−1h / +1h** to look ahead or back.
 - **Layers** turn each kind of object on or off. Your choices are remembered.
 - **Which targets on the sky** (in Layers): switch imaging targets on or off by catalogue (built-in targets, more NGC/IC, Sharpless, Barnard, Abell) and by kind (galaxies, star clusters, nebulae, planetary nebulae, dark nebulae), and hide those fainter or smaller than a limit. It shows how many are left on the sky. Search, Tonight and the shooting plans still use every target.
-- **Quasars**: the 258 brightest quasars (to magnitude 16, led by 3C 273) are drawn in pink, with their own switch and brightness limit in Layers. Tap one for its redshift and how many billion years its light has travelled. They are not put into Tonight or the shooting plans.
+- **Quasars**: the 258 brightest quasars (to magnitude 16, led by 3C 273) are drawn in pink, with their own switch and brightness limit in Layers. Tap one for its redshift and how many billion years its light has travelled. Its info box links to SIMBAD and NED (searched at its position), plus Wikipedia when it has an article. They are not put into Tonight or the shooting plans.
 
 ### Tap anything
 - **Planets**: a close-up drawn from real surface maps, at the right phase, tilt and orientation. Jupiter shows its four big moons and Saturn its rings and eight main moons where they are now; tap a moon for facts. Mars, Uranus and Neptune list their moons with links.

@@ -45,6 +45,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **Top bar**: where you are and the date and time. **⌂ Home** returns to here and now from a planned night or a shifted time. **Red** switches on night-vision mode and **Hide** clears the screen so it is all sky.
 - **−1h / +1h** to look ahead or back.
 - **Layers** turn each kind of object on or off. Your choices are remembered.
+- **Which targets on the sky** (in Layers): switch imaging targets on or off by catalogue (built-in targets, more NGC/IC, Sharpless, Barnard, Abell) and by kind (galaxies, star clusters, nebulae, planetary nebulae, dark nebulae), and hide those fainter or smaller than a limit. It shows how many are left on the sky. Search, Tonight and the shooting plans still use every target.
 
 ### Tap anything
 - **Planets**: a close-up drawn from real surface maps, at the right phase, tilt and orientation. Jupiter shows its four big moons and Saturn its rings and eight main moons where they are now; tap a moon for facts. Mars, Uranus and Neptune list their moons with links.

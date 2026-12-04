@@ -2170,7 +2170,7 @@
       return;
     }
     if (hzCam) {
-      $('hzLbl').innerHTML = `<b>${esc(hzEdit.rec.name)}</b>: ${ph} photo${ph === 1 ? '' : 's'} this time. Stand at the telescope and hold the phone upright at eye height over the same spot. Follow the arrow to each circle and hold still: the photo is taken by itself (or press <b>Photo</b>). Best in daylight. When done, tap Camera to stop and mark the skyline on the photo.`;
+      $('hzLbl').innerHTML = `<b>${esc(hzEdit.rec.name)}</b>: ${ph} photo${ph === 1 ? '' : 's'} this time. Stand at the telescope and hold the phone upright at eye height over the same spot. Start facing north, then turn right 30° at a time for 12 photos, keeping the phone level. Hold still on each circle and the photo is taken by itself (or press <b>Photo</b>). Best in daylight. When done, tap Camera to stop and mark the skyline on the photo.`;
       return;
     }
     $('hzLbl').innerHTML = `<b>${esc(hzEdit.rec.name)}</b>: ${n} mark${n === 1 ? '' : 's'}${n ? `, highest ${Math.round(hz.max)}°` : ''}${hzEdit.panoPx ? ', on your 360° photo' : ''}. Mark the top and corners of each tree, roof or hill, and where it starts and ends, in any order. Tap a mark to remove it. ` +
@@ -2269,14 +2269,14 @@
     if (navigator.vibrate) navigator.vibrate(30);
     hzLabel(); dirty = true; return true;
   }
-  // Guided photos: a ring of aiming points all round, at the height that puts the skyline in the picture with some
-  // ground below it. The app says which way to turn and tilt, checks the phone is upright, and takes the photo itself
-  // once you hold still on the point.
+  // Guided photos: twelve shots, starting facing north and turning right 30° each time, with the phone level (camera on
+  // the horizon, not tilted up or down, not leaning). The app says which way to turn and corrects the tilt and lean,
+  // and takes the photo itself once you hold still on the point.
   const angDeg = (a, b) => Math.acos(clamp(Sky.dot(a, b), -1, 1)) * R2D;
   function hzTargets() {
     if (hzCam.targets) return hzCam.targets;
-    const g = hzCamGeom(); if (!g) return null;
-    const n = Math.max(6, Math.ceil(360 / (0.62 * g.hfov))), alt = Math.round(clamp(g.vfov / 2 - 20, 0, 25));
+    if (!hzCamGeom()) return null;
+    const n = 12, alt = 0;
     hzCam.targets = Array.from({ length: n }, (_, i) => ({ az: i * 360 / n, alt, v: Sky.azAltToEnu(i * 360 / n, alt), done: false }));
     hzCam.spacing = 360 / n;
     for (const t of hzCam.targets) t.done = hzEdit.shots.some((f) => angDeg(f, t.v) < 0.4 * hzCam.spacing);
@@ -2288,16 +2288,17 @@
     const cur = Sky.enuToAzAlt(orientCam.f), left = T.filter((t) => !t.done);
     if (!left.length) return { t: null, text: `All ${T.length} photos taken ✓`, sub: 'Tap Camera to stop, then mark the skyline on the photo', ok: true };
     const dAzOf = (t) => ((t.az - cur.az + 540) % 360) - 180;
-    // the nearest point still to do, going round in the direction you are already turning
-    const t = left.reduce((a, b) => (Math.abs(dAzOf(b)) + (dAzOf(b) < 0 ? 15 : 0) < Math.abs(dAzOf(a)) + (dAzOf(a) < 0 ? 15 : 0) ? b : a));
+    // in order: north first, then 30° to the right each time
+    const t = left[0];
     const roll = Math.atan2(orientCam.r[2], orientCam.u[2]) * R2D, dAz = dAzOf(t), dAlt = t.alt - cur.alt, done = T.length - left.length;
     let text;
+    const dir = ['north', 'NNE', 'ENE', 'east', 'ESE', 'SSE', 'south', 'SSW', 'WSW', 'west', 'WNW', 'NNW'][Math.round(t.az / 30) % 12];
     if (cur.alt < -50 || cur.alt > 70) text = 'Hold the phone upright, camera facing the horizon';
-    else if (Math.abs(dAz) > 3) text = `Turn ${dAz > 0 ? 'right' : 'left'} ${Math.round(Math.abs(dAz))}°`;
-    else if (Math.abs(dAlt) > 3) text = `Tilt ${dAlt > 0 ? 'up' : 'down'} ${Math.round(Math.abs(dAlt))}°`;
-    else if (Math.abs(roll) > 4) text = `Straighten the phone: turn it ${roll > 0 ? 'clockwise' : 'anticlockwise'} ${Math.round(Math.abs(roll))}°`;
+    else if (Math.abs(dAz) > 3) text = done === 0 ? `Face north: turn ${dAz > 0 ? 'right' : 'left'} ${Math.round(Math.abs(dAz))}°` : `Turn ${dAz > 0 ? 'right' : 'left'} ${Math.round(Math.abs(dAz))}° to ${dir}`;
+    else if (Math.abs(dAlt) > 3) text = `Keep it level: tilt ${dAlt > 0 ? 'up' : 'down'} ${Math.round(Math.abs(dAlt))}°`;
+    else if (Math.abs(roll) > 3) text = `Keep it level: turn it ${roll > 0 ? 'clockwise' : 'anticlockwise'} ${Math.round(Math.abs(roll))}°`;
     else text = 'Hold still…';
-    return { t, text, done, n: T.length, ok: angDeg(orientCam.f, t.v) <= 3 && Math.abs(roll) <= 4 };
+    return { t, text, done, n: T.length, ok: angDeg(orientCam.f, t.v) <= 3 && Math.abs(roll) <= 3 };
   }
   function hzAutoShot() {
     if (!hzCam || !hzEdit || !orientCam) return;
@@ -2335,7 +2336,7 @@
     ctx.textAlign = 'center';
     const y = 120 * DPR;
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.font = 'bold ' + fs(20); const tw = ctx.measureText(gd.text).width;
-    const sub = gd.sub || `${gd.done} of ${gd.n} photos · keep the phone over the same spot`;
+    const sub = gd.sub || `Photo ${gd.done + 1} of ${gd.n} · keep the phone level, over the same spot`;
     ctx.font = fs(13); const bw = Math.max(tw, ctx.measureText(sub).width);
     ctx.fillRect(cx - bw / 2 - 12 * DPR, y - 26 * DPR, bw + 24 * DPR, 56 * DPR);
     label(gd.text, cx, y, gd.ok ? '#8fe39a' : '#ffcf6e', 'bold ' + fs(20));
@@ -2395,13 +2396,15 @@
     const list = horizons.slice().sort((a, b) => (L ? Sky.distKm(L.lat, L.lon, a.lat, a.lon) - Sky.distKm(L.lat, L.lon, b.lat, b.lon) : 0));
     el.innerHTML = `<div class="row"><span>Use my horizon on the sky, in Tonight and in plans</span><input type="checkbox" id="hzOn"${S.hzOn ? ' checked' : ''}></div>
       <p class="small" id="hzHereMsg">${here ? `Here: <b style="color:var(--fg)">${esc(here.name)}</b>, ${here.pts.length} marks, highest ${Math.round(hzOf(here).max)}°${here.pano ? ', with a 360° photo' : ''}.` : L ? 'No horizon saved within 500 m of here: the sky is drawn with a flat horizon.' : 'Needs a location first.'}</p>
-      <p class="small"><b style="color:var(--accent)">Beta</b>: still being built and may change. Start by importing a 360° panorama taken from your observing spot.</p>
-      <button id="hzImportHere" style="width:100%;padding:10px;margin:4px 0">Import a 360° panorama${here ? ` into “${esc(here.name)}”` : ''}</button>
-      <button id="hzEditHere" style="width:100%;padding:8px;margin:4px 0">${here ? `Edit “${esc(here.name)}” on the sky` : 'Mark it by hand or with the camera'}</button>
+      <p class="small"><b style="color:var(--accent)">Beta</b>: still being built and may change. Stand at your telescope in daylight and take 12 photos all round: start facing north and turn right 30° each time, keeping the phone level. The app guides and corrects you and joins the photos into a 360° picture.</p>
+      <button id="hzShootHere" style="width:100%;padding:10px;margin:4px 0">Take photos all round${here ? ` for “${esc(here.name)}”` : ''}</button>
+      <button id="hzImportHere" style="width:100%;padding:8px;margin:4px 0">Import a 360° panorama</button>
+      <button id="hzEditHere" style="width:100%;padding:8px;margin:4px 0">${here ? `Edit “${esc(here.name)}” on the sky` : 'Mark it by hand on the sky'}</button>
       ${list.length ? '<ul class="results saved" id="hzList">' + list.map((r) => `<li><span><input type="text" data-hzn="${r.id}" value="${esc(r.name)}" style="width:100%"><br><span class="small">${r.lat.toFixed(4)}°, ${r.lon.toFixed(4)}° · ${r.pts.length} marks, highest ${Math.round(hzOf(r).max)}°${r.pano ? ' · 360° photo <a href="#" data-hzp="' + r.id + '">remove</a>' : ''}${L ? ' · ' + fmtKm(Sky.distKm(L.lat, L.lon, r.lat, r.lon)) + ' away' : ''}</span></span><button data-hze="${r.id}">Edit</button><button data-hzd="${r.id}">${hzDel === r.id ? 'Sure?' : '✕'}</button></li>`).join('') + '</ul>' : ''}
       <p class="small">Trees, roofs and hills hide part of the sky. Mark them once at your observing spot: what is behind them is hidden on the sky, rise and set times become the times a target clears them, and Tonight's best targets and the shooting plans only count time when a target is clear of them. A horizon belongs to the place where it was made and is used anywhere within 500 m, including plans for that place. Already have a panorama or photo sphere taken from the spot? <b>Import photo</b> in the editor lays it round the horizon: photo spheres with a compass direction line up by themselves, others you turn and raise until they match. Or, best in daylight: <b>Camera</b> in the editor shows the camera behind the sky (Follow mode) and takes photos as you turn round, which are blended into a 360° photo placed by the compass. Mark the skyline on it then or later, even indoors. The photo is shown as your horizon on the sky (darkened at night). If the drawing slides against the camera picture as you turn, adjust <b>Camera field</b> until it stays put.</p>`;
     $('hzOn').onchange = () => { S.hzOn = $('hzOn').checked; save(); hzCache.clear(); bestKey = ''; planTripCache = null; dirty = true; };
     $('hzEditHere').onclick = () => hzStartEdit(null);
+    $('hzShootHere').onclick = () => { hzStartEdit(null); if (hzEdit) hzCamStart(); };
     $('hzImportHere').onclick = () => { hzStartEdit(null); if (hzEdit) { $('hzFile').value = ''; $('hzFile').click(); } };
     el.querySelectorAll('[data-hze]').forEach((b) => { b.onclick = () => hzStartEdit(horizons.find((r) => r.id === b.dataset.hze)); });
     el.querySelectorAll('[data-hzd]').forEach((b) => { b.onclick = () => {
@@ -3533,7 +3536,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.36 (4 Dec 2026: your horizon is a Beta in Layers, starting with importing a 360° panorama)';
+  const APP_VERSION = '2.37 (4 Dec 2026: horizon photos: 12 shots from north, 30° apart, phone kept level)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

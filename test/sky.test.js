@@ -605,3 +605,20 @@ ok('double and variable star catalogue: showpieces and well-known variables are 
   assert(new Set(j.doubles.map((r) => r[0])).size > j.doubles.length * 0.9, 'labels mostly unique');
 });
 console.log('doubles and variables: all ok');
+
+// ---------- eclipses and occultations (events.js) ----------
+const Ev = require(path.join(__dirname, '..', 'events.js'));
+ok('eclipses: the 2027 August solar eclipse from London and Madrid, and the 2028 New Year\'s Eve total lunar eclipse', () => {
+  const lon = Ev.solarEclipses(51.5, -0.1, Date.parse('2026-12-04'), 1)[0], mad = Ev.solarEclipses(40.4, -3.7, Date.parse('2026-12-04'), 1)[0];
+  assert(lon.kind === 'partial' && Math.abs(lon.peak - Date.parse('2027-08-02T09:00Z')) < 600e3 && lon.obscuration > 0.35 && lon.obscuration < 0.5, 'London');
+  assert(mad.obscuration > lon.obscuration, 'Madrid sees more');
+  const tot = Ev.lunarEclipses(51.5, -0.1, Date.parse('2026-12-04'), 3).find((e) => e.kind === 'total');
+  assert(tot && tot.peak.toISOString().startsWith('2028-12-31'), 'total lunar eclipse ' + (tot && tot.peak.toISOString()));
+});
+ok('occultations: the Moon passes over the Pleiades on 21 December 2026 as seen from London, and not on another night', () => {
+  const t = [{ name: 'Pleiades', r: 0.5, v: S.raDecToVec(56.75, 24.12), mag: 1.6 }];
+  const o = Ev.occultations(51.5, -0.1, Date.parse('2026-12-21T12:00Z'), Date.parse('2026-12-22T12:00Z'), t, { planets: false });
+  assert(o.length === 1 && o[0].start < o[0].mid && o[0].mid < o[0].end && o[0].moonAlt > 30, 'Pleiades');
+  assert(!Ev.occultations(51.5, -0.1, Date.parse('2026-12-10T12:00Z'), Date.parse('2026-12-11T12:00Z'), t, { planets: false }).length, 'not on another night');
+});
+console.log('eclipses and occultations: all ok');

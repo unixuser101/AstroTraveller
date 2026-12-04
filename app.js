@@ -12,6 +12,8 @@
     const cr = $('scopeCamRow'); add('rigBox', cr && cr.parentNode, '<div id="rigBox" hidden></div>', cr && cr.nextSibling);
     const tf = $('tfilt'); add('satOpts', tf && tf.parentNode, '<div id="satOpts"></div>', tf && tf.nextSibling);
     if ($('satOpts') && !$('satOptsH')) { const h3 = document.createElement('h3'); h3.id = 'satOptsH'; h3.textContent = 'Satellites'; $('satOpts').before(h3); }
+    const so = $('satOpts'); add('evOpts', so && so.parentNode, '<div id="evOpts"></div>', so && so.nextSibling);
+    if ($('evOpts') && !$('evOptsH')) { const h3 = document.createElement('h3'); h3.id = 'evOptsH'; h3.textContent = 'Eclipses and occultations'; $('evOpts').before(h3); }
     add('scopeSat', $('scopeBar'), '<span id="scopeSat" style="flex-basis:100%;font-size:12px;color:#d0ffd8;background:rgba(0,0,0,.6);padding:3px 8px;border-radius:8px"></span>', $('rotL'));
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
@@ -33,6 +35,7 @@
     coords: { j2000: true, jnow: false, altaz: true, gal: false, ecl: false, fmt: 'sex' },
     // Satellites (2.28): Starlink drawn on the sky, the trail warning for the telescope frame, passes in Tonight and plans
     sat: { starlink: false, warn: true, passes: true },
+    events: true, // eclipses and occultations in Tonight and the plans (2.31)
     // Which imaging targets are drawn on the sky (Layers › Which targets on the sky)
     tfilt: { qmag: 0, amag: 12, dmag: 5, dsep: 0, vmag: 6, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true, ast: true, dwarf: true, neo: true, dbl: true, vars: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
   };
@@ -682,6 +685,67 @@
     if (miras.length) h += '<p>Long-period variables near their brightest:</p><ul class="vis">' + miras.slice(0, 4).map((o) => li('var', o.x, o.b.at, `about magnitude ${o.m.toFixed(1)} (range ${o.x.max}–${o.x.min}), highest ${Math.round(o.b.alt)}° at ${T(o.b.at)}`)).join('') + '</ul>';
     h += dbl.length ? '<p>Showpiece doubles well up:</p><ul class="vis">' + dbl.slice(0, 6).map((o) => li('double', o.x, o.b.at, `${o.x.sep}″, ${o.x.mag}${o.x.mag2 ? ' and ' + o.x.mag2 : ''}${o.x.note ? ', ' + esc(o.x.note) : ''}; highest ${Math.round(o.b.alt)}° at ${T(o.b.at)}`)).join('') + '</ul>' : '<p class="small">None of the showpiece doubles is well up this night.</p>';
     dvCache.set(key, h);
+    return h;
+  }
+
+  // ---------- eclipses and lunar occultations (events.js) in Tonight and the plans ----------
+  const evOK = typeof Events !== 'undefined';
+  let occTargets = null;
+  // What the Moon can cover: named stars to magnitude 3.5, the Pleiades and the Beehive (the planets are added by Events)
+  function occList() {
+    if (occTargets) return occTargets;
+    occTargets = [];
+    for (const [i, nm] of SKYDATA.starNames) if (starMag[i] <= 3.5) occTargets.push({ name: nm, mag: starMag[i], v: [starVec[i * 3], starVec[i * 3 + 1], starVec[i * 3 + 2]] });
+    occTargets.push({ name: 'the Pleiades', mag: 1.6, r: 0.5, v: Sky.raDecToVec(56.75, 24.12) }, { name: 'the Beehive (M 44)', mag: 3.7, r: 0.4, v: Sky.raDecToVec(130.1, 19.67) });
+    return occTargets;
+  }
+  // An occultation worth listing: the Moon up at one end of it, and dark enough to see the star (planets show in twilight)
+  const occSeen = (o) => Math.max(o.startAlt, o.endAlt) > 2 && (o.kind === 'planet' ? o.sunAlt < 0 || /Venus|Jupiter/.test(o.name) : o.sunAlt < (o.mag <= 1.5 ? -3 : -8));
+  // a date with the year when it isn't within the coming few months
+  const dayY = (d) => fmtDay(d) + (Math.abs(d - Date.now()) > 200 * 864e5 ? ' ' + d.toLocaleDateString([], Object.assign({ year: 'numeric' }, tzOpt())) : '');
+  function occHtml(o, T, day) {
+    const when = (d) => (day ? dayY(d) + ' ' : '') + T(d);
+    const what = o.kind === 'planet' ? o.name : `${o.name}${o.extended ? '' : ` (mag ${o.mag.toFixed(1)})`}`;
+    return `<li data-go="event" data-name="Moon" data-at="${o.start.getTime()}" style="cursor:pointer"><b>Moon ${o.extended ? 'passes over' : 'covers'} ${esc(what)}</b>: ` +
+      (o.extended ? `${when(o.start)} to ${T(o.end)}` : `disappears ${when(o.start)}${o.startAlt < 0 ? ' (below the horizon)' : ''}, reappears ${T(o.end)}${o.endAlt < 0 ? ' (below the horizon)' : ''}`) +
+      `, Moon ${Math.round(Math.max(o.moonAlt, 0))}° up in the ${compass(o.moonAz)}${o.graze ? '; close to the Moon\'s edge, so it may only graze it' : ''}${o.sunAlt > 0 ? ' (in daylight: use a telescope)' : ''}${goMark}</li>`;
+  }
+  function lunarHtml(e, T, day) {
+    const when = (d) => (day ? dayY(d) + ' ' : '') + T(d), pk = e.peak.getTime();
+    const tot = e.sdTotal ? `, total ${T(new Date(pk - e.sdTotal * 60e3))}–${T(new Date(pk + e.sdTotal * 60e3))}` : '';
+    return `<li data-go="event" data-name="Moon" data-at="${pk}" style="cursor:pointer"><b>${e.kind === 'total' ? 'Total' : e.kind === 'partial' ? 'Partial' : 'Penumbral'} lunar eclipse</b>${e.kind === 'penumbral' ? ' (a subtle shading)' : ''}: ` +
+      `${e.sdPartial ? `partial from ${when(e.start)}${tot}, ends ${T(e.end)}` : `from ${when(e.start)} to ${T(e.end)}`}, deepest ${T(e.peak)} with the Moon ${Math.round(e.moonAlt)}° up${e.moonAlt < 0 ? ' (below the horizon then; part of it can be seen)' : ''}${goMark}</li>`;
+  }
+  function solarHtml(e, T) {
+    return `<li><b>${e.kind === 'total' ? 'Total' : e.kind === 'annular' ? 'Annular' : 'Partial'} solar eclipse here</b>: ${dayY(e.start)} ${T(e.start)} to ${T(e.end)}, deepest ${T(e.peak)} with ${Math.round(e.obscuration * 100)}% of the Sun covered (Sun ${Math.round(e.sunAlt)}° up). Never look at the Sun without a proper solar filter.</li>`;
+  }
+  const evCache = new Map();
+  // Events during a night (from–to, ms) at a place; with ahead, also the next eclipses and occultations seen from there.
+  function eventsNightHtml(lat, lon, from, to, T, ahead, day) {
+    if (!evOK || !S.events || !(to > from)) return '';
+    const key = [lat.toFixed(1), lon.toFixed(1), Math.round(from / 3600e3), Math.round(to / 3600e3), ahead ? 1 : 0, day ? day[0] : 0].join();
+    if (evCache.has(key)) return evCache.get(key);
+    let night = [];
+    try {
+      night = Events.occultations(lat, lon, from, to, occList()).filter(occSeen).map((o) => occHtml(o, T, false));
+      for (const e of Events.lunarEclipses(lat, lon, from - 864e5, 0.01)) if (e.peak >= from && e.peak <= to && e.visible) night.push(lunarHtml(e, T, false));
+      // a planned day: a solar eclipse during that day too (the trip of a lifetime)
+      if (day) for (const e of Events.solarEclipses(lat, lon, day[0], 0.01)) if (e.peak >= day[0] && e.peak <= day[1]) night.unshift(solarHtml(e, T));
+    } catch (e) { /* skip */ }
+    let h = '';
+    if (night.length) h += `<p>${day ? 'This day and night' : 'This night'}:</p><ul class="vis">` + night.join('') + '</ul>';
+    if (ahead) {
+      try {
+        const occ = Events.occultations(lat, lon, to, to + 60 * 864e5, occList()).filter(occSeen).slice(0, 3);
+        const lun = Events.lunarEclipses(lat, lon, to, 3).filter((e) => e.visible && e.kind !== 'penumbral').slice(0, 2);
+        const sol = Events.solarEclipses(lat, lon, to, 5).slice(0, 1);
+        const items = occ.map((o) => ({ t: o.start, h: occHtml(o, T, true) })).concat(lun.map((e) => ({ t: e.start, h: lunarHtml(e, T, true) })), sol.map((e) => ({ t: e.start, h: solarHtml(e, T) })));
+        items.sort((a, b) => a.t - b.t);
+        if (items.length) h += '<p>Coming up from here:</p><ul class="vis">' + items.map((x) => x.h).join('') + '</ul>';
+      } catch (e) { /* skip */ }
+    }
+    if (h) h = '<h3>Eclipses and occultations</h3>' + h;
+    evCache.set(key, h);
     return h;
   }
   // Info box text for a shower's radiant
@@ -1407,6 +1471,15 @@
   }
   function goObject(kind, name, at, inPlan) {
     if (kind === 'sat') { goSat(+name, at, inPlan); return; }
+    if (kind === 'event') { // an eclipse or occultation: the Moon at that moment
+      if (inPlan) enterPlanView(new Date(at || Date.now()));
+      else { openSheet(null); if (at) tOffsetH = Math.round((at - Date.now()) / 60e3) / 60; }
+      recompute(true);
+      const b = bodies.find((x) => x.kind === 'moon'); if (!b) return;
+      if (S.fov > 10 && !S.scope) S.fov = 6;
+      goTo({ name: 'Moon', v: Sky.mulMtV(M, Sky.azAltToEnu(b.az, b.alt)) }, { kind: 'moon', mag: b.mag, body: b });
+      return;
+    }
     if (kind === 'double' || kind === 'var') {
       const x = (kind === 'double' ? dblList : varList).find((q) => q.name === name); if (!x) return;
       if (inPlan) enterPlanView(new Date(at || Date.now()));
@@ -1817,6 +1890,7 @@
     h += n.planets.length ? '<p>Planets (10° or more up after sunset/before sunrise). Tap one to see it in the sky:</p><ul class="vis">' + n.planets.map((q) => `<li data-go="planet" data-name="${q.name}" data-at="${q.at.getTime()}" style="cursor:pointer"><b>${q.name}</b>: ${q.to - q.from < 30 * 60e3 ? 'around ' + T(q.from) : T(q.from) + ' to ' + T(q.to)}, highest ${Math.round(q.maxAlt)}° at ${T(q.at)}${goMark}</li>`).join('') + '</ul>' : '<p>No planets well placed.</p>';
     { const [a, b] = nightWindow(n); h += cometsNightHtml(p.lat, p.lon, a, b, T) + asteroidsNightHtml(p.lat, p.lon, a, b, T); }
     { const [a, b] = nightWindow(n); h += meteorsNightHtml(p.lat, p.lon, a, b, T, (planEst || Sky.estimateBortle(p.lat, p.lon, SKYDATA.cities)).sqm) + doublesVarsNightHtml(p.lat, p.lon, a, b, T); }
+    { const w = nightWindow(n); h += eventsNightHtml(p.lat, p.lon, n.sunset ? n.sunset.getTime() : w[0], n.sunrise ? n.sunrise.getTime() : w[1], T, false, [n.noon.getTime() - 12 * 3600e3, n.noon.getTime() + 12 * 3600e3]); }
     { const w = nightWindow(n); h += satsNightHtml(p.lat, p.lon, n.sunset ? n.sunset.getTime() : w[0], n.sunrise ? n.sunrise.getTime() : w[1], T); }
     const at = n.darkStart || n.sunset || n.noon;
     h += `<button id="planShow" style="width:100%;padding:12px;margin:6px 0">Show this sky (${T(at)})</button>`;
@@ -1950,6 +2024,13 @@
     }; });
   }
   renderSatOpts();
+  // Eclipses and occultations (Layers)
+  (function renderEvOpts() {
+    const el = $('evOpts'); if (!el) return;
+    el.innerHTML = `<div class="row"><span>Eclipses and occultations in Tonight and plans</span><input type="checkbox" id="evOn"${S.events ? ' checked' : ''}></div>
+      <p class="small">Lunar and solar eclipses seen from where you are, and the Moon passing in front of planets, the bright stars, the Pleiades and the Beehive, with the times it covers and uncovers them. Tonight also lists what is coming up from here (occultations in the next two months, eclipses in the next few years).</p>`;
+    $('evOn').onchange = () => { S.events = $('evOn').checked; save(); evCache.clear(); if ($('infoSheet').classList.contains('open')) renderInfo(); };
+  })();
   $('limitStars').checked = !!S.limitStars;
   $('limitStars').onchange = () => { S.limitStars = $('limitStars').checked; save(); dirty = true; };
 
@@ -2004,6 +2085,7 @@
     }).join('') + '</ul>');
     if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(cometsNightHtml(L.lat, L.lon, a, b, fmtT), asteroidsNightHtml(L.lat, L.lon, a, b, fmtT)); }
     if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(meteorsNightHtml(L.lat, L.lon, a, b, fmtT, site.sqm), doublesVarsNightHtml(L.lat, L.lon, a, b, fmtT)); }
+    if (tn) { const a = Math.max(d.getTime(), tn.sunset ? tn.sunset.getTime() : d.getTime()), b = tn.sunrise ? tn.sunrise.getTime() : a + 10 * 3600e3; if (b > a) h.push(eventsNightHtml(L.lat, L.lon, a, b, fmtT, true)); }
     if (tn) { const a = Math.max(d.getTime(), tn.sunset ? tn.sunset.getTime() : d.getTime()), b = tn.sunrise ? tn.sunrise.getTime() : a + 10 * 3600e3; if (b > a) h.push(satsNightHtml(L.lat, L.lon, a, b, fmtT)); }
     // showpieces
     const dsoNow = dsos.map((o) => ({ o, a: Sky.enuToAzAlt(Sky.mulMV(M, o.v)) })).filter((x) => x.a.alt > 15);
@@ -2891,7 +2973,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.30 (4 Dec 2026: double and variable stars, with their own switches in Layers)';
+  const APP_VERSION = '2.31 (4 Dec 2026: eclipses and occultations of planets and bright stars by the Moon)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

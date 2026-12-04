@@ -2,13 +2,14 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.30** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.31** (December 2026).
 
 **At a glance**
 - Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
 - Satellite passes (ISS and the brightest), and a warning before a Starlink trail crosses your telescope's frame
 - Meteor showers: radiants on the sky and how many meteors an hour to expect, tonight or on any planned night
 - Double and variable stars, with eclipse times and variables near their brightest
+- Eclipses and lunar occultations, tonight, on planned trips and coming up from where you are
 - Offline light-pollution (Bortle) estimate, plus twilight and moonlight, so you know what your sky can show *right now*
 - Tonight: darkness, Moon, hour-by-hour clear sky forecast and the best targets for your telescope
 - Smart telescope frames (Seestar, DWARF) and your own rigs (29 Askar telescopes, 25 Sony IMX sensors), with mosaics
@@ -19,6 +20,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 
 | Version | What changed |
 |---|---|
+| 2.31 | Eclipses and occultations: lunar and solar eclipses seen from where you are, and the Moon covering planets, bright stars, the Pleiades and the Beehive, in Tonight and the plans |
 | 2.30 | Double and variable stars: 2,720 doubles and 592 variables, with their own switches and limits in Layers, eclipse times and Miras near their brightest in Tonight and the plans |
 | 2.29 | Meteor showers: radiants on the sky with their own switch in Layers, expected meteors an hour in Tonight and the plans, and the next big showers with the Moon at their peak |
 | 2.28 | Satellites: the ISS, Tiangong, Hubble and the brightest satellites moving across the sky, their passes in Tonight and the plans, when Starlink trails are fewest, and a warning when a Starlink will cross your telescope's frame |
@@ -103,6 +105,7 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 - **Clear sky forecast**, like Clear Outside: an hour-by-hour table until sunrise. It shows a clear, partly or cloudy rating, low, mid and high cloud, chance of rain, dew or fog risk and wind, with a one-line verdict ("Mostly clear", "Partly clear: clearest 22:00–02:00"). The data is from Open-Meteo, and the last forecast is kept for offline use.
 - **Best targets tonight**, ranked for your darkness, the Moon and your telescope.
 - **Meteor showers**: each active shower with how many meteors an hour you can expect at best and when, worked out from its activity that night, the radiant's height, your site's darkness, twilight and the Moon (the usual ZHR × sin(radiant height) ÷ r^(6.5 − faintest stars) formula). Peak nights are marked, and the next big showers in the coming weeks are listed with how much Moon there will be. Tap a shower to see its radiant at its best time. Planned nights show the same for any date.
+- **Eclipses and occultations**: the Moon passing in front of a planet, a star to magnitude 3.5, the Pleiades or the Beehive tonight, with the times it disappears and reappears and where the Moon is; a lunar eclipse tonight with its partial and total phases. **Coming up from here** lists the next occultations in the coming two months and the next lunar and solar eclipses you can see from where you are (with how much of the Sun is covered). Tap one to see the Moon at that moment. Planned nights show the same for each night, plus a solar eclipse during that day. It has its own switch in Layers.
 - **Double and variable stars**: eclipses of bright eclipsing stars (Algol and others) during the night, long-period variables such as Mira near their brightest, and the showpiece doubles that are well up, each tappable.
 - **Satellites**: visible passes of the ISS, Tiangong, Hubble and other bright satellites (where they appear, how high and bright, and where they go into Earth's shadow; tap one to see it in the sky at that moment), and when Starlink trails are fewest (for example "from 20:40 to 02:40", when 5 or fewer are sunlit more than 30° up). Planned nights show the same, with passes up to a week ahead.
 
@@ -175,6 +178,7 @@ Every push to `main` builds an Android app with GitHub Actions (`.github/workflo
 - Minor planet orbits: [JPL Small-Body Database](https://ssd.jpl.nasa.gov/tools/sbdb_query.html) (NASA/JPL-Caltech), refreshed weekly into `asteroids.json` by the "Update asteroids" GitHub workflow (`tools/build_asteroids.js`). Positions are worked out from the osculating elements (Pluto from Astronomy Engine) and brightness from the IAU H, G system.
 - Satellite orbits: [CelesTrak](https://celestrak.org) by Dr T.S. Kelso (the space stations, the brightest satellites and Starlink), refreshed daily into `satellites.json` and weekly into `starlink.json` by the "Update satellites" GitHub workflow (`tools/build_satellites.js`); when online the app also fetches fresh orbits from CelesTrak itself, at most every 12 hours. Positions use the SGP4 model (Hoots & Roehrich 1980, as revised by Vallado et al. 2006), written for this app in `sat.js` and checked against Vallado's reference vectors.
 - Double and variable stars (`stars2.json`, built by `tools/build_stars2.py`): the [Washington Double Star Catalog](https://www.usno.navy.mil/USNO/astrometry/optical-IR-prod/wds) (US Naval Observatory) and the [General Catalogue of Variable Stars](http://www.sai.msu.su/gcvs/gcvs/) 5.1 (Samus et al. 2017, Sternberg Astronomical Institute), as matched to Hipparcos stars by [Stellarium](https://github.com/Stellarium/stellarium) (GPL; data files only); positions, magnitudes and names from d3-celestial / HYG. Showpiece pairs' separations and colours added by hand.
+- Eclipses and occultations (`events.js`): eclipse circumstances from Astronomy Engine (lunar, global and local solar eclipses); occultations worked out in the app from the Moon's topocentric position and apparent size.
 - Meteor showers (`meteors.js`): the [International Meteor Organization](https://www.imo.net)'s working list of visual meteor showers (radiants, drift, peak solar longitudes, speeds, ZHR and population index), with activity profiles after Jenniskens (1994). Peak times are worked out each year from the Sun's longitude with Astronomy Engine.
 - Cloud forecast: [Open-Meteo](https://open-meteo.com/) (free, no key; data CC BY 4.0).
 - Planet surface maps in `planets/`: [Solar System Scope](https://www.solarsystemscope.com/textures/) (CC BY 4.0), based on NASA imagery; resized. The Moon map (`planets/moon.jpg`): NASA's Scientific Visualization Studio, CGI Moon Kit, from Lunar Reconnaissance Orbiter LROC images (public domain); resized.

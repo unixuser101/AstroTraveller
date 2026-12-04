@@ -34,7 +34,7 @@
     // Satellites (2.28): Starlink drawn on the sky, the trail warning for the telescope frame, passes in Tonight and plans
     sat: { starlink: false, warn: true, passes: true },
     // Which imaging targets are drawn on the sky (Layers › Which targets on the sky)
-    tfilt: { qmag: 0, amag: 12, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true, ast: true, dwarf: true, neo: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
+    tfilt: { qmag: 0, amag: 12, dmag: 5, dsep: 0, vmag: 6, cat: { core: true, ngc: true, sh2: true, b: true, abell: true, qso: true, ast: true, dwarf: true, neo: true, dbl: true, vars: true }, kind: { galaxy: true, cluster: true, nebula: true, planetary: true, dark: true }, mag: 0, size: 0 },
   };
   const S = Object.assign({}, DEFAULTS, safeParse(localStorage.getItem(KEY)));
   S.layers = Object.assign({}, DEFAULTS.layers, S.layers);
@@ -543,6 +543,7 @@
     return h;
   }
   if (S.layers.sats) loadSats('bright');
+  if (S.tfilt.cat.dbl !== false || S.tfilt.cat.vars !== false) setTimeout(loadStars2, 1500);
   if (S.sat.starlink || (S.sat.warn && S.scope)) loadSats('starlink');
 
   // ---------- meteor showers (meteors.js: the IMO working list): radiants on the sky, rates in Tonight and the plans ----------
@@ -599,6 +600,89 @@
     html += '<p class="small">Rates are for one observer under your sky with the radiant\'s height and the Moon taken into account; real showers vary. Lie back and look about 45° up, away from the radiant.</p>';
     metCache.set(key, html);
     return html;
+  }
+
+  // ---------- double and variable stars: stars2.json (WDS and GCVS, matched to Hipparcos), loaded once and kept offline ----------
+  let dblList = [], varList = [], s2Loading = false;
+  function loadStars2() {
+    if (s2Loading || dblList.length || typeof fetch !== 'function') return;
+    s2Loading = true;
+    fetch('stars2.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+      if (!j) return;
+      dblList = j.doubles.map((r) => ({ name: r[0], v: Sky.raDecToVec(r[1], r[2]), ra: r[1], dec: r[2], mag: r[3], sep: r[4], pa: r[5], year: r[6], wds: r[7], mag2: r[8], note: r[9], show: r[6] === 0 }));
+      varList = j.vars.map((r) => ({ name: r[0], v: Sky.raDecToVec(r[1], r[2]), ra: r[1], dec: r[2], max: r[3], min: r[4], type: r[5], period: r[6], epoch: r[7], spec: r[8], gcvs: r[9] }));
+      dirty = true; renderTargetFilter(); dvCache.clear();
+      if ($('infoSheet').classList.contains('open')) renderInfo();
+    }).catch(() => { /* offline and never loaded */ }).finally(() => { s2Loading = false; });
+  }
+  const VTYPE = [[/^M\b/, 'Mira: a pulsating red giant, slow and large changes'], [/^SR/, 'semiregular red giant'], [/^L/, 'slow irregular'],
+    [/^(DCEP|CEP|DCEPS)/, 'Cepheid: pulsates like clockwork'], [/^EA/, 'eclipsing binary (Algol type): fades only during eclipses'],
+    [/^EB/, 'eclipsing binary (β Lyrae type): changes all the time'], [/^EW/, 'contact eclipsing binary'], [/^E\b/, 'eclipsing binary'],
+    [/^RR/, 'RR Lyrae pulsating star'], [/^RV/, 'RV Tauri pulsating supergiant'], [/^(GCAS|BE)/, 'shell star (γ Cas type)'],
+    [/^(ZAND|NL|UG|N)/, 'cataclysmic or symbiotic binary'], [/^(DSCT|BCEP|GDOR|ACV|SXARI|ELL|BY|RS)/, 'small-amplitude variable'], [/^(I|IN|INS|IS)/, 'irregular young star']];
+  const vType = (t) => { const m = VTYPE.find(([re]) => re.test(t)); return m ? m[1] : 'variable star'; };
+  const eclipsing = (x) => /^E[ABW]?\b|^EA|^EB|^EW/.test(x.type);
+  const JD = (ms) => ms / 864e5 + 2440587.5, fromJD = (jd) => new Date((jd - 2440587.5) * 864e5);
+  // Next times after t (ms) that a periodic star reaches its epoch (minimum for eclipsing, maximum otherwise)
+  function nextEvents(x, t, n) {
+    if (!(x.period > 0 && x.epoch > 0)) return [];
+    const k = Math.ceil((JD(t) - x.epoch) / x.period), out = [];
+    for (let i = 0; i < n; i++) out.push(fromJD(x.epoch + (k + i) * x.period));
+    return out;
+  }
+  // Rough brightness of a Mira or Cepheid now (a smooth wave from maximum to minimum); null if it can't be told
+  function varMagNow(x, t) {
+    if (!(x.period > 0 && x.epoch > 0) || eclipsing(x) || x.period > 2000) return null;
+    const ph = (((JD(t) - x.epoch) / x.period) % 1 + 1) % 1;
+    return x.max + (x.min - x.max) * (1 - Math.cos(2 * Math.PI * ph)) / 2;
+  }
+  const dblShown = (x) => S.tfilt.cat.dbl !== false && x.mag <= (+S.tfilt.dmag || 99) && x.sep >= (+S.tfilt.dsep || 0);
+  const varShown = (x) => S.tfilt.cat.vars !== false && x.max <= (+S.tfilt.vmag || 99);
+  function doubleText(x) {
+    const dawes = 116 / x.sep, sc = currentScope();
+    let h = `<br>Double star: companion ${x.sep >= 60 ? (x.sep / 60).toFixed(1) + '′' : x.sep + '″'} away${x.pa !== null && x.pa !== undefined ? ` at position angle ${x.pa}°` : ''}${x.year ? ` (measured ${x.year})` : ''}` +
+      `<br>Magnitude ${x.mag.toFixed(1)}${x.mag2 ? ` and ${x.mag2.toFixed(1)}` : ''}${x.note ? `: ${esc(x.note)}` : ''}` +
+      `<br><span class="small">${x.sep >= 60 ? 'Splits in binoculars' : dawes <= 25 ? 'Splits in any small telescope' : `Needs a telescope of at least ${Math.round(dawes / 5) * 5} mm and steady air to split`}`;
+    if (sc && sc.custom && sc.info && sc.info.scale) h += `; your ${esc(sc.name)} at ${sc.info.scale.toFixed(2)}″ a pixel ${x.sep >= 4 * sc.info.scale ? 'separates it' : x.sep >= 2.5 * sc.info.scale ? 'just separates it' : 'will show it as one star'}`;
+    return h + '.</span>';
+  }
+  function variableText(x) {
+    const t = now().getTime(), m = varMagNow(x, t);
+    let h = `<br>Variable star, ${vType(x.type)} (${esc(x.type)})<br>Magnitude ${x.max} to ${x.min}${x.period ? ` over ${x.period >= 10 ? Math.round(x.period) : x.period.toFixed(3)} days` : ''}${x.spec ? `, spectrum ${esc(x.spec)}` : ''}`;
+    if (eclipsing(x)) { const ev = nextEvents(x, t, 2); if (ev.length) h += `<br>Next eclipses (faintest): ${ev.map((d) => `${fmtDay(d)} ${fmtT(d)}`).join(', ')}`; }
+    else if (m !== null) { const ev = nextEvents(x, t, 1)[0]; h += `<br>About magnitude ${m.toFixed(1)} now${ev ? `; next brightest around ${fmtDay(ev)}` : ''}<span class="small"> (predicted from its period; real stars wander)</span>`; }
+    return h;
+  }
+  // Tonight / planned night: eclipses of bright eclipsing stars, Miras near their brightest, and showpiece doubles that are up
+  const dvCache = new Map();
+  function doublesVarsNightHtml(lat, lon, from, to, T) {
+    if (!(to > from)) return '';
+    if (!dblList.length) { loadStars2(); return ''; }
+    const key = [lat.toFixed(2), lon.toFixed(2), Math.round(from / 600e3), Math.round(to / 600e3)].join();
+    if (dvCache.has(key)) return dvCache.get(key);
+    const Ms = []; for (let t = from; t <= to; t += 30 * 60e3) Ms.push({ t, M: Sky.eqjToEnu(new Date(t), lat, lon, 0) });
+    const altAt = (v, t) => Sky.enuToAzAlt(Sky.mulMV(Sky.eqjToEnu(new Date(t), lat, lon, 0), v));
+    const best = (v) => { let b = null; for (const s of Ms) { const a = Sky.enuToAzAlt(Sky.mulMV(s.M, v)); if (!b || a.alt > b.alt) b = { alt: a.alt, az: a.az, at: new Date(s.t) }; } return b; };
+    const ecl = [];
+    for (const x of varList) {
+      if (!eclipsing(x) || x.max > 6.5 || !(x.period > 0 && x.period < 40) || x.min - x.max < 0.5) continue;
+      for (const d of nextEvents(x, from, 4)) { if (d > to) break; const a = altAt(x.v, d.getTime()); if (a.alt > 15) ecl.push({ x, d, a }); }
+    }
+    ecl.sort((a, b) => a.d - b.d);
+    const mid = (from + to) / 2, miras = [];
+    for (const x of varList) {
+      if (!/^M\b/.test(x.type) || x.max > 7) continue;
+      const m = varMagNow(x, mid); if (m === null || m > x.max + 1.2) continue;
+      const b = best(x.v); if (b && b.alt > 20) miras.push({ x, m, b });
+    }
+    const dbl = dblList.filter((x) => x.show).map((x) => ({ x, b: best(x.v) })).filter((o) => o.b && o.b.alt > 30).sort((a, b) => b.b.alt - a.b.alt);
+    let h = '<h3>Double and variable stars</h3>';
+    const li = (kind, x, at, body) => `<li data-go="${kind}" data-name="${esc(x.name)}" data-at="${at.getTime()}" style="cursor:pointer"><b>${esc(x.name)}</b> ${body}${goMark}</li>`;
+    if (ecl.length) h += '<p>Eclipses tonight (the star at its faintest):</p><ul class="vis">' + ecl.slice(0, 5).map((e) => li('var', e.x, e.d, `fades from ${e.x.max} to ${e.x.min} around <b>${T(e.d)}</b>, ${Math.round(e.a.alt)}° up in the ${compass(e.a.az)}`)).join('') + '</ul>';
+    if (miras.length) h += '<p>Long-period variables near their brightest:</p><ul class="vis">' + miras.slice(0, 4).map((o) => li('var', o.x, o.b.at, `about magnitude ${o.m.toFixed(1)} (range ${o.x.max}–${o.x.min}), highest ${Math.round(o.b.alt)}° at ${T(o.b.at)}`)).join('') + '</ul>';
+    h += dbl.length ? '<p>Showpiece doubles well up:</p><ul class="vis">' + dbl.slice(0, 6).map((o) => li('double', o.x, o.b.at, `${o.x.sep}″, ${o.x.mag}${o.x.mag2 ? ' and ' + o.x.mag2 : ''}${o.x.note ? ', ' + esc(o.x.note) : ''}; highest ${Math.round(o.b.alt)}° at ${T(o.b.at)}`)).join('') + '</ul>' : '<p class="small">None of the showpiece doubles is well up this night.</p>';
+    dvCache.set(key, h);
+    return h;
   }
   // Info box text for a shower's radiant
   function meteorText(x) {
@@ -882,6 +966,31 @@
         ctx.beginPath(); ctx.moveTo(p.x, p.y - r - 5 * DPR); ctx.lineTo(p.x + r + 5 * DPR, p.y); ctx.lineTo(p.x, p.y + r + 5 * DPR); ctx.lineTo(p.x - r - 5 * DPR, p.y); ctx.closePath(); ctx.stroke();
         if (zoomed || dwarf || av.mag <= 9) softLabel(av.short, p.x + r + 7 * DPR, p.y + 4 * DPR, 'rgba(255,190,130,0.9)', (dwarf ? 'bold ' : '') + fs(11), dwarf ? 7 : 4);
         hits.push({ x: p.x, y: p.y, r: 24 * DPR, kind: 'asteroid', name: av.name, asteroid: av, v, exact: true });
+      }
+    }
+
+    // double stars (two touching dots, teal) and variable stars (a ring, pink), once zoomed in or with a telescope
+    if ((S.scope || S.fov <= 40) && (dblList.length || varList.length)) {
+      const named = S.fov <= 15, tiny = S.fov <= 8;
+      for (const x of dblList) {
+        const sel = selected && selected.name === x.name;
+        if (!dblShown(x) && !sel) continue;
+        const v = enu(x.v); if (v[2] < -0.005) continue;
+        const p = P(v); if (!onScreen(p, 20)) continue;
+        ctx.strokeStyle = 'rgba(120,225,225,0.8)'; ctx.lineWidth = 1.1 * DPR;
+        ctx.beginPath(); ctx.arc(p.x - 2.5 * DPR, p.y, 3 * DPR, 0, 2 * Math.PI); ctx.moveTo(p.x + 6.5 * DPR, p.y); ctx.arc(p.x + 4.5 * DPR, p.y, 2 * DPR, 0, 2 * Math.PI); ctx.stroke();
+        if ((named && (tiny || !/^HIP/.test(x.name))) || x.show) softLabel(x.name, p.x + 9 * DPR, p.y + 4 * DPR, 'rgba(140,230,230,0.85)', fs(10), x.show ? 4 : 1);
+        hits.push({ x: p.x, y: p.y, r: 18 * DPR, kind: 'double', name: x.name, dbl: x, v, exact: true });
+      }
+      const t = now().getTime();
+      for (const x of varList) {
+        if (!varShown(x) && !(selected && selected.name === x.name)) continue;
+        const v = enu(x.v); if (v[2] < -0.005) continue;
+        const p = P(v); if (!onScreen(p, 20)) continue;
+        ctx.strokeStyle = 'rgba(255,140,200,0.8)'; ctx.lineWidth = 1.1 * DPR; ctx.setLineDash([2 * DPR, 2 * DPR]);
+        ctx.beginPath(); ctx.arc(p.x, p.y, 6 * DPR, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
+        if ((named && (tiny || !/^HIP/.test(x.name))) || x.max <= 4) { const m = varMagNow(x, t); softLabel(`${x.name}${m !== null ? ' ~' + m.toFixed(1) : ''}`, p.x + 9 * DPR, p.y + 4 * DPR, 'rgba(255,160,210,0.85)', fs(10), x.max <= 4 ? 4 : 1); }
+        hits.push({ x: p.x, y: p.y, r: 18 * DPR, kind: 'var', name: x.name, vstar: x, v, exact: true });
       }
     }
 
@@ -1298,6 +1407,15 @@
   }
   function goObject(kind, name, at, inPlan) {
     if (kind === 'sat') { goSat(+name, at, inPlan); return; }
+    if (kind === 'double' || kind === 'var') {
+      const x = (kind === 'double' ? dblList : varList).find((q) => q.name === name); if (!x) return;
+      if (inPlan) enterPlanView(new Date(at || Date.now()));
+      else { openSheet(null); recompute(true); if (at && Sky.enuToAzAlt(Sky.mulMV(M, x.v)).alt < 10) { tOffsetH = Math.round((at - Date.now()) / 3600e3 * 4) / 4; recompute(true); } }
+      const k = kind === 'double' ? 'dbl' : 'vars'; if (S.tfilt.cat[k] === false) { S.tfilt.cat[k] = true; save(); renderTargetFilter(); }
+      if (S.fov > 60 && !S.scope) S.fov = 40;
+      goTo({ name: x.name, v: x.v }, kind === 'double' ? { kind, dbl: x } : { kind, vstar: x });
+      return;
+    }
     if (kind === 'meteor') {
       if (inPlan) enterPlanView(new Date(at || Date.now()));
       else { openSheet(null); if (at) tOffsetH = Math.round((at - Date.now()) / 3600e3 * 4) / 4; }
@@ -1698,7 +1816,7 @@
     h += n.core.hours ? `<p>Milky Way core: above 15° from ${T(n.core.from)} to ${T(n.core.to)}, highest ${Math.round(n.core.bestAlt)}° at ${T(n.core.best)}; ${hrs(n.core.moonFree)} of that with no Moon.</p>` : '<p>Milky Way core: not up in darkness this night.</p>';
     h += n.planets.length ? '<p>Planets (10° or more up after sunset/before sunrise). Tap one to see it in the sky:</p><ul class="vis">' + n.planets.map((q) => `<li data-go="planet" data-name="${q.name}" data-at="${q.at.getTime()}" style="cursor:pointer"><b>${q.name}</b>: ${q.to - q.from < 30 * 60e3 ? 'around ' + T(q.from) : T(q.from) + ' to ' + T(q.to)}, highest ${Math.round(q.maxAlt)}° at ${T(q.at)}${goMark}</li>`).join('') + '</ul>' : '<p>No planets well placed.</p>';
     { const [a, b] = nightWindow(n); h += cometsNightHtml(p.lat, p.lon, a, b, T) + asteroidsNightHtml(p.lat, p.lon, a, b, T); }
-    { const [a, b] = nightWindow(n); h += meteorsNightHtml(p.lat, p.lon, a, b, T, (planEst || Sky.estimateBortle(p.lat, p.lon, SKYDATA.cities)).sqm); }
+    { const [a, b] = nightWindow(n); h += meteorsNightHtml(p.lat, p.lon, a, b, T, (planEst || Sky.estimateBortle(p.lat, p.lon, SKYDATA.cities)).sqm) + doublesVarsNightHtml(p.lat, p.lon, a, b, T); }
     { const w = nightWindow(n); h += satsNightHtml(p.lat, p.lon, n.sunset ? n.sunset.getTime() : w[0], n.sunrise ? n.sunrise.getTime() : w[1], T); }
     const at = n.darkStart || n.sunset || n.noon;
     h += `<button id="planShow" style="width:100%;padding:12px;margin:6px 0">Show this sky (${T(at)})</button>`;
@@ -1803,7 +1921,13 @@
       <h3>Minor planets and asteroids</h3><p class="small">${astList.length ? `${astList.length} dwarf planets and asteroids, drawn as orange points: Ceres, Pluto and the other dwarf planets, the asteroids that get brighter than magnitude 12 in the coming year (Vesta, Pallas, Juno, Hygiea…), and near-Earth asteroids passing close enough to reach magnitude 15. ${astViews.filter(astShown).length} of them are shown now. Tap one for its distance, size and how fast it moves, with links to JPL's Small-Body Database. Orbits from JPL, updated ${astList.updated || 'weekly'}.` : 'The list of minor planets loads the first time the app is online.'}</p>
       <div class="toggles">${box('cat', 'ast', 'Show minor planets')}${box('cat', 'dwarf', 'Always show the dwarf planets, however faint')}${box('cat', 'neo', 'Near-Earth asteroids')}</div>
       <div class="row"><span>Minor planets brighter than</span><select id="tfAmag" style="width:auto">${[[0, 'Show all'], [14, 'mag 14'], [13, 'mag 13'], [12, 'mag 12'], [11, 'mag 11'], [10, 'mag 10'], [9, 'mag 9'], [8, 'mag 8']].map(([v, t]) => `<option value="${v}"${+f.amag === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`;
-    $('tfilt').querySelectorAll('[data-tf]').forEach((el) => { el.onchange = () => { f[el.dataset.tf][el.dataset.k] = el.checked; save(); dirty = true; renderTargetFilter(); }; });
+    $('tfilt').insertAdjacentHTML('beforeend', `<h3>Double and variable stars</h3><p class="small">${dblList.length ? `${dblList.length.toLocaleString('en')} double stars (teal pairs of rings) from the Washington Double Star Catalog and ${varList.length} variable stars (dashed pink rings, with their likely brightness now) from the General Catalogue of Variable Stars` : 'Double and variable stars load the first time the app is online'}, drawn once you zoom in (or choose a telescope). Tap one for its separation and colours, or its range, period and next eclipse or maximum. Tonight and the plans list eclipses, variables near their brightest and the showpiece doubles.</p>
+      <div class="toggles">${box('cat', 'dbl', 'Double stars')}${box('cat', 'vars', 'Variable stars')}</div>
+      <div class="row"><span>Doubles brighter than</span><select id="tfDmag" style="width:auto">${[[0, 'mag 7 (all)'], [6, 'mag 6'], [5, 'mag 5'], [4, 'mag 4']].map(([v, t]) => `<option value="${v}"${+f.dmag === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="row"><span>Doubles wider than</span><select id="tfDsep" style="width:auto">${[[0, 'any (1″)'], [2, '2″'], [5, '5″'], [10, '10″']].map(([v, t]) => `<option value="${v}"${+f.dsep === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="row"><span>Variables brighter than</span><select id="tfVmag" style="width:auto">${[[0, 'mag 8.5 (all)'], [7, 'mag 7'], [6, 'mag 6'], [5, 'mag 5']].map(([v, t]) => `<option value="${v}"${+f.vmag === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>`);
+    ['Dmag', 'Dsep', 'Vmag'].forEach((k) => { $('tf' + k).onchange = () => { f[k.toLowerCase()] = +$('tf' + k).value; save(); dirty = true; }; });
+    $('tfilt').querySelectorAll('[data-tf]').forEach((el) => { el.onchange = () => { f[el.dataset.tf][el.dataset.k] = el.checked; save(); dirty = true; if (el.checked && /^(dbl|vars)$/.test(el.dataset.k)) loadStars2(); renderTargetFilter(); }; });
     $('tfMag').onchange = () => { f.mag = +$('tfMag').value; save(); dirty = true; renderTargetFilter(); };
     $('tfSize').onchange = () => { f.size = +$('tfSize').value; save(); dirty = true; renderTargetFilter(); };
     $('tfQmag').onchange = () => { f.qmag = +$('tfQmag').value; save(); dirty = true; renderTargetFilter(); };
@@ -1879,7 +2003,7 @@
       return `<li${up ? ` data-go="planet" data-name="${b.name}" style="cursor:pointer"` : ''}><b>${b.name}</b> (mag ${b.mag.toFixed(1)}): ${up ? where(b) + (seen ? '' : ', too faint to see by eye') + goMark : 'below the horizon'}</li>`;
     }).join('') + '</ul>');
     if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(cometsNightHtml(L.lat, L.lon, a, b, fmtT), asteroidsNightHtml(L.lat, L.lon, a, b, fmtT)); }
-    if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(meteorsNightHtml(L.lat, L.lon, a, b, fmtT, site.sqm)); }
+    if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(meteorsNightHtml(L.lat, L.lon, a, b, fmtT, site.sqm), doublesVarsNightHtml(L.lat, L.lon, a, b, fmtT)); }
     if (tn) { const a = Math.max(d.getTime(), tn.sunset ? tn.sunset.getTime() : d.getTime()), b = tn.sunrise ? tn.sunrise.getTime() : a + 10 * 3600e3; if (b > a) h.push(satsNightHtml(L.lat, L.lon, a, b, fmtT)); }
     // showpieces
     const dsoNow = dsos.map((o) => ({ o, a: Sky.enuToAzAlt(Sky.mulMV(M, o.v)) })).filter((x) => x.a.alt > 15);
@@ -1953,6 +2077,7 @@
     if (b.kind === 'con') return n + ' (constellation)';
     if (b.kind === 'comet') return n;
     if (b.kind === 'meteor') return b.meteor ? b.meteor.sh.wiki : n;
+    if (b.kind === 'double' || b.kind === 'var') return /^HIP /.test(n) ? null : n;
     if (b.kind === 'asteroid') return b.asteroid ? b.asteroid.short : n;
     let m = n.match(/\bM ?(\d+)\b/); if (m) return 'Messier ' + m[1];
     m = n.match(/\b(NGC|IC) ?(\d+)\b/); if (m) return m[1] + ' ' + m[2];
@@ -2266,9 +2391,20 @@
       for (const s of satData.bright.list) if (Sky.normName(satName(s)).startsWith(nq) || Sky.normName(s.name).startsWith(nq) || String(s.id) === q.trim() || (/^sat/.test(nq) && Sat.STATIONS.has(s.id))) extra.push({ sat: s });
       if (/^starlink\d|^\d{5}/.test(nq)) for (const s of satData.starlink.list) if (Sky.normName(s.name).startsWith(nq) || String(s.id) === q.trim()) extra.push({ sat: s });
     }
+    // double and variable stars by name or designation, or "double" / "variable" for the showpieces and the brightest
+    if (nq.length >= 2) {
+      const dq = /^doub/.test(nq), vq = /^vari/.test(nq), match = (x) => Sky.normName(x.name).startsWith(nq) || (x.gcvs && Sky.normName(x.gcvs).startsWith(nq));
+      for (const x of dblList) if (dq ? x.show : match(x)) extra.push({ dbl: x });
+      for (const x of varList) if (vq ? x.max <= 3.5 && x.min - x.max >= 1 : match(x)) extra.push({ vstar: x });
+    }
+    // a star that is also a double or variable: show it as that (it carries more to say)
+    { const dv = new Set(extra.filter((x) => x.dbl || x.vstar).map((x) => (x.dbl || x.vstar).name)); for (let i = extra.length - 1; i >= 0; i--) if (extra[i].star !== undefined && dv.has(extra[i].name)) extra.splice(i, 1); }
+    // the same star as both a double and a variable: keep one row each, already the case
     // meteor showers by name, or type "meteor" for those active now
     if (metOK && (nq.length >= 3 || /^met/.test(nq))) for (const sh of Meteors.SHOWERS) if (/^meteor/.test(nq) ? Meteors.activeOn(sh, now()) : Sky.normName(sh.name).includes(nq) || Sky.normName(sh.wiki).includes(nq) || sh.code.toLowerCase() === nq) extra.push({ met: sh });
     const rows = extra.slice(0, 8).map((x, i) => {
+      if (x.dbl) return `<li data-x="${i}"><b>${esc(x.dbl.name)}</b><span class="small"> Double star, ${x.dbl.sep}″, mag ${x.dbl.mag}</span></li>`;
+      if (x.vstar) return `<li data-x="${i}"><b>${esc(x.vstar.name)}</b><span class="small"> Variable star, mag ${x.vstar.max}–${x.vstar.min}</span></li>`;
       if (x.met) return `<li data-x="${i}"><b>${esc(x.met.name)}</b><span class="small"> Meteor shower${Meteors.activeOn(x.met, now()) ? ', active now' : ''}, ZHR ${x.met.zhr}</span></li>`;
       if (x.sat) return `<li data-x="${i}"><b>${esc(satName(x.sat))}</b><span class="small"> ${Sat.STATIONS.has(x.sat.id) ? 'Space station' : x.sat.which === 'starlink' ? 'Starlink satellite' : 'Satellite'}, catalogue number ${x.sat.id}</span></li>`;
       const nm = x.ast ? x.ast.name : x.comet ? x.comet.name : x.body ? x.body.name : x.star !== undefined ? x.name : x.con.name;
@@ -2284,6 +2420,8 @@
         if (x.ast) { goTo({ name: x.ast.name, v: x.ast.v }, { kind: 'asteroid', asteroid: x.ast }); return; }
         if (x.sat) { goSat(x.sat.id, null, false); return; }
         if (x.met) { goObject('meteor', x.met.code, null, false); return; }
+        if (x.dbl) { goObject('double', x.dbl.name, null, false); return; }
+        if (x.vstar) { goObject('var', x.vstar.name, null, false); return; }
         if (x.body) { const e = Sky.azAltToEnu(x.body.az, x.body.alt); goTo({ name: x.body.name, v: Sky.mulMtV(M, e) }, { kind: x.body.kind, mag: x.body.mag, body: x.body }); }
         else if (x.star !== undefined) goTo({ name: x.name, v: [starVec[x.star * 3], starVec[x.star * 3 + 1], starVec[x.star * 3 + 2]] }, { kind: 'star', mag: starMag[x.star] });
         else goTo({ name: x.con.name, v: x.con.v }, { kind: 'con' });
@@ -2435,6 +2573,8 @@
     const ast = best.kind === 'asteroid' && best.asteroid ? best.asteroid : null;
     if (ast) txt += asteroidText(ast);
     if (best.kind === 'meteor' && best.meteor) txt += meteorText(best.meteor);
+    if (best.kind === 'double' && best.dbl) txt += doubleText(best.dbl);
+    if (best.kind === 'var' && best.vstar) txt += variableText(best.vstar);
     const sat = best.kind === 'sat' && best.sat ? best.sat : null;
     if (sat) { txt += satText(sat); selected = { name: best.name, v: Sky.mulMtV(M, best.v), maj: 0, sat }; dirty = true; }
     const pp = best.kind === 'planet' ? planetPanel(best.name) : best.kind === 'moon' ? planetPanel('Moon') : null;
@@ -2456,10 +2596,12 @@
     }
     if (best.kind === 'dso' && tgt && tgt.quasar) txt += `<br>Quasar, magnitude ${(Math.round(tgt.mag * 10 + 1e-6) / 10).toFixed(1)}, redshift ${tgt.z.toFixed(3)}<br><span class="small">Its light set out about ${Sky.lookbackGyr(tgt.z).toFixed(1)} billion years ago. It shows as a faint star; the picture is ${Math.round(tgt.fov * 60)}′ across.</span>`;
     else if (best.kind === 'dso') txt += (best.target ? `<br>${best.type ? best.type[0].toUpperCase() + best.type.slice(1) + ', s' : 'S'}ize about ${fmtSize(best.maj)} × ${fmtSize(best.min)}` : `<br>${best.visible ? 'Should be visible by eye here now' : `Needs Bortle ${best.need} or darker`}`) + fitText(best);
-    const vis = best.kind === 'dso' || best.kind === 'star' || best.kind === 'search' || best.kind === 'asteroid' ? visibility(Sky.mulMtV(M, best.v)) : null;
+    const vis = best.kind === 'dso' || best.kind === 'star' || best.kind === 'search' || best.kind === 'asteroid' || best.kind === 'double' || best.kind === 'var' ? visibility(Sky.mulMtV(M, best.v)) : null;
     if (vis) txt += `<br>${vis.text}` + (vis.at ? `<br><button id="atBtn" style="margin-top:6px">Show the sky at ${fmtT(vis.at)}</button>` : '');
+    if (best.kind === 'double' && best.dbl && best.dbl.wds) txt += `<br><a class="extLink" href="https://www.stelledoppie.it/index2.php?cerca_database=${encodeURIComponent(best.dbl.wds)}&azione=cerca_testo_database&nofilter=1" target="_blank" rel="noopener">Stelle Doppie (WDS ${esc(best.dbl.wds)})</a>`;
+    if (best.kind === 'var' && best.vstar) txt += `<br><a class="extLink" href="https://www.aavso.org/vsx/index.php?view=results.get&ident=${encodeURIComponent(best.vstar.gcvs)}" target="_blank" rel="noopener">AAVSO VSX</a>`;
     if (sat) txt += `<br><a class="extLink" href="https://www.heavens-above.com/SatInfo.aspx?satid=${sat.id}" target="_blank" rel="noopener">Heavens-Above</a> <a class="extLink" href="https://celestrak.org/satcat/table-satcat.php?CATNR=${sat.id}" target="_blank" rel="noopener">CelesTrak</a>`;
-    if (currentScope() && best.kind !== 'star' && best.kind !== 'con' && best.kind !== 'sat' && best.kind !== 'meteor') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
+    if (currentScope() && best.kind !== 'star' && best.kind !== 'con' && best.kind !== 'sat' && best.kind !== 'meteor' && best.kind !== 'double' && best.kind !== 'var') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     // Quasars: SIMBAD and NED (searched at its position) have the real data; Wikipedia only if it has an article.
     const qso = tgt && tgt.quasar ? tgt : null;
@@ -2749,7 +2891,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.29 (4 Dec 2026: meteor showers, with radiants on the sky and expected rates in Tonight and the plans)';
+  const APP_VERSION = '2.30 (4 Dec 2026: double and variable stars, with their own switches in Layers)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

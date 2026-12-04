@@ -569,3 +569,26 @@ ok('a satellite straight overhead is seen at the zenith, and passes and frame cr
   assert(Sat.arcDist([1, 0, 0], [0, 1, 0], S.norm([1, 1, 0.02])).d < 1.2, 'arc distance');
 });
 console.log(`satellites: all ok`);
+
+// ---------- meteor showers (meteors.js) ----------
+const Met = require(path.join(__dirname, '..', 'meteors.js'));
+ok('meteor shower peaks fall on the IMO dates', () => {
+  const want = { QUA: '2027-01-03', LYR: '2026-04-22', ETA: '2026-05-06', PER: '2026-08-12', ORI: '2026-10-21', LEO: '2026-11-17', GEM: '2026-12-14', URS: '2026-12-22' };
+  for (const [code, day] of Object.entries(want)) {
+    const p = Met.peakAfter(Met.SHOWERS.find((s) => s.code === code), new Date('2026-01-06T00:00:00Z'));
+    assert(Math.abs(p - Date.parse(day + 'T12:00:00Z')) < 1.5 * 864e5, `${code} peak ${p.toISOString()}`);
+  }
+});
+ok('meteor rates: Geminids active at their peak, radiant drifts, rate falls with the radiant and a bright sky', () => {
+  const gem = Met.SHOWERS.find((s) => s.code === 'GEM'), d = new Date('2026-12-14T03:00:00Z'), st = Met.state(gem, d);
+  assert(st.active && st.zhr > 120, 'GEM zhr ' + st.zhr);
+  assert(!Met.activeOn(gem, new Date('2026-07-01T00:00:00Z')) && Met.activeOn(Met.SHOWERS.find((s) => s.code === 'QUA'), new Date('2027-01-02T00:00:00Z')), 'active windows, across new year');
+  near(Met.state(gem, new Date('2026-12-10T03:00:00Z')).ra, 112 - 4, 0.5, 'radiant drift');
+  near(Met.hourlyRate(100, 90, 6.5, 2.5), 100, 1e-9, 'ideal');
+  near(Met.hourlyRate(100, 30, 6.5, 2.5), 50, 1e-9, 'radiant 30° up');
+  near(Met.hourlyRate(100, 90, 5.5, 2.5), 40, 1e-9, 'one magnitude brighter sky');
+  assert(Met.hourlyRate(100, -5, 6.5) === 0, 'radiant down');
+  assert(Met.activeAt(d)[0].sh.code === 'GEM', 'Geminids lead in mid-December');
+  assert(Met.SHOWERS.find((s) => s.code === 'ETA').wiki === 'Eta Aquariids' && Met.SHOWERS.find((s) => s.code === 'NTA').wiki === 'Taurids', 'Wikipedia titles');
+});
+console.log('meteors: all ok');

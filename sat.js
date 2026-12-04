@@ -148,7 +148,7 @@
     temp = 1 / pl;
     const temp1 = 0.5 * J2 * temp, temp2 = temp1 * temp;
     const mrt = rl * (1 - 1.5 * temp2 * betal * s.con41) + 0.5 * temp1 * s.x1mth2 * cos2u;
-    if (mrt < 1) return null; // decayed
+    if (mrt < 1 || mrt > 12) return null; // decayed, or far beyond where these elements mean anything
     su -= 0.25 * temp2 * s.x7thm1 * sin2u;
     const xnode = nodem + 1.5 * temp2 * cosip * sin2u, xinc = s.inclo + 1.5 * temp2 * cosip * sinip * cos2u;
     const sinsu = Math.sin(su), cossu = Math.cos(su), snod = Math.sin(xnode), cnod = Math.cos(xnode), sini = Math.sin(xinc), cosi = Math.cos(xinc);
@@ -284,6 +284,12 @@
     }
     return out.sort((x, y) => x.ms - y.ms);
   }
+  // The same orbit without atmospheric drag: for counting satellites statistically on dates months from when the
+  // orbits were measured, where drag would have wrecked the propagation (each one's own position is long lost then,
+  // but its shell, tilt, height and the turning of its orbit plane still hold).
+  function noDrag(s) {
+    return init({ name: s.name, id: s.id, std: s.std, which: s.which, epoch: s.epoch, incl: s.incl, raan: s.raan, ecc: s.ecc, argp: s.argp, ma: s.ma, n: s.n, bstar: 0 });
+  }
   // How many satellites are in sunlight and at least minAlt up at a moment (e.g. Starlink after dusk).
   function litCount(sats, obs, ms, minAlt) {
     const m = moment(obs, ms); let n = 0;
@@ -295,7 +301,7 @@
   // Standard magnitudes where known (ISS, Tiangong, Hubble, Fermi); the crewed stations kept from CelesTrak's "stations" list.
   const STD = { 25544: -1.8, 48274: -0.8, 20580: 2.2, 33053: 4.0 };
   const STATIONS = new Set([25544, 48274]);
-  const api = { STD, STATIONS, fromTle, parseTleText, fromRow, toRow, sgp4, posAt, gmst, observer, sunDir, sunlit, moment, look, magnitude, passes, arcDist, crossings, litCount, RE };
+  const api = { STD, STATIONS, fromTle, parseTleText, fromRow, toRow, sgp4, posAt, gmst, observer, sunDir, sunlit, moment, look, magnitude, passes, arcDist, crossings, noDrag, litCount, RE };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Sat = api;
 })(typeof window !== 'undefined' ? window : globalThis);

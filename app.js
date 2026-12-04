@@ -22,12 +22,12 @@
   const LAYERS = [
     ['milkyway', 'Milky Way'], ['moon', 'Moon'], ['planets', 'Planets'], ['stars', 'Stars'],
     ['starNames', 'Star names'], ['constLines', 'Constellation lines'], ['constNames', 'Constellation names'],
-    ['comets', 'Comets'], ['sats', 'Satellites'], ['dso', 'Showpiece objects'], ['targets', 'Imaging targets'], ['pictures', 'Target pictures'], ['horizon', 'Compass points'], ['grid', 'Altitude grid'],
+    ['comets', 'Comets'], ['sats', 'Satellites'], ['meteors', 'Meteor radiants'], ['dso', 'Showpiece objects'], ['targets', 'Imaging targets'], ['pictures', 'Target pictures'], ['horizon', 'Compass points'], ['grid', 'Altitude grid'],
   ];
   const DEFAULTS = {
     view: 'S', fov: 90, night: false, limitStars: true,
     layers: { milkyway: true, moon: true, planets: true, stars: true, starNames: true, constLines: true,
-      constNames: false, comets: true, sats: true, dso: true, targets: true, pictures: true, horizon: true, grid: false },
+      constNames: false, comets: true, sats: true, meteors: true, dso: true, targets: true, pictures: true, horizon: true, grid: false },
     bortleManual: false, bortleValue: 3, locManual: false, mLat: null, mLon: null, corr: 0, lastFix: null,
     scope: '', scopeCam: 'tele', scopeOrient: 'auto', frameLock: null, scopeRot: 0, scopeMount: 'altaz', mosaic: false, mosaicMax: 'auto', startAsk: true, plan: null, rigs: [],
     coords: { j2000: true, jnow: false, altaz: true, gal: false, ecl: false, fmt: 'sex' },
@@ -479,11 +479,13 @@
   // scaled up, to stay quick). Their shells change little from week to week, so this works for any date.
   function starlinkNightHtml(obs, from, to, T) {
     const d = satData.starlink; if (!d.list.length) return '<p class="small">Starlink times load the first time the app is online.</p>';
-    const sub = d.list.filter((s, i) => i % 3 === 0), k = d.list.length / sub.length, pts = [];
+    // far from when the orbits were measured, count with drag left out (see Sat.noDrag)
+    const far = Math.abs(from - d.at) > 5 * 864e5;
+    const sub = d.list.filter((s, i) => i % 3 === 0).map((s) => (far ? Sat.noDrag(s) : s)), k = d.list.length / sub.length, pts = [];
     for (let t = from; t <= to; t += 20 * 60e3) { const c = Sat.litCount(sub, obs, t, 30); if (c !== null) pts.push({ t, n: Math.round(c * k) }); }
     if (!pts.length) return '';
     const quiet = pts.filter((p) => p.n <= 5), most = Math.max(...pts.map((p) => p.n));
-    const lead = `<p><b>Starlink</b>: up to ${most} in sunlight more than 30° up at a time this night.`;
+    const lead = `<p><b>Starlink</b>: up to ${most} in sunlight more than 30° up at a time this night${far ? " (estimated from today's satellites)" : ''}.`;
     if (!quiet.length) return lead + ' They stay sunlit all night here, so expect trails in long exposures; stacking with sigma clipping removes most of them.</p>';
     const q0 = quiet[0].t, q1 = quiet[quiet.length - 1].t;
     return lead + ` Fewest trails (5 or fewer sunlit above 30°) from <b>${T(new Date(q0))}</b> to <b>${T(new Date(q1))}</b>; the hours after dusk and before dawn are busiest.</p>`;
@@ -543,6 +545,73 @@
   if (S.layers.sats) loadSats('bright');
   if (S.sat.starlink || (S.sat.warn && S.scope)) loadSats('starlink');
 
+  // ---------- meteor showers (meteors.js: the IMO working list): radiants on the sky, rates in Tonight and the plans ----------
+  const metOK = typeof Meteors !== 'undefined';
+  let metNow = [], metKey = '';
+  // Showers active now with their radiant (J2000 unit vector), refreshed every hour of (shifted) time
+  function updateMeteors(d) {
+    if (!metOK) return;
+    const k = Math.floor(d.getTime() / 3600e3);
+    if (k === metKey) return;
+    metKey = k;
+    metNow = Meteors.activeAt(d).filter((x) => x.zhr >= 1 || x.sh.major).map((x) => Object.assign(x, { v: Sky.raDecToVec(x.ra, x.dec), peak: Meteors.peakAfter(x.sh, new Date(d.getTime() - 20 * 864e5)) }));
+  }
+  const fmtDate = (d) => d.toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short' }, tzOpt()));
+  const peakWhen = (x, d) => { const days = (x.peak - d) / 864e5; return Math.abs(days) < 1 ? 'peaks tonight' : days > 0 ? `peak ${fmtDate(x.peak)}` : `peaked ${fmtDate(x.peak)}`; };
+  // Meteors an hour through a night: every 20 minutes the radiant's height and the faintest stars (twilight, Moon and
+  // the site's light pollution), best time and rate. sqm = the site's darkness.
+  function meteorNight(x, lat, lon, from, to, sqm, samples) {
+    let best = null;
+    for (const s of samples) {
+      const a = Sky.enuToAzAlt(Sky.mulMV(s.M, x.v));
+      const hr = Meteors.hourlyRate(Meteors.state(x.sh, s.t).zhr, a.alt, s.nelm, x.sh.r);
+      if (!best || hr > best.hr) best = { hr, at: s.t, alt: a.alt, az: a.az };
+    }
+    return best;
+  }
+  function nightSamples(lat, lon, from, to, sqm) {
+    const out = [];
+    for (let t = from; t <= to; t += 20 * 60e3) {
+      const d = new Date(t), b = Sky.solarSystem(d, lat, lon, 0), sun = b.find((q) => q.kind === 'sun'), moon = b.find((q) => q.kind === 'moon');
+      out.push({ t: d, M: Sky.eqjToEnu(d, lat, lon, 0), nelm: Sky.effectiveSky(sqm, sun.alt, moon).nelm });
+    }
+    return out;
+  }
+  const metCache = new Map();
+  function meteorsNightHtml(lat, lon, from, to, T, sqm) {
+    if (!metOK || !(to > from)) return '';
+    const key = [lat.toFixed(2), lon.toFixed(2), Math.round(from / 600e3), Math.round(to / 600e3), sqm.toFixed(1)].join();
+    if (metCache.has(key)) return metCache.get(key);
+    const mid = new Date((from + to) / 2), act = Meteors.activeAt(mid).filter((x) => x.zhr >= 1 || x.sh.major);
+    const samples = act.length ? nightSamples(lat, lon, from, to, sqm) : [];
+    const rows = [];
+    for (const x of act) {
+      x.v = Sky.raDecToVec(x.ra, x.dec); x.peak = Meteors.peakAfter(x.sh, new Date(mid.getTime() - 20 * 864e5));
+      const b = meteorNight(x, lat, lon, from, to, sqm, samples);
+      const n = b ? Math.round(b.hr) : 0, pk = Math.abs(x.peak - mid) < 864e5;
+      rows.push({ n, html: `<li${b && b.alt > 0 ? ` data-go="meteor" data-name="${x.sh.code}" data-at="${b.at.getTime()}" style="cursor:pointer"` : ''}><b>${esc(x.sh.name)}</b> (${pk ? '<span class="good">peak night</span>' : peakWhen(x, mid)}, ZHR ${Math.round(x.zhr) || '<1'}): ` +
+        (b && b.alt > 0 ? (n >= 1 ? `up to <b>${n}</b> an hour here around ${T(b.at)}, radiant ${Math.round(b.alt)}° up in the ${compass(b.az)}` : `under 1 an hour here; radiant ${Math.round(b.alt)}° up at best`) + goMark : 'radiant below the horizon in the dark hours') + '</li>' });
+    }
+    rows.sort((a, b) => b.n - a.n);
+    let html = '<h3>Meteor showers</h3>' + (rows.length ? '<ul class="vis">' + rows.slice(0, 6).map((r) => r.html).join('') + '</ul>' : '<p class="small">No meteor showers active this night; expect a few random meteors an hour from a dark site.</p>');
+    const up = Meteors.upcoming(new Date(to), 45).filter((u) => u.peak > to + 864e5 && !act.some((x) => x.sh === u.sh && Math.abs(x.peak - u.peak) < 864e5));
+    if (up.length) html += '<p class="small">Coming up: ' + up.slice(0, 3).map((u) => { const ph = Astronomy.MoonPhase(u.peak), frac = (1 - Math.cos(ph * Sky.D2R)) / 2; return `${u.sh.name} peak ${fmtDate(u.peak)} (ZHR ${u.sh.zhr}, Moon ${Math.round(frac * 100)}% lit)`; }).join(', ') + '.</p>';
+    html += '<p class="small">Rates are for one observer under your sky with the radiant\'s height and the Moon taken into account; real showers vary. Lie back and look about 45° up, away from the radiant.</p>';
+    metCache.set(key, html);
+    return html;
+  }
+  // Info box text for a shower's radiant
+  function meteorText(x) {
+    const sh = x.sh, d = now(), L = loc(), mon = (md) => new Date(Date.UTC(2001, md[0] - 1, md[1])).toLocaleDateString([], { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    let h = `<br>Meteor shower radiant: active ${mon(sh.from)} to ${mon(sh.to)}, ${peakWhen(x, d)} (ZHR ${sh.zhr} at its peak, ${Math.round(x.zhr) || 'under 1'} now)` +
+      `<br>Meteors hit the air at ${sh.v} km/s${sh.v >= 60 ? ', fast with many trains' : sh.v <= 25 ? ', slow and graceful' : ''}. Parent: ${esc(sh.parent)}`;
+    if (L && eff && M) {
+      const a = Sky.enuToAzAlt(Sky.mulMV(M, x.v)), hr = Meteors.hourlyRate(x.zhr, a.alt, eff.nelm, sh.r);
+      h += `<br>${a.alt > 0 ? `About <b>${hr >= 1 ? Math.round(hr) : 'under 1'}</b> an hour from here now (faintest stars ${eff.nelm.toFixed(1)})` : 'Radiant below the horizon now'}`;
+    }
+    return h + '<br><span class="small">Meteors appear anywhere in the sky; trace their trails back and they meet here. Data: International Meteor Organization.</span>';
+  }
+
   function recompute(force) {
     const L = loc();
     if (!L) { M = null; draw(); renderStatus(); return; }
@@ -554,6 +623,7 @@
     try { updateComets(d); } catch (e) { cometViews = []; }
     try { updateAsteroids(d); } catch (e) { astViews = []; }
     try { updateSats(); } catch (e) { satNow = []; }
+    try { updateMeteors(d); } catch (e) { metNow = []; }
     const est = Sky.estimateBortle(L.lat, L.lon, SKYDATA.cities);
     site = S.bortleManual && !planView ? { manual: true, bortle: +S.bortleValue, sqm: Sky.bortleToSqm(+S.bortleValue), est } : Object.assign({ manual: false, est }, est);
     const moon = bodies.find((b) => b.kind === 'moon'), sun = bodies.find((b) => b.kind === 'sun');
@@ -812,6 +882,21 @@
         ctx.beginPath(); ctx.moveTo(p.x, p.y - r - 5 * DPR); ctx.lineTo(p.x + r + 5 * DPR, p.y); ctx.lineTo(p.x, p.y + r + 5 * DPR); ctx.lineTo(p.x - r - 5 * DPR, p.y); ctx.closePath(); ctx.stroke();
         if (zoomed || dwarf || av.mag <= 9) softLabel(av.short, p.x + r + 7 * DPR, p.y + 4 * DPR, 'rgba(255,190,130,0.9)', (dwarf ? 'bold ' : '') + fs(11), dwarf ? 7 : 4);
         hits.push({ x: p.x, y: p.y, r: 24 * DPR, kind: 'asteroid', name: av.name, asteroid: av, v, exact: true });
+      }
+    }
+
+    // meteor shower radiants: a small starburst, named with its peak
+    if (S.layers.meteors !== false) {
+      for (const x of metNow) {
+        const v = enu(x.v); if (v[2] < -0.02) continue;
+        const p = P(v); if (!onScreen(p, 30)) continue;
+        const strong = x.zhr >= 10, R = (strong ? 9 : 6) * DPR;
+        ctx.strokeStyle = strong ? 'rgba(220,170,255,0.9)' : 'rgba(220,170,255,0.6)'; ctx.lineWidth = 1.3 * DPR;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ctx.moveTo(p.x + Math.cos(a) * R * 0.45, p.y + Math.sin(a) * R * 0.45); ctx.lineTo(p.x + Math.cos(a) * R * (i % 2 ? 1 : 1.5), p.y + Math.sin(a) * R * (i % 2 ? 1 : 1.5)); }
+        ctx.stroke();
+        softLabel(`${x.sh.name} · ${peakWhen(x, now())}`, p.x + R + 6 * DPR, p.y + 4 * DPR, 'rgba(225,185,255,0.9)', (strong ? 'bold ' : '') + fs(11), strong ? 7 : 3);
+        hits.push({ x: p.x, y: p.y, r: 24 * DPR, kind: 'meteor', name: x.sh.name, meteor: x, v, exact: true });
       }
     }
 
@@ -1213,6 +1298,15 @@
   }
   function goObject(kind, name, at, inPlan) {
     if (kind === 'sat') { goSat(+name, at, inPlan); return; }
+    if (kind === 'meteor') {
+      if (inPlan) enterPlanView(new Date(at || Date.now()));
+      else { openSheet(null); if (at) tOffsetH = Math.round((at - Date.now()) / 3600e3 * 4) / 4; }
+      if (!S.layers.meteors) { S.layers.meteors = true; const el = document.querySelector('[data-layer="meteors"]'); if (el) el.checked = true; }
+      metKey = ''; recompute(true);
+      const x = metNow.find((m) => m.sh.code === name) || (metOK && (() => { const sh = Meteors.SHOWERS.find((q) => q.code === name), st = Meteors.state(sh, now()); return Object.assign({ sh }, st, { v: Sky.raDecToVec(st.ra, st.dec), peak: Meteors.peakAfter(sh, new Date(now().getTime() - 20 * 864e5)) }); })());
+      if (x) goTo({ name: x.sh.name, v: x.v }, { kind: 'meteor', meteor: x });
+      return;
+    }
     if (inPlan) enterPlanView(new Date(at || Date.now()));
     else {
       openSheet(null);
@@ -1604,6 +1698,7 @@
     h += n.core.hours ? `<p>Milky Way core: above 15° from ${T(n.core.from)} to ${T(n.core.to)}, highest ${Math.round(n.core.bestAlt)}° at ${T(n.core.best)}; ${hrs(n.core.moonFree)} of that with no Moon.</p>` : '<p>Milky Way core: not up in darkness this night.</p>';
     h += n.planets.length ? '<p>Planets (10° or more up after sunset/before sunrise). Tap one to see it in the sky:</p><ul class="vis">' + n.planets.map((q) => `<li data-go="planet" data-name="${q.name}" data-at="${q.at.getTime()}" style="cursor:pointer"><b>${q.name}</b>: ${q.to - q.from < 30 * 60e3 ? 'around ' + T(q.from) : T(q.from) + ' to ' + T(q.to)}, highest ${Math.round(q.maxAlt)}° at ${T(q.at)}${goMark}</li>`).join('') + '</ul>' : '<p>No planets well placed.</p>';
     { const [a, b] = nightWindow(n); h += cometsNightHtml(p.lat, p.lon, a, b, T) + asteroidsNightHtml(p.lat, p.lon, a, b, T); }
+    { const [a, b] = nightWindow(n); h += meteorsNightHtml(p.lat, p.lon, a, b, T, (planEst || Sky.estimateBortle(p.lat, p.lon, SKYDATA.cities)).sqm); }
     { const w = nightWindow(n); h += satsNightHtml(p.lat, p.lon, n.sunset ? n.sunset.getTime() : w[0], n.sunrise ? n.sunrise.getTime() : w[1], T); }
     const at = n.darkStart || n.sunset || n.noon;
     h += `<button id="planShow" style="width:100%;padding:12px;margin:6px 0">Show this sky (${T(at)})</button>`;
@@ -1784,6 +1879,7 @@
       return `<li${up ? ` data-go="planet" data-name="${b.name}" style="cursor:pointer"` : ''}><b>${b.name}</b> (mag ${b.mag.toFixed(1)}): ${up ? where(b) + (seen ? '' : ', too faint to see by eye') + goMark : 'below the horizon'}</li>`;
     }).join('') + '</ul>');
     if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(cometsNightHtml(L.lat, L.lon, a, b, fmtT), asteroidsNightHtml(L.lat, L.lon, a, b, fmtT)); }
+    if (tn) { const a = tn.darkStart ? Math.max(d.getTime(), tn.darkStart.getTime()) : d.getTime(), b = tn.darkEnd ? tn.darkEnd.getTime() : a + 8 * 3600e3; if (b > a) h.push(meteorsNightHtml(L.lat, L.lon, a, b, fmtT, site.sqm)); }
     if (tn) { const a = Math.max(d.getTime(), tn.sunset ? tn.sunset.getTime() : d.getTime()), b = tn.sunrise ? tn.sunrise.getTime() : a + 10 * 3600e3; if (b > a) h.push(satsNightHtml(L.lat, L.lon, a, b, fmtT)); }
     // showpieces
     const dsoNow = dsos.map((o) => ({ o, a: Sky.enuToAzAlt(Sky.mulMV(M, o.v)) })).filter((x) => x.a.alt > 15);
@@ -1856,6 +1952,7 @@
     if (b.kind === 'pole') return 'Celestial pole';
     if (b.kind === 'con') return n + ' (constellation)';
     if (b.kind === 'comet') return n;
+    if (b.kind === 'meteor') return b.meteor ? b.meteor.sh.wiki : n;
     if (b.kind === 'asteroid') return b.asteroid ? b.asteroid.short : n;
     let m = n.match(/\bM ?(\d+)\b/); if (m) return 'Messier ' + m[1];
     m = n.match(/\b(NGC|IC) ?(\d+)\b/); if (m) return m[1] + ' ' + m[2];
@@ -2169,7 +2266,10 @@
       for (const s of satData.bright.list) if (Sky.normName(satName(s)).startsWith(nq) || Sky.normName(s.name).startsWith(nq) || String(s.id) === q.trim() || (/^sat/.test(nq) && Sat.STATIONS.has(s.id))) extra.push({ sat: s });
       if (/^starlink\d|^\d{5}/.test(nq)) for (const s of satData.starlink.list) if (Sky.normName(s.name).startsWith(nq) || String(s.id) === q.trim()) extra.push({ sat: s });
     }
+    // meteor showers by name, or type "meteor" for those active now
+    if (metOK && (nq.length >= 3 || /^met/.test(nq))) for (const sh of Meteors.SHOWERS) if (/^meteor/.test(nq) ? Meteors.activeOn(sh, now()) : Sky.normName(sh.name).includes(nq) || Sky.normName(sh.wiki).includes(nq) || sh.code.toLowerCase() === nq) extra.push({ met: sh });
     const rows = extra.slice(0, 8).map((x, i) => {
+      if (x.met) return `<li data-x="${i}"><b>${esc(x.met.name)}</b><span class="small"> Meteor shower${Meteors.activeOn(x.met, now()) ? ', active now' : ''}, ZHR ${x.met.zhr}</span></li>`;
       if (x.sat) return `<li data-x="${i}"><b>${esc(satName(x.sat))}</b><span class="small"> ${Sat.STATIONS.has(x.sat.id) ? 'Space station' : x.sat.which === 'starlink' ? 'Starlink satellite' : 'Satellite'}, catalogue number ${x.sat.id}</span></li>`;
       const nm = x.ast ? x.ast.name : x.comet ? x.comet.name : x.body ? x.body.name : x.star !== undefined ? x.name : x.con.name;
       const what = x.ast ? `${astKind(x.ast.a)}, mag ${x.ast.mag.toFixed(1)}` : x.comet ? `Comet${x.comet.mag !== null ? ', mag ' + x.comet.mag.toFixed(1) : ''}` : x.body ? (x.body.kind === 'moon' ? 'Moon' : 'Planet') : x.star !== undefined ? 'Star' : 'Constellation';
@@ -2183,6 +2283,7 @@
         if (x.comet) { goTo({ name: x.comet.name, v: x.comet.v }, { kind: 'comet', comet: x.comet }); return; }
         if (x.ast) { goTo({ name: x.ast.name, v: x.ast.v }, { kind: 'asteroid', asteroid: x.ast }); return; }
         if (x.sat) { goSat(x.sat.id, null, false); return; }
+        if (x.met) { goObject('meteor', x.met.code, null, false); return; }
         if (x.body) { const e = Sky.azAltToEnu(x.body.az, x.body.alt); goTo({ name: x.body.name, v: Sky.mulMtV(M, e) }, { kind: x.body.kind, mag: x.body.mag, body: x.body }); }
         else if (x.star !== undefined) goTo({ name: x.name, v: [starVec[x.star * 3], starVec[x.star * 3 + 1], starVec[x.star * 3 + 2]] }, { kind: 'star', mag: starMag[x.star] });
         else goTo({ name: x.con.name, v: x.con.v }, { kind: 'con' });
@@ -2333,6 +2434,7 @@
     }
     const ast = best.kind === 'asteroid' && best.asteroid ? best.asteroid : null;
     if (ast) txt += asteroidText(ast);
+    if (best.kind === 'meteor' && best.meteor) txt += meteorText(best.meteor);
     const sat = best.kind === 'sat' && best.sat ? best.sat : null;
     if (sat) { txt += satText(sat); selected = { name: best.name, v: Sky.mulMtV(M, best.v), maj: 0, sat }; dirty = true; }
     const pp = best.kind === 'planet' ? planetPanel(best.name) : best.kind === 'moon' ? planetPanel('Moon') : null;
@@ -2357,7 +2459,7 @@
     const vis = best.kind === 'dso' || best.kind === 'star' || best.kind === 'search' || best.kind === 'asteroid' ? visibility(Sky.mulMtV(M, best.v)) : null;
     if (vis) txt += `<br>${vis.text}` + (vis.at ? `<br><button id="atBtn" style="margin-top:6px">Show the sky at ${fmtT(vis.at)}</button>` : '');
     if (sat) txt += `<br><a class="extLink" href="https://www.heavens-above.com/SatInfo.aspx?satid=${sat.id}" target="_blank" rel="noopener">Heavens-Above</a> <a class="extLink" href="https://celestrak.org/satcat/table-satcat.php?CATNR=${sat.id}" target="_blank" rel="noopener">CelesTrak</a>`;
-    if (currentScope() && best.kind !== 'star' && best.kind !== 'con' && best.kind !== 'sat') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
+    if (currentScope() && best.kind !== 'star' && best.kind !== 'con' && best.kind !== 'sat' && best.kind !== 'meteor') txt += `<br><br><button id="frameBtn">Put ${scopeTitle(currentScope())} frame here</button>` + (best.maj ? ` <button id="bestBtn">Best framing</button>` : '');
     if (S.view === 'follow' && orientCam) txt += `<br><br><button id="alignBtn">Line up on this</button><div class="small" style="margin-top:6px">Only if you are pointing the phone straight at it now.</div>`;
     // Quasars: SIMBAD and NED (searched at its position) have the real data; Wikipedia only if it has an article.
     const qso = tgt && tgt.quasar ? tgt : null;
@@ -2647,7 +2749,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.28 (4 Dec 2026: satellites and the ISS, with passes, and Starlink trail warnings for the telescope frame)';
+  const APP_VERSION = '2.29 (4 Dec 2026: meteor showers, with radiants on the sky and expected rates in Tonight and the plans)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

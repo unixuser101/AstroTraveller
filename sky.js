@@ -1395,7 +1395,7 @@
     if ((m = all.match(/(?:^|[\s(|,])B ?(\d+)\b/))) add('Barnard ' + m[1], 'nebula');
     if ((m = all.match(/\bAbell (\d+)\b/))) add('Abell ' + m[1], t && t.type === 'planetary nebula' ? 'nebula' : null);
     for (const x of all.matchAll(/\b(LBN|LDN|vdB) ?(\d+)\b/g)) add(x[1] + ' ' + x[2]);
-    if (t && t.quasar) add(t.label, null);
+    if (t && t.quasar) { out.length = 0; add(t.label, 'quasar|blazar|galax|active|nucle|radio'); }
     if (isCat) add(common);
     return out;
   }

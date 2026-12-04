@@ -497,7 +497,8 @@ ok('Wikipedia: likely article titles for every catalogue', () => {
   assert(titles(/^Sh2-1$/).includes('Sh2-1') && titles(/^Sh2-1$/).includes('Sharpless 2-1'));
   assert.strictEqual(titles(/^B 33\b/)[0], 'Horsehead Nebula');
   assert.deepStrictEqual(c(/^Abell 39/), [{ title: 'Abell 39', need: 'nebula' }], 'Abell PN must be a nebula, not a galaxy cluster');
-  assert.strictEqual(titles(/^3C 273/)[0], '3C 273');
+  assert.deepStrictEqual(c(/^3C 273/).map((x) => x.title), ['3C 273'], 'quasars: only their own name');
+  assert(c(/^3C 273/)[0].need, 'quasar articles must be about a quasar or galaxy');
   assert.strictEqual(titles(/Andromeda/)[0], 'Messier 31');
   assert(titles(/Horsehead & Flame/).includes('Barnard 33'), 'curated other names are used');
   assert(all.every((t) => S.wikiCandidates(t.name, t).length), 'every target has a title to try');

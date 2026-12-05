@@ -41,6 +41,13 @@
       if ($('mountOptsH')) sh.appendChild($('mountOptsH'));
       if ($('mountOpts')) sh.appendChild($('mountOpts'));
     }
+    // 2.44: Session log, Your horizon and Imaging target pictures moved from Layers to Scope too
+    const ls = $('layersSheet'), ss = $('scopeSheet');
+    if (ls && ss) {
+      ['logOptsH', 'logOpts', 'hzOptsH', 'hzOpts'].forEach((id) => { const n = $(id); if (n && ls.contains(n)) ss.appendChild(n); });
+      let n = [...ls.querySelectorAll('h3')].find((h) => /pictures/i.test(h.textContent));
+      while (n) { const nx = n.nextElementSibling; ss.appendChild(n); n = nx; }
+    }
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
   const { D2R, R2D, wrap360, clamp } = Sky;
@@ -2521,8 +2528,8 @@
   $('hzMark').onclick = () => { if (!hzEdit || !lastView) return; const a = Sky.enuToAzAlt(lastView.cam.f); hzAdd(a.az, a.alt); };
   $('hzUndo').onclick = () => { if (hzEdit && hzEdit.hist.length) hzDraft(hzEdit.hist.pop()); };
   $('hzClear').onclick = () => { if (hzEdit && hzEdit.pts.length) { hzPush(); hzDraft([]); } };
-  $('hzCancel').onclick = () => { hzStop(false); openSheet('layersSheet'); };
-  $('hzDone').onclick = () => { hzStop(true); openSheet('layersSheet'); const el = $('hzOptsH'); if (el) el.scrollIntoView({ block: 'start' }); };
+  $('hzCancel').onclick = () => { hzStop(false); openSheet('scopeSheet'); };
+  $('hzDone').onclick = () => { hzStop(true); openSheet('scopeSheet'); const el = $('hzOptsH'); if (el) el.scrollIntoView({ block: 'start' }); };
   let hzDel = null;
   function renderHzOpts() {
     const el = $('hzOpts'); if (!el) return;
@@ -2553,7 +2560,7 @@
     }; });
     el.querySelectorAll('[data-hzn]').forEach((i) => { i.onchange = () => { const r = horizons.find((x) => x.id === i.dataset.hzn); if (r) { r.name = i.value.trim() || r.name; hzSave(); } }; });
   }
-  $('layersBtn').addEventListener('click', () => renderHzOpts()); // drawn when Layers opens (it needs the location)
+  if ($('scopeBtn')) $('scopeBtn').addEventListener('click', () => renderHzOpts()); // drawn when Scope opens (it needs the location)
   $('limitStars').checked = !!S.limitStars;
   $('limitStars').onchange = () => { S.limitStars = $('limitStars').checked; save(); dirty = true; };
 
@@ -3729,7 +3736,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.43 (5 Dec 2026: telescope settings under their own Scope button; swipe a telescope to delete it)';
+  const APP_VERSION = '2.44 (5 Dec 2026: Session log, Your horizon and target pictures moved under Scope)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

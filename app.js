@@ -10,6 +10,7 @@
     const ps = $('planSheet'); add('planSaved', ps, '<div id="planSaved"></div>', ps && ps.querySelector('.row'));
     if ($('tNow')) $('tNow').remove(); // replaced by Home in 2.9
     const cr = $('scopeCamRow'); add('rigBox', cr && cr.parentNode, '<div id="rigBox" hidden></div>', cr && cr.nextSibling);
+    add('rigList', cr && cr.parentNode, '<div id="rigList" hidden></div>', cr);
     const tf = $('tfilt'); add('satOpts', tf && tf.parentNode, '<div id="satOpts"></div>', tf && tf.nextSibling);
     if ($('satOpts') && !$('satOptsH')) { const h3 = document.createElement('h3'); h3.id = 'satOptsH'; h3.textContent = 'Satellites'; $('satOpts').before(h3); }
     const so = $('satOpts'); add('evOpts', so && so.parentNode, '<div id="evOpts"></div>', so && so.nextSibling);
@@ -3460,6 +3461,38 @@
       (S.rigs.length ? '<optgroup label="My telescopes">' + S.rigs.map((r) => scopeOpt(Sky.rigScope(r))).join('') + '</optgroup>' : '') +
       '<option value="__add">＋ Add my own telescope (Askar, Celestron, Sky-Watcher or any other)…</option>';
     $('scopeSel').value = S.scope || '';
+    renderRigList();
+  }
+  // "My telescopes": each saved rig with Edit and Delete; a delete can be undone until the next one.
+  let rigUndo = null; // {rig, index, wasCurrent}
+  function deleteRig(rig) {
+    const index = S.rigs.indexOf(rig); if (index < 0) return;
+    rigUndo = { rig, index, wasCurrent: S.scope === rig.id };
+    S.rigs.splice(index, 1);
+    if (rigUndo.wasCurrent) { S.scope = ''; S.frameLock = null; }
+    save(); fillScopeSel(); renderCamSel(); renderRigBox(); renderScopeBar(); dirty = true;
+  }
+  function undoDeleteRig() {
+    if (!rigUndo) return;
+    const { rig, index, wasCurrent } = rigUndo; rigUndo = null;
+    if (!S.rigs.some((r) => r.id === rig.id)) S.rigs.splice(Math.min(index, S.rigs.length), 0, rig);
+    if (wasCurrent && !S.scope) S.scope = rig.id;
+    save(); fillScopeSel(); renderCamSel(); renderRigBox(); renderScopeBar(); dirty = true;
+  }
+  function renderRigList() {
+    const box = $('rigList'); if (!box) return;
+    box.hidden = !S.rigs.length && !rigUndo;
+    box.innerHTML = (S.rigs.length ? '<p class="small" style="margin:6px 0 2px">My telescopes</p>' : '') +
+      S.rigs.map((r) => { const f = Sky.scopeFov(Sky.rigScope(r), 'tele');
+        return `<div class="row" data-rig="${esc(r.id)}"><span>${esc(r.name)} <span class="small">${f.long.toFixed(1)}°×${f.short.toFixed(1)}°</span></span>` +
+          `<span style="display:flex;gap:6px;flex-shrink:0"><button data-rigedit style="padding:4px 10px">${S.scope === r.id ? 'Editing' : 'Edit'}</button><button data-rigdel style="padding:4px 10px" aria-label="Delete ${esc(r.name)}">Delete</button></span></div>`; }).join('') +
+      (rigUndo ? `<div class="row"><span class="small">Deleted ${esc(rigUndo.rig.name)}.</span><button id="rigUndo" style="padding:4px 10px">Undo</button></div>` : '');
+    box.querySelectorAll('[data-rig]').forEach((row) => {
+      const rig = S.rigs.find((r) => r.id === row.dataset.rig);
+      row.querySelector('[data-rigedit]').onclick = () => { S.scope = rig.id; rigUndo = null; save(); fillScopeSel(); renderCamSel(); renderRigBox(); renderScopeBar(); dirty = true; };
+      row.querySelector('[data-rigdel]').onclick = () => deleteRig(rig);
+    });
+    if ($('rigUndo')) $('rigUndo').onclick = undoDeleteRig;
   }
   fillScopeSel();
   // ---------- your own telescope + camera ----------
@@ -3528,10 +3561,7 @@
       if (x) { rig.w = x.w; rig.h = x.h; rig.px = x.px; if (x.kind !== 'both') rig.mono = x.kind === 'mono'; }
       rigChanged(); renderRigBox();
     };
-    $('rigDel').onclick = () => {
-      S.rigs = S.rigs.filter((r) => r !== rig); S.scope = ''; S.frameLock = null; save();
-      fillScopeSel(); renderCamSel(); renderRigBox(); renderScopeBar(); dirty = true;
-    };
+    $('rigDel').onclick = () => deleteRig(rig);
     rigSummary(rig);
   }
   function rigSummary(rig) {
@@ -3543,7 +3573,7 @@
     save(); const rig = currentRig(); if (rig) rigSummary(rig);
     const o = [...$('scopeSel').options].find((x) => x.value === S.scope);
     if (rig && o) { const f = Sky.scopeFov(Sky.rigScope(rig), 'tele'); o.textContent = `${rig.name} (${f.long.toFixed(1)}°×${f.short.toFixed(1)}°)`; }
-    renderScopeBar(); dirty = true;
+    renderRigList(); renderScopeBar(); dirty = true;
   }
   function renderCamSel() {
     const sc = currentScope();
@@ -3656,7 +3686,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.41 (5 Dec 2026: Celestron and Sky-Watcher telescopes to pick from in Add my own telescope)';
+  const APP_VERSION = '2.42 (5 Dec 2026: delete your own telescopes from the My telescopes list, with Undo)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

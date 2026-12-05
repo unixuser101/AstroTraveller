@@ -450,7 +450,7 @@ ok('own telescope: field of view, image scale and sub lengths from the rig', () 
 ok('Askar telescope presets: unique ids, sane numbers, 131F and its reducer', () => {
   assert.strictEqual(new Set(S.TELESCOPES.map((x) => x.id)).size, S.TELESCOPES.length, 'unique ids');
   for (const x of S.TELESCOPES) {
-    const fr = x.fl / x.aperture; assert(fr > 3 && fr < 8.5, x.name + ' f-ratio ' + fr);
+    const fr = x.fl / x.aperture; assert(fr > 1.9 && fr < 16, x.name + ' f-ratio ' + fr);
     assert(x.reducers.every(([f]) => f > 0.5 && f <= 1), x.name + ' reducers');
   }
   const m = S.TELESCOPES.find((x) => x.id === 'askar-131f');
@@ -460,6 +460,16 @@ ok('Askar telescope presets: unique ids, sane numbers, 131F and its reducer', ()
   near(i.fRatio, 7.5, 0.01, '131F f/7.5'); near(i.long, 1.37, 0.01, 'IMX571 long side'); near(i.scale, 0.79, 0.01, 'arcsec/px');
   const r = S.rigInfo({ aperture: m.aperture, fl: m.fl, factor: m.reducers[0][0], w: s.w, h: s.h, px: s.px });
   near(r.efl, 727, 1, 'reduced focal length'); near(r.fRatio, 5.55, 0.01, 'reduced f-ratio');
+});
+ok('Celestron and Sky-Watcher presets: EdgeHD 8 with its reducer, Esprit 120 with its flattener', () => {
+  assert.strictEqual(S.TELESCOPES.filter((x) => x.brand === 'Celestron').length, 23);
+  assert.strictEqual(S.TELESCOPES.filter((x) => x.brand === 'Sky-Watcher').length, 31);
+  const e = S.TELESCOPES.find((x) => x.id === 'celestron-edgehd-8');
+  assert.strictEqual(e.aperture, 203); assert.strictEqual(e.fl, 2032); assert.strictEqual(e.factor, 1);
+  near(e.fl * e.reducers[0][0] / e.aperture, 7, 0.01, 'EdgeHD 8 at f/7');
+  const r = S.TELESCOPES.find((x) => x.id === 'celestron-rasa-11-v2'); near(r.fl / r.aperture, 2.22, 0.01, 'RASA 11 f/2.2');
+  const q = S.TELESCOPES.find((x) => x.id === 'sky-watcher-esprit-120ed');
+  assert.strictEqual(q.fl, 840); assert.strictEqual(q.factor, 1); assert.strictEqual(q.reducers[1][0], 0.77);
 });
 ok('All you can eat pack: about 2,000 new objects, no duplicates, pictures, search and plans', () => {
   const EXTRA = require(path.join(__dirname, '..', 'extra.js'));

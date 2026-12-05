@@ -3736,20 +3736,25 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.46 (5 Dec 2026: Find a dark sky worldwide, from Plan ahead, Bortle on the map)';
+  const APP_VERSION = '2.47 (5 Dec 2026: Startup screen with the app icon and a progress bar)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
+  // the result goes to Settings, and to the startup screen while it is still showing
+  function updMsg(text, splashText, keep) {
+    $('updMsg').textContent = text;
+    if (splashText && window.Splash && window.Splash.active) window.Splash.say(splashText, keep);
+  }
   async function checkUpdate(auto) {
-    $('updMsg').textContent = 'Checking…';
+    updMsg('Checking…');
     try {
       const r = await fetch(LIVE + 'app.js?check=' + Date.now(), { cache: 'no-store' });
       const m = (await r.text()).match(/APP_VERSION = '([^']*)'/);
       if (!m) throw new Error('no version');
-      if (m[1] === APP_VERSION) { $('updMsg').textContent = 'You have the latest version.'; return; }
+      if (m[1] === APP_VERSION) { updMsg('You have the latest version.', '✓ Up to date'); return; }
       // automatic check: only once per app start, so a stale server copy can't cause a reload loop
-      if (auto && sessionStorage.getItem('msv-upd') === m[1]) return;
+      if (auto && sessionStorage.getItem('msv-upd') === m[1]) { updMsg('Version ' + m[1] + ' is out: tap Check for updates to try again.', 'Version ' + m[1] + ' is out'); return; }
       sessionStorage.setItem('msv-upd', m[1]);
-      $('updMsg').textContent = `Updating to version ${m[1]}…`;
+      updMsg(`Updating to version ${m[1]}…`, `Updating to version ${m[1]}…`, true);
       // running the copy built into the Android app (no connection when it started): go to the live app
       if (!location.href.startsWith(LIVE)) { location.href = LIVE; return; }
       // drop the app's cached files (not the saved target pictures) and reload from the network
@@ -3757,10 +3762,12 @@
       const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
       if (reg) await reg.update().catch(() => {});
       location.reload();
-    } catch (e) { $('updMsg').textContent = 'Could not check: are you online?'; }
+    } catch (e) { updMsg('Could not check: are you online?', 'Could not check for updates: using the copy on your phone'); }
   }
   $('updBtn').onclick = () => checkUpdate(false);
-  if (navigator.onLine !== false) setTimeout(() => checkUpdate(true), 4000);
+  // automatic check at start: the startup screen runs it as its last stage; without one (it was skipped), after 4 s
+  if (window.Splash && window.Splash.active) { if (navigator.onLine !== false) window.Splash.check(() => checkUpdate(true)); }
+  else if (navigator.onLine !== false) setTimeout(() => checkUpdate(true), 4000);
 
   // ---------- find a dark sky: certified dark sky places on a map, nearest first (darksky.js) ----------
   const loadJs = (src) => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s); });

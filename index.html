@@ -167,12 +167,65 @@
   #darkList li .km { text-align: right; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
   #darkList li .km small { display: block; color: var(--dim); font-size: 11px; }
   #darkList .chips button { padding: 5px 10px; font-size: 13px; }
+  /* Startup screen: the app icon with a 5 s progress bar while the sky data loads and updates are checked */
+  #splash { position: fixed; inset: 0; z-index: 55; background: radial-gradient(ellipse at 50% 38%, #141a33 0%, #05070c 62%, #000 100%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; transition: opacity .45s ease; }
+  #splash.done { opacity: 0; pointer-events: none; }
+  #splash img { width: min(62vw, 300px); height: auto; border-radius: 22%; box-shadow: 0 0 40px rgba(255, 207, 110, .18); }
+  #splashBar { width: min(70vw, 320px); height: 8px; border-radius: 4px; background: #1b2032; border: 1px solid var(--line); overflow: hidden; }
+  #splashFill { height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #c98a2b, var(--accent)); }
+  #splashMsg { min-height: 1.4em; font-size: 14px; color: var(--fg); text-align: center; }
+  #splashPct { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; margin-top: -14px; }
   /* Night vision: everything through a red filter */
   #redFilter { position: fixed; inset: 0; pointer-events: none; z-index: 60; background: #ff0000; mix-blend-mode: multiply; display: none; }
   html.night #redFilter { display: block; }
 </style>
 </head>
 <body>
+<div id="splash" role="progressbar" aria-label="Starting Astro Traveller">
+  <img src="icons/icon-512.png?v=2" alt="Astro Traveller">
+  <div id="splashBar"><div id="splashFill"></div></div>
+  <div id="splashPct">0%</div>
+  <div id="splashMsg">Starting…</div>
+</div>
+<script>
+// Startup screen: about 5 s, a stage at a time. Runs before the big data scripts load, so it shows straight away.
+// The last stage is the real update check: app.js answers it through Splash.check / Splash.say.
+(function () {
+  var STAGES = ['Loading stars…', 'Loading planets and the Moon…', 'Loading comets…', 'Loading minor planets…', 'Loading dark sky sites…', 'Checking for updates…'];
+  var TOTAL = 5000, el = document.getElementById('splash'), fill = document.getElementById('splashFill'), msg = document.getElementById('splashMsg'),
+    pct = document.getElementById('splashPct'), t0 = Date.now(), stage = -1, said = null, hold = false, gone = false, due = false, checker = null;
+  // run the update check once it is due (its stage, or the screen was tapped away) and app.js has handed it over
+  function runCheck() { if (due && checker) { var c = checker; checker = null; c(); } }
+  function hide() { if (gone) return; gone = true; el.classList.add('done'); setTimeout(function () { el.remove(); }, 500); window.Splash.active = false; due = true; runCheck(); }
+  window.Splash = {
+    active: true,
+    check: function (fn) { checker = fn; runCheck(); },
+    // a result from the update check; keep: stay up (an update is being downloaded and the app will reload)
+    say: function (text, keep) { if (gone) return; said = text; msg.textContent = text; hold = !!keep; }
+  };
+  function tick() {
+    if (gone) return;
+    var f = Math.min(1, (Date.now() - t0) / TOTAL), s = Math.min(STAGES.length - 1, Math.floor(f * STAGES.length));
+    // ease the bar so it slows a little near each stage end, like real loading
+    var w = (s + Math.pow((f * STAGES.length) - s, 0.7)) / STAGES.length;
+    fill.style.width = (Math.min(1, w) * 100).toFixed(1) + '%';
+    pct.textContent = Math.round(Math.min(1, w) * 100) + '%';
+    if (s !== stage) {
+      stage = s;
+      if (said === null) msg.textContent = STAGES[s];
+      if (s === STAGES.length - 1) {
+        if (navigator.onLine === false) { window.Splash.say('Offline: using the copy on your phone'); checker = null; }
+        else { due = true; runCheck(); }
+      }
+    }
+    if (f >= 1 && !hold) { setTimeout(hide, said ? 350 : 150); return; }
+    setTimeout(tick, 40);
+  }
+  el.addEventListener('click', function () { if (!hold) hide(); }); // tap to skip
+  tick();
+})();
+</script>
 <canvas id="sky"></canvas>
 
 <div id="top">

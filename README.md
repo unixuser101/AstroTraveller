@@ -2,7 +2,7 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.39** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.40** (December 2026).
 
 **At a glance**
 - Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
@@ -23,6 +23,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 
 | Version | What changed |
 |---|---|
+| 2.40 | The new app icon now reaches phones that already installed the app: the icon addresses changed, so Android notices the new icon at its next daily check |
 | 2.39 | New app icon: the smart telescope on a rock under the Milky Way, with a travel backpack and map, the AstroTraveller title and the globe. Shaped for every phone: rounded with its gold frame in the browser, full bleed on Android and iPhone home screens, and zoomed so the whole title fits inside round icons |
 | 2.38 | Night view of your horizon photo (Beta): after sunset the daylight photo fades into a night scene, with the palms, roofs and hills as dark silhouettes and the stars showing through gaps such as between palm fronds; it is shown in daylight colours again while you edit it |
 | 2.37 | Horizon photos (Beta): **Take photos all round** is the main button. It starts facing north and asks you to turn right 30° at a time for 12 photos, keeping the phone level, and corrects you if you turn too far or tilt or lean the phone. A 360° ring fills in green as each photo is taken; tap a segment twice or press **Retake last** to redo one, and **Help** explains each step. Photos too dark to show the skyline are not kept. **High photo ▲** adds a photo tilted up in the direction you face, for palms, trees or roofs taller than the level photos reach |

@@ -3736,7 +3736,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.44 (5 Dec 2026: Session log, Your horizon and target pictures moved under Scope)';
+  const APP_VERSION = '2.45 (5 Dec 2026: Find a dark sky near you)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {
@@ -3753,7 +3753,7 @@
       // running the copy built into the Android app (no connection when it started): go to the live app
       if (!location.href.startsWith(LIVE)) { location.href = LIVE; return; }
       // drop the app's cached files (not the saved target pictures) and reload from the network
-      if ('caches' in window) for (const k of await caches.keys()) if (k.startsWith('myskyview-') && k !== 'myskyview-img') await caches.delete(k);
+      if ('caches' in window) for (const k of await caches.keys()) if (k.startsWith('myskyview-') && k !== 'myskyview-img' && k !== 'myskyview-tiles') await caches.delete(k);
       const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
       if (reg) await reg.update().catch(() => {});
       location.reload();
@@ -3761,6 +3761,122 @@
   }
   $('updBtn').onclick = () => checkUpdate(false);
   if (navigator.onLine !== false) setTimeout(() => checkUpdate(true), 4000);
+
+  // ---------- find a dark sky: certified dark sky places on a map, nearest first (darksky.js) ----------
+  const loadJs = (src) => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s); });
+  const DARK_COL = { O: '#ffcf6e', R: '#3ecf6a', RD: '#3ecf6a', D: '#6fa8ff' };
+  let darkMap = null, darkLayer = null, darkMe = null, darkLights = null, darkFilter = 'all', darkSel = null, darkMarks = new Map();
+  if (!$('darkBtn') && $('bottom')) { $('bottom').style.gridTemplateColumns = 'repeat(6, 1fr)'; const b = document.createElement('button'); b.id = 'darkBtn'; b.title = 'Find a dark sky near me'; b.textContent = '⚑ Dark'; b.style.fontSize = '13px'; $('bottom').appendChild(b); }
+  if (!$('darkPanel')) {
+    const t = document.createElement('template');
+    t.innerHTML = '<div id="darkPanel" hidden style="position:fixed;inset:0;z-index:45;background:#05070c;display:flex;flex-direction:column"><div id="darkBar" style="display:flex;gap:8px;align-items:center;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px"><b style="flex:1">⚑ Find a dark sky</b><label><input type="checkbox" id="darkLights"> Night lights</label><button id="darkClose">Close</button></div><div id="darkMap" style="height:46vh"></div><div id="darkList" style="flex:1;overflow-y:auto;padding:6px 12px"></div></div>';
+    document.body.insertBefore(t.content.firstChild, $('redFilter'));
+  }
+  // Sky quality at a site: the published SQM where there is one, otherwise the offline estimate from nearby towns.
+  function darkSky(s) {
+    if (s.sqm) return { sqm: s.sqm, bortle: Sky.sqmToBortle(s.sqm), est: false };
+    const e = Sky.estimateBortle(s.lat, s.lon, SKYDATA.cities); return { sqm: e.sqm, bortle: e.bortle, est: true };
+  }
+  const darkKm = (d) => (d === null ? '' : d < 10 ? d.toFixed(1) + ' km' : Math.round(d) + ' km');
+  function darkSites() {
+    const L = homeLoc();
+    return darkSitesNear(L && L.lat, L && L.lon).filter((s) => darkFilter === 'all' || (darkFilter === 'O' ? s.t === 'O' : s.t !== 'O'));
+  }
+  function darkPopup(s) {
+    const q = darkSky(s);
+    return `<b>${esc(s.n)}</b><br><span style="color:var(--dim)">${esc(DARKSKY.kinds[s.t])} · ${esc(s.r)}</span><br>` +
+      `Bortle ${q.bortle}${q.est ? ' (estimate)' : ''} · SQM ${q.sqm.toFixed(1)}${s.d !== null && s.d !== undefined ? ' · ' + darkKm(s.d) + ' away' : ''}` +
+      `<br><button data-dkplan>Plan a night here</button><a class="extLink" style="margin-top:6px;padding:5px 10px;font-size:13px" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}">Directions</a>`;
+  }
+  function darkPlan(s) {
+    $('darkPanel').hidden = true;
+    setPlanPlace({ name: s.n, lat: s.lat, lon: s.lon, tz: darkSiteTz(s) || lonTz(s.lon) });
+    openPlan();
+  }
+  function darkSelect(s, fly) {
+    darkSel = s.n;
+    const m = darkMarks.get(s.n);
+    if (darkMap && m) { if (fly) darkMap.setView([s.lat, s.lon], Math.max(darkMap.getZoom(), 8)); m.openPopup(); }
+    $('darkList').querySelectorAll('li').forEach((li) => li.classList.toggle('sel', li.dataset.dk === s.n));
+  }
+  function darkRenderList(list) {
+    const L = homeLoc();
+    let h = `<div class="chips">${[['all', 'All'], ['S', 'Starlight places'], ['O', 'Observatories']].map(([k, t]) => `<button data-dkf="${k}" class="${darkFilter === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    h += `<p class="small">${L ? `Nearest first from ${L.src === 'manual' ? 'the location you typed in' : 'where you are'}.` : 'Your location is not known yet, so places are in name order.'} ` +
+      `<span style="color:${DARK_COL.R}">●</span> Starlight Reserve <span style="color:${DARK_COL.D}">●</span> Starlight Destination <span style="color:${DARK_COL.O}">●</span> Observatory. ` +
+      `Reserves and destinations can cover a whole district: the dot is roughly its middle. Bortle is the app's offline estimate unless a measured SQM is known.` +
+      `${navigator.onLine === false ? ' <b class="warn">Offline:</b> the map background needs internet (areas you have looked at before are kept), the list works anywhere.' : ''}</p><ul>`;
+    for (const s of list) {
+      const q = darkSky(s);
+      h += `<li data-dk="${esc(s.n)}" class="${darkSel === s.n ? 'sel' : ''}"><span class="dot" style="background:${DARK_COL[s.t]}"></span><span class="nm">${esc(s.n)}<small>${esc(DARKSKY.kinds[s.t])} · ${esc(s.r)}</small></span>` +
+        `<span class="km">${darkKm(s.d)}<small>Bortle ${q.bortle}${q.est ? '' : ' · SQM ' + q.sqm.toFixed(1)}</small></span></li>`;
+    }
+    h += `</ul><p class="small">Places: ${esc(DARKSKY.source)}. Night lights: NASA Black Marble (VIIRS, 2016). Map: © OpenStreetMap contributors.</p>`;
+    $('darkList').innerHTML = h;
+    $('darkList').querySelectorAll('[data-dkf]').forEach((b) => { b.onclick = () => { darkFilter = b.dataset.dkf; darkRender(false); }; });
+    $('darkList').querySelectorAll('li[data-dk]').forEach((li) => { li.onclick = () => { const s = list.find((x) => x.n === li.dataset.dk); if (s) darkSelect(s, true); }; });
+  }
+  function darkRender(fit) {
+    const list = darkSites();
+    darkRenderList(list);
+    if (!darkMap) return;
+    darkLayer.clearLayers(); darkMarks.clear();
+    for (const s of list.slice().reverse()) { // nearest drawn last, on top
+      const m = L.circleMarker([s.lat, s.lon], { radius: s.t === 'O' ? 6 : 8, color: '#000', weight: 1, fillColor: DARK_COL[s.t], fillOpacity: 0.9 })
+        .bindPopup(() => darkPopup(s)).on('click', () => darkSelect(s, false));
+      m.addTo(darkLayer); darkMarks.set(s.n, m);
+    }
+    const H = homeLoc();
+    if (darkMe) { darkMe.remove(); darkMe = null; }
+    if (H) {
+      darkMe = L.layerGroup([
+        L.circle([H.lat, H.lon], { radius: 100e3, color: '#9fc3ff', weight: 1, dashArray: '4 6', fill: false, interactive: false }),
+        L.circleMarker([H.lat, H.lon], { radius: 7, color: '#fff', weight: 2, fillColor: '#2f7dff', fillOpacity: 1 }).bindTooltip('You are here'),
+      ]).addTo(darkMap);
+    }
+    if (fit) {
+      const near = H && list[0] && list[0].d !== null ? list.slice(0, 4) : list;
+      const pts = near.map((s) => [s.lat, s.lon]); if (H) pts.push([H.lat, H.lon]);
+      if (pts.length) darkMap.fitBounds(pts, { padding: [30, 30], maxZoom: 9 });
+    }
+  }
+  function darkSetLights() {
+    if (!darkMap) return;
+    if ($('darkLights').checked) darkLights.addTo(darkMap); else darkLights.remove();
+  }
+  async function openDark() {
+    $('darkPanel').hidden = false;
+    $('darkLights').checked = !!S.darkLights;
+    try {
+      if (typeof DARKSKY === 'undefined') await loadJs('darksky.js');
+    } catch (e) { $('darkList').innerHTML = '<p class="small">Could not load the dark sky places. Are you online?</p>'; return; }
+    darkRenderList(darkSites());
+    try {
+      if (typeof L === 'undefined' || !L.map) {
+        if (!document.querySelector('link[href="vendor/leaflet/leaflet.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'vendor/leaflet/leaflet.css'; document.head.appendChild(l); }
+        await loadJs('vendor/leaflet/leaflet.js');
+      }
+    } catch (e) { $('darkMap').innerHTML = '<p class="small" style="padding:12px">The map could not be loaded. The list below still works.</p>'; return; }
+    if (!darkMap) {
+      darkMap = L.map('darkMap', { zoomControl: true, attributionControl: true, worldCopyJump: true });
+      darkMap.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 17, className: 'dk-base', attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' }).addTo(darkMap);
+      darkMap.createPane('lights'); darkMap.getPane('lights').style.zIndex = 250; darkMap.getPane('lights').style.pointerEvents = 'none';
+      darkLights = L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png',
+        { pane: 'lights', maxNativeZoom: 8, maxZoom: 17, opacity: 0.75, attribution: 'Night lights: <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noopener">NASA GIBS</a>' });
+      darkLayer = L.layerGroup().addTo(darkMap);
+      darkMap.on('popupopen', (e) => {
+        const b = e.popup.getElement().querySelector('[data-dkplan]'), s = darkSites().find((x) => x.n === darkSel);
+        if (b && s) b.onclick = () => darkPlan(s);
+      });
+    }
+    darkMap.invalidateSize();
+    darkSetLights();
+    darkRender(true);
+  }
+  $('darkBtn').onclick = openDark;
+  $('darkClose').onclick = () => { $('darkPanel').hidden = true; };
+  $('darkLights').onchange = () => { S.darkLights = $('darkLights').checked; save(); darkSetLights(); };
 
   // ---------- go ----------
   applyNight(); setView(S.view); recompute(true); keepAwake();

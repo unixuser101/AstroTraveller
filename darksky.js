@@ -1,11 +1,11 @@
-// Dark sky places for "Find a dark sky": certified Starlight Reserves and Destinations and the big observatories.
-// Spain first (from the Fundación Starlight list of certifications, July 2026). To add a country, add it to
-// countries and add its sites with that country code; nothing else needs to change.
+// Dark sky places for "Find a dark sky", worldwide: International Dark Sky Places, Starlight Reserves and Destinations,
+// the big observatories and a few famous dark sites. Spain in full (from the Fundación Starlight list of certifications,
+// July 2026). To add a place, add a row; a new country also needs an entry in countries (with its time zone, or a zone per row).
 // Each site: n name, c country, r region, t kind (R Starlight Reserve, D Starlight Destination, RD both, O observatory),
 // lat/lon (the observatory itself, or roughly the middle of a reserve or destination, which can cover a whole comarca),
 // sqm a published typical zenith sky brightness in mag/arcsec² where one is well known (otherwise the app estimates it).
 const DARKSKY = {
-  source: 'Fundación Starlight certified Reserves and Destinations (list of July 2026) and professional observatories',
+  source: 'DarkSky International (International Dark Sky Places), Fundación Starlight (Reserves and Destinations, July 2026 list) and professional observatories',
   kinds: {
     O: 'Observatory', R: 'Starlight Reserve', D: 'Starlight Destination', RD: 'Starlight Reserve and Destination',
   },
@@ -81,6 +81,230 @@ const DARKSKY = {
   ],
 };
 
+// The rest of the world, one row per place: [name, country, region, kind, lat, lon, time zone code or IANA zone (only
+// where the country has more than one), published SQM]. Mostly from DarkSky International's list of International Dark
+// Sky Places (2026), Starlight places outside Spain, the big observatories, and a few famous uncertified dark sites.
+DARKSKY.kinds.XR = 'International Dark Sky Reserve';
+DARKSKY.kinds.XP = 'International Dark Sky Park';
+DARKSKY.kinds.XS = 'International Dark Sky Sanctuary';
+DARKSKY.kinds.XC = 'International Dark Sky Community';
+DARKSKY.kinds.K = 'Famous dark site (not certified)';
+Object.assign(DARKSKY.countries, {
+  PT: { name: 'Portugal', tz: 'Europe/Lisbon' }, FR: { name: 'France', tz: 'Europe/Paris' }, GB: { name: 'United Kingdom', tz: 'Europe/London' },
+  IE: { name: 'Ireland', tz: 'Europe/Dublin' }, DE: { name: 'Germany', tz: 'Europe/Berlin' }, NL: { name: 'Netherlands', tz: 'Europe/Amsterdam' },
+  DK: { name: 'Denmark', tz: 'Europe/Copenhagen' }, AT: { name: 'Austria', tz: 'Europe/Vienna' }, HU: { name: 'Hungary', tz: 'Europe/Budapest' },
+  SK: { name: 'Slovakia', tz: 'Europe/Bratislava' }, CZ: { name: 'Czechia', tz: 'Europe/Prague' }, HR: { name: 'Croatia', tz: 'Europe/Zagreb' },
+  GR: { name: 'Greece', tz: 'Europe/Athens' }, TR: { name: 'Türkiye', tz: 'Europe/Istanbul' }, RU: { name: 'Russia', tz: 'Europe/Moscow' },
+  IL: { name: 'Israel', tz: 'Asia/Jerusalem' }, JO: { name: 'Jordan', tz: 'Asia/Amman' }, MA: { name: 'Morocco', tz: 'Africa/Casablanca' },
+  NA: { name: 'Namibia', tz: 'Africa/Windhoek' }, ZA: { name: 'South Africa', tz: 'Africa/Johannesburg' },
+  IN: { name: 'India', tz: 'Asia/Kolkata' }, CN: { name: 'China', tz: 'Asia/Shanghai' }, UZ: { name: 'Uzbekistan', tz: 'Asia/Samarkand' },
+  JP: { name: 'Japan', tz: 'Asia/Tokyo' }, KR: { name: 'South Korea', tz: 'Asia/Seoul' },
+  AU: { name: 'Australia' }, NZ: { name: 'New Zealand', tz: 'Pacific/Auckland' }, NU: { name: 'Niue', tz: 'Pacific/Niue' }, PN: { name: 'Pitcairn Islands', tz: 'Pacific/Pitcairn' },
+  US: { name: 'United States' }, CA: { name: 'Canada' }, MX: { name: 'Mexico', tz: 'America/Tijuana' },
+  CL: { name: 'Chile', tz: 'America/Santiago' }, AR: { name: 'Argentina', tz: 'America/Argentina/San_Juan' }, BR: { name: 'Brazil', tz: 'America/Sao_Paulo' },
+  BO: { name: 'Bolivia', tz: 'America/La_Paz' },
+});
+// short time zone codes used in the rows below
+const DARK_TZ = { P: 'America/Los_Angeles', M: 'America/Denver', A: 'America/Phoenix', C: 'America/Chicago', E: 'America/New_York', H: 'Pacific/Honolulu',
+  Ed: 'America/Edmonton', Rg: 'America/Regina', To: 'America/Toronto', Hx: 'America/Halifax', Mo: 'America/Moncton',
+  Sy: 'Australia/Sydney', Ad: 'Australia/Adelaide', Br: 'Australia/Brisbane', Dw: 'Australia/Darwin', Gu: 'Europe/Guernsey' };
+[
+  // observatories
+  ['Mauna Kea Observatories', 'US', 'Hawaii', 'O', 19.8207, -155.4681, 'H', 21.8],
+  ['Haleakalā Observatory', 'US', 'Maui, Hawaii', 'O', 20.7083, -156.2569, 'H'],
+  ['Kitt Peak National Observatory', 'US', 'Arizona', 'O', 31.9583, -111.5967, 'A'],
+  ['Mount Graham International Observatory', 'US', 'Arizona', 'O', 32.7013, -109.8919, 'A'],
+  ['Fred Lawrence Whipple Observatory', 'US', 'Arizona', 'O', 31.6811, -110.8783, 'A'],
+  ['Lowell Observatory, Anderson Mesa', 'US', 'Arizona', 'O', 35.0969, -111.5350, 'A'],
+  ['McDonald Observatory', 'US', 'Texas', 'O', 30.6714, -104.0225, 'C'],
+  ['Apache Point Observatory', 'US', 'New Mexico', 'O', 32.7803, -105.8203, 'M'],
+  ['Palomar Observatory', 'US', 'California', 'O', 33.3563, -116.8650, 'P'],
+  ['San Pedro Mártir National Observatory', 'MX', 'Baja California', 'O', 31.0442, -115.4636],
+  ['Paranal Observatory (VLT)', 'CL', 'Antofagasta', 'O', -24.6275, -70.4044, null, 21.8],
+  ['Cerro Armazones (ELT)', 'CL', 'Antofagasta', 'O', -24.5894, -70.1922],
+  ['La Silla Observatory', 'CL', 'Coquimbo', 'O', -29.2567, -70.7300, null, 21.8],
+  ['Las Campanas Observatory', 'CL', 'Atacama', 'O', -29.0146, -70.6926],
+  ['Cerro Tololo Inter-American Observatory', 'CL', 'Coquimbo', 'O', -30.1690, -70.8063],
+  ['Vera C. Rubin Observatory (Cerro Pachón)', 'CL', 'Coquimbo', 'O', -30.2407, -70.7366],
+  ['ALMA, Chajnantor plateau', 'CL', 'Antofagasta', 'O', -23.0193, -67.7532],
+  ['El Leoncito Astronomical Complex (CASLEO)', 'AR', 'San Juan', 'O', -31.7986, -69.2956],
+  ['Pico dos Dias Observatory', 'BR', 'Minas Gerais', 'O', -22.5344, -45.5825],
+  ['South African Astronomical Observatory, Sutherland', 'ZA', 'Northern Cape', 'O', -32.3794, 20.8106],
+  ['H.E.S.S. site, Gamsberg', 'NA', 'Khomas', 'O', -23.2717, 16.5000],
+  ['Siding Spring Observatory', 'AU', 'New South Wales', 'O', -31.2733, 149.0644, 'Sy'],
+  ['Mount John Observatory', 'NZ', 'Lake Tekapo, Canterbury', 'O', -43.9856, 170.4650],
+  ['Indian Astronomical Observatory, Hanle', 'IN', 'Ladakh', 'O', 32.7794, 78.9642],
+  ['Devasthal Observatory', 'IN', 'Uttarakhand', 'O', 29.3608, 79.6850],
+  ['Lenghu observing site', 'CN', 'Qinghai', 'O', 38.6068, 93.8961, null, 22.0],
+  ['Ali Observatory', 'CN', 'Ngari, Tibet', 'O', 32.3258, 80.0261],
+  ['Xinglong Observatory', 'CN', 'Hebei', 'O', 40.3956, 117.5775],
+  ['Maidanak Observatory', 'UZ', 'Kashkadarya', 'O', 38.6733, 66.8964],
+  ['Terskol Observatory', 'RU', 'Kabardino-Balkaria', 'O', 43.2747, 42.5008],
+  ['Special Astrophysical Observatory', 'RU', 'Karachay-Cherkessia', 'O', 43.6467, 41.4406],
+  ['Pic du Midi Observatory', 'FR', 'Hautes-Pyrénées', 'O', 42.9364, 0.1425],
+  ['Haute-Provence Observatory', 'FR', 'Alpes-de-Haute-Provence', 'O', 43.9317, 5.7128],
+  ['Skinakas Observatory', 'GR', 'Crete', 'O', 35.2117, 24.8992],
+  ['Helmos Observatory', 'GR', 'Peloponnese', 'O', 37.9853, 22.1983],
+  ['TÜBİTAK National Observatory', 'TR', 'Antalya', 'O', 36.8244, 30.3353],
+  ['Wise Observatory', 'IL', 'Mitzpe Ramon, Negev', 'O', 30.5967, 34.7633],
+  ['Oukaïmeden Observatory', 'MA', 'High Atlas', 'O', 31.2061, -7.8664],
+  // International Dark Sky Reserves
+  ['Mont-Mégantic', 'CA', 'Québec', 'XR', 45.455, -71.152, 'To'],
+  ['Exmoor National Park', 'GB', 'Somerset and Devon, England', 'XR', 51.14, -3.64],
+  ['Bannau Brycheiniog (Brecon Beacons)', 'GB', 'Wales', 'XR', 51.88, -3.44],
+  ['Eryri (Snowdonia)', 'GB', 'Wales', 'XR', 52.95, -3.90],
+  ['South Downs National Park', 'GB', 'England', 'XR', 50.95, -0.75],
+  ['Cranborne Chase', 'GB', 'Dorset and Wiltshire, England', 'XR', 50.95, -2.05],
+  ['Yorkshire Dales National Park', 'GB', 'England', 'XR', 54.25, -2.15],
+  ['North York Moors National Park', 'GB', 'England', 'XR', 54.38, -0.85],
+  ['Kerry', 'IE', 'Iveragh Peninsula, Kerry', 'XR', 51.90, -10.20],
+  ['Pic du Midi', 'FR', 'Pyrénées', 'XR', 43.00, 0.15],
+  ['Cévennes National Park', 'FR', 'Lozère and Gard', 'XR', 44.25, 3.60],
+  ['Alpes Azur Mercantour', 'FR', 'Alpes-Maritimes', 'XR', 44.10, 7.00],
+  ['Westhavelland', 'DE', 'Brandenburg', 'XR', 52.70, 12.30],
+  ['Rhön', 'DE', 'Bavaria, Hesse and Thuringia', 'XR', 50.50, 10.00],
+  ['Winklmoosalm', 'DE', 'Bavaria', 'XR', 47.66, 12.55],
+  ['NamibRand Nature Reserve', 'NA', 'Hardap', 'XR', -25.00, 16.00],
+  ['Aoraki Mackenzie', 'NZ', 'Canterbury', 'XR', -44.00, 170.30],
+  ['Wairarapa', 'NZ', 'Wellington region', 'XR', -41.20, 175.50],
+  ['River Murray', 'AU', 'South Australia', 'XR', -34.70, 139.60, 'Ad'],
+  ['Central Idaho', 'US', 'Idaho', 'XR', 44.00, -114.80, 'M'],
+  ['Greater Big Bend', 'US', 'Texas', 'XR', 29.60, -103.50, 'C'],
+  // International Dark Sky Sanctuaries
+  ['Gabriela Mistral (Elqui Valley)', 'CL', 'Coquimbo', 'XS', -30.25, -70.50],
+  ['Aotea / Great Barrier Island', 'NZ', 'Auckland region', 'XS', -36.20, 175.42],
+  ['Rakiura / Stewart Island', 'NZ', 'Southland', 'XS', -47.00, 167.85],
+  ['Kaikōura', 'NZ', 'Canterbury', 'XS', -42.40, 173.68],
+  ['Niue', 'NU', 'Niue', 'XS', -19.05, -169.87],
+  ['Pitcairn Islands', 'PN', 'Pitcairn', 'XS', -25.07, -130.10],
+  ['Arkaroola', 'AU', 'South Australia', 'XS', -30.31, 139.34, 'Ad'],
+  ['The Jump-Up, Winton', 'AU', 'Queensland', 'XS', -22.38, 143.04, 'Br'],
+  ['Cosmic Campground', 'US', 'New Mexico', 'XS', 33.48, -108.92, 'M'],
+  ['Rainbow Bridge National Monument', 'US', 'Utah', 'XS', 37.08, -110.96, 'M'],
+  ['Massacre Rim', 'US', 'Nevada', 'XS', 41.60, -119.60, 'P'],
+  ['Devils River State Natural Area', 'US', 'Texas', 'XS', 29.90, -100.95, 'C'],
+  ['Boundary Waters Canoe Area Wilderness', 'US', 'Minnesota', 'XS', 47.95, -91.50, 'C'],
+  ['Katahdin Woods and Waters', 'US', 'Maine', 'XS', 46.00, -68.70, 'E'],
+  ['Oregon Outback', 'US', 'Oregon', 'XS', 42.90, -120.30, 'P'],
+  ['!Ae!Hai Kalahari Heritage Park', 'ZA', 'Northern Cape', 'XS', -26.40, 20.60],
+  // International Dark Sky Parks: Europe and the Middle East
+  ['Albanyà', 'ES', 'Girona, Cataluña', 'XP', 42.30, 2.72],
+  ['Galloway Forest Park', 'GB', 'Scotland', 'XP', 55.10, -4.40],
+  ['Tomintoul and Glenlivet', 'GB', 'Cairngorms, Scotland', 'XP', 57.30, -3.30],
+  ['Northumberland and Kielder', 'GB', 'England', 'XP', 55.25, -2.50],
+  ['Elan Valley', 'GB', 'Wales', 'XP', 52.27, -3.58],
+  ['Bodmin Moor', 'GB', 'Cornwall, England', 'XP', 50.55, -4.60],
+  ['OM Dark Sky Park', 'GB', 'Tyrone, Northern Ireland', 'XP', 54.68, -7.12],
+  ['Mayo Dark Sky Park (Wild Nephin)', 'IE', 'Mayo', 'XP', 54.05, -9.55],
+  ['Eifel National Park', 'DE', 'North Rhine-Westphalia', 'XP', 50.55, 6.40],
+  ['Schwäbische Alb', 'DE', 'Baden-Württemberg', 'XP', 48.45, 9.45],
+  ['Lauwersmeer National Park', 'NL', 'Groningen and Friesland', 'XP', 53.37, 6.20],
+  ['Dwingelderveld National Park', 'NL', 'Drenthe', 'XP', 52.80, 6.40],
+  ['De Boschplaat', 'NL', 'Terschelling', 'XP', 53.43, 5.55],
+  ['Bulbjerg', 'DK', 'Thy, Jutland', 'XP', 57.15, 8.95],
+  ['Møn and Nyord', 'DK', 'Zealand', 'XP', 54.97, 12.50],
+  ['Attersee-Traunsee', 'AT', 'Upper Austria', 'XP', 47.85, 13.50],
+  ['Hortobágy National Park', 'HU', 'Hajdú-Bihar', 'XP', 47.58, 21.15],
+  ['Zselic', 'HU', 'Somogy', 'XP', 46.25, 17.80],
+  ['Bükk National Park', 'HU', 'Heves and Borsod', 'XP', 48.05, 20.50],
+  ['Poloniny', 'SK', 'Prešov region', 'XP', 49.10, 22.40],
+  ['Jizera Mountains', 'CZ', 'Liberec region', 'XP', 50.85, 15.25],
+  ['Petrova Gora', 'HR', 'Karlovac', 'XP', 45.32, 15.78],
+  ['Aenos National Park', 'GR', 'Kefalonia', 'XP', 38.15, 20.65],
+  ['Ramon Crater', 'IL', 'Negev', 'XP', 30.60, 34.80],
+  // International Dark Sky Parks: North America
+  ['Arches National Park', 'US', 'Utah', 'XP', 38.73, -109.59, 'M'],
+  ['Canyonlands National Park', 'US', 'Utah', 'XP', 38.33, -109.88, 'M'],
+  ['Natural Bridges National Monument', 'US', 'Utah', 'XP', 37.60, -110.01, 'M'],
+  ['Bryce Canyon National Park', 'US', 'Utah', 'XP', 37.59, -112.19, 'M'],
+  ['Capitol Reef National Park', 'US', 'Utah', 'XP', 38.29, -111.26, 'M'],
+  ['Cedar Breaks National Monument', 'US', 'Utah', 'XP', 37.63, -112.84, 'M'],
+  ['Zion National Park', 'US', 'Utah', 'XP', 37.30, -113.03, 'M'],
+  ['Goblin Valley State Park', 'US', 'Utah', 'XP', 38.57, -110.71, 'M'],
+  ['Dead Horse Point State Park', 'US', 'Utah', 'XP', 38.47, -109.74, 'M'],
+  ['Antelope Island State Park', 'US', 'Utah', 'XP', 40.98, -112.21, 'M'],
+  ['Hovenweep National Monument', 'US', 'Utah and Colorado', 'XP', 37.38, -109.07, 'M'],
+  ['Dinosaur National Monument', 'US', 'Colorado and Utah', 'XP', 40.44, -108.97, 'M'],
+  ['Great Sand Dunes National Park', 'US', 'Colorado', 'XP', 37.79, -105.59, 'M'],
+  ['Black Canyon of the Gunnison National Park', 'US', 'Colorado', 'XP', 38.57, -107.72, 'M'],
+  ['Mesa Verde National Park', 'US', 'Colorado', 'XP', 37.18, -108.49, 'M'],
+  ['Rocky Mountain National Park', 'US', 'Colorado', 'XP', 40.34, -105.68, 'M'],
+  ['Grand Canyon National Park', 'US', 'Arizona', 'XP', 36.06, -112.14, 'A'],
+  ['Petrified Forest National Park', 'US', 'Arizona', 'XP', 34.91, -109.81, 'A'],
+  ['Chiricahua National Monument', 'US', 'Arizona', 'XP', 32.01, -109.36, 'A'],
+  ['Organ Pipe Cactus National Monument', 'US', 'Arizona', 'XP', 32.07, -112.84, 'A'],
+  ['Pipe Spring National Monument', 'US', 'Arizona', 'XP', 36.86, -112.74, 'A'],
+  ['Flagstaff', 'US', 'Arizona', 'XC', 35.20, -111.65, 'A'],
+  ['Chaco Culture National Historical Park', 'US', 'New Mexico', 'XP', 36.06, -107.96, 'M'],
+  ['White Sands National Park', 'US', 'New Mexico', 'XP', 32.78, -106.17, 'M'],
+  ['Valles Caldera National Preserve', 'US', 'New Mexico', 'XP', 35.86, -106.53, 'M'],
+  ['Capulin Volcano National Monument', 'US', 'New Mexico', 'XP', 36.78, -103.97, 'M'],
+  ['Clayton Lake State Park', 'US', 'New Mexico', 'XP', 36.58, -103.30, 'M'],
+  ['El Morro National Monument', 'US', 'New Mexico', 'XP', 35.04, -108.35, 'M'],
+  ['Death Valley National Park', 'US', 'California', 'XP', 36.46, -116.87, 'P'],
+  ['Joshua Tree National Park', 'US', 'California', 'XP', 33.87, -115.90, 'P'],
+  ['Anza-Borrego Desert State Park', 'US', 'California', 'XP', 33.26, -116.40, 'P'],
+  ['Borrego Springs', 'US', 'California', 'XC', 33.26, -116.37, 'P'],
+  ['Great Basin National Park', 'US', 'Nevada', 'XP', 38.98, -114.30, 'P'],
+  ['Prineville Reservoir State Park', 'US', 'Oregon', 'XP', 44.12, -120.73, 'P'],
+  ['Craters of the Moon National Monument', 'US', 'Idaho', 'XP', 43.42, -113.52, 'M'],
+  ['Glacier National Park', 'US', 'Montana', 'XP', 48.70, -113.80, 'M'],
+  ['Theodore Roosevelt National Park', 'US', 'North Dakota', 'XP', 46.97, -103.54, 'M'],
+  ['Badlands National Park', 'US', 'South Dakota', 'XP', 43.86, -102.34, 'M'],
+  ['Big Bend National Park', 'US', 'Texas', 'XP', 29.25, -103.25, 'C'],
+  ['Big Bend Ranch State Park', 'US', 'Texas', 'XP', 29.47, -103.95, 'C'],
+  ['Copper Breaks State Park', 'US', 'Texas', 'XP', 34.11, -99.74, 'C'],
+  ['Enchanted Rock State Natural Area', 'US', 'Texas', 'XP', 30.50, -98.82, 'C'],
+  ['South Llano River State Park', 'US', 'Texas', 'XP', 30.44, -99.80, 'C'],
+  ['Buffalo National River', 'US', 'Arkansas', 'XP', 36.06, -92.90, 'C'],
+  ['Mammoth Cave National Park', 'US', 'Kentucky', 'XP', 37.19, -86.10, 'C'],
+  ['Newport State Park', 'US', 'Wisconsin', 'XP', 45.24, -86.99, 'C'],
+  ['Voyageurs National Park', 'US', 'Minnesota', 'XP', 48.48, -92.84, 'C'],
+  ['Headlands', 'US', 'Michigan', 'XP', 45.78, -84.78, 'E'],
+  ['Cherry Springs State Park', 'US', 'Pennsylvania', 'XP', 41.66, -77.82, 'E'],
+  ['Observatory Park', 'US', 'Ohio', 'XP', 41.59, -81.06, 'E'],
+  ['Pickett CCC Memorial State Park', 'US', 'Tennessee', 'XP', 36.55, -84.80, 'E'],
+  ['Stephen C. Foster State Park', 'US', 'Georgia', 'XP', 30.83, -82.36, 'E'],
+  ['Big Cypress National Preserve', 'US', 'Florida', 'XP', 25.98, -81.08, 'E'],
+  ['Kissimmee Prairie Preserve State Park', 'US', 'Florida', 'XP', 27.58, -81.05, 'E'],
+  ['Cape Lookout National Seashore', 'US', 'North Carolina', 'XP', 34.62, -76.53, 'E'],
+  ['AMC Maine Woods', 'US', 'Maine', 'XP', 45.50, -69.30, 'E'],
+  ['Jasper National Park', 'CA', 'Alberta', 'XP', 52.87, -118.08, 'Ed'],
+  ['Wood Buffalo National Park', 'CA', 'Alberta and NWT', 'XP', 59.40, -112.90, 'Ed'],
+  ['Elk Island National Park', 'CA', 'Alberta', 'XP', 53.60, -112.87, 'Ed'],
+  ['Cypress Hills', 'CA', 'Alberta and Saskatchewan', 'XP', 49.60, -110.00, 'Ed'],
+  ['Grasslands National Park', 'CA', 'Saskatchewan', 'XP', 49.15, -107.40, 'Rg'],
+  ['Bruce Peninsula National Park', 'CA', 'Ontario', 'XP', 45.20, -81.50, 'To'],
+  ['Torrance Barrens', 'CA', 'Ontario', 'XP', 44.94, -79.52, 'To'],
+  ['Point Pelee National Park', 'CA', 'Ontario', 'XP', 41.96, -82.52, 'To'],
+  ['Kejimkujik National Park', 'CA', 'Nova Scotia', 'XP', 44.40, -65.25, 'Hx'],
+  ['Fundy National Park', 'CA', 'New Brunswick', 'XP', 45.60, -65.00, 'Mo'],
+  // International Dark Sky Parks and Communities: rest of the world
+  ['Desengano State Park', 'BR', 'Rio de Janeiro', 'XP', -21.90, -41.80],
+  ['Warrumbungle National Park', 'AU', 'New South Wales', 'XP', -31.28, 149.00, 'Sy'],
+  ['Yeongyang Firefly Eco Park', 'KR', 'North Gyeongsang', 'XP', 36.65, 129.13],
+  ['Iriomote-Ishigaki National Park', 'JP', 'Okinawa', 'XP', 24.35, 123.85],
+  ['Bisei', 'JP', 'Okayama', 'XC', 34.68, 133.55],
+  ['Kōzushima', 'JP', 'Izu Islands, Tokyo', 'XC', 34.21, 139.14],
+  ['Sark', 'GB', 'Channel Islands', 'XC', 49.43, -2.36, 'Gu'],
+  ['Isle of Coll', 'GB', 'Inner Hebrides, Scotland', 'XC', 56.62, -6.55],
+  ['Moffat', 'GB', 'Dumfries and Galloway, Scotland', 'XC', 55.33, -3.44],
+  // Starlight places outside Spain
+  ['Dark Sky Alqueva', 'PT', 'Alentejo', 'RD', 38.30, -7.45],
+  // famous dark sites without a certificate
+  ['San Pedro de Atacama', 'CL', 'Antofagasta', 'K', -22.91, -68.20],
+  ['Salar de Uyuni', 'BO', 'Potosí', 'K', -20.13, -67.49],
+  ['Wadi Rum', 'JO', 'Aqaba', 'K', 29.58, 35.42],
+  ['Merzouga (Erg Chebbi)', 'MA', 'Sahara', 'K', 31.10, -4.01],
+  ['Uluṟu-Kata Tjuṯa', 'AU', 'Northern Territory', 'K', -25.34, 131.04, 'Dw'],
+  ['Hanle Dark Sky Reserve', 'IN', 'Ladakh', 'K', 32.78, 78.96],
+].forEach(([n, c, r, t, lat, lon, z, sqm]) => {
+  const s = { n, c, r, t, lat, lon };
+  if (z) s.z = DARK_TZ[z] || z;
+  if (sqm) s.sqm = sqm;
+  DARKSKY.sites.push(s);
+});
+
 // Great-circle distance in km.
 function darkDistKm(lat1, lon1, lat2, lon2) {
   const r = Math.PI / 180, a = Math.sin((lat2 - lat1) * r / 2), b = Math.sin((lon2 - lon1) * r / 2);
@@ -94,8 +318,9 @@ function darkSitesNear(lat, lon, sites) {
 }
 // Time zone of a site, for planning a night there.
 function darkSiteTz(s) {
+  if (s.z) return s.z;
   if (s.c === 'ES' && s.lon < -13) return 'Atlantic/Canary';
   const c = DARKSKY.countries[s.c]; return c ? c.tz : undefined;
 }
 
-if (typeof module !== 'undefined') module.exports = { DARKSKY, darkDistKm, darkSitesNear, darkSiteTz };
+if (typeof module !== 'undefined') module.exports = { DARKSKY, DARK_TZ, darkDistKm, darkSitesNear, darkSiteTz };

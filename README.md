@@ -2,7 +2,7 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.45** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.46** (December 2026).
 
 **At a glance**
 - Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
@@ -16,7 +16,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 - Coordinates, frame rotation and mosaic panels ready to copy into ASIAIR or N.I.N.A., or to share
 - Survey picture of every target, downloadable in packs for offline use, or your own photos instead
 - Plan ahead: any place and dates, cloud forecast per night, shooting plans, trips imported from a calendar file
-- Find a dark sky: a map of certified dark sky places (Spain first), nearest first, with directions and a one-tap plan
+- Find a dark sky: a map of 245 dark sky places worldwide (International Dark Sky Places, Starlight, observatories), nearest to you or to a planned place, with directions and a one-tap plan
 - Session log of what you shot, where and with which rig, with integration totals per target
 - Your own horizon (Beta): a 360° panorama or a guided 360° photo round your telescope spot becomes the horizon on the sky, and the trees, roofs and hills you mark on it are left out of rise and set times, Tonight and the plans
 
@@ -24,6 +24,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 
 | Version | What changed |
 |---|---|
+| 2.46 | **Find a dark sky worldwide**: 245 places, adding DarkSky International's Dark Sky Reserves, Sanctuaries, Parks and some Communities, the big observatories (Mauna Kea, Paranal, La Silla, Sutherland, Siding Spring, Hanle and more) and famous dark sites such as San Pedro de Atacama and Wadi Rum. **Plan ahead** has a ⚑ Find a dark sky near this place button: distances are from the planned place, and Plan a night here swaps the plan to the dark site |
 | 2.45 | **Find a dark sky**: the new ⚑ Dark button at the bottom opens a map of dark sky places, nearest first from where you are. Spain to start with: 57 Starlight Reserves and Destinations and the big observatories (La Palma, Teide, Calar Alto, Javalambre, Montsec and more), each with its Bortle class, distance, directions and **Plan a night here**. **Night lights** lays NASA's satellite map of night-time lights over the map. Map areas you have looked at stay available offline |
 | 2.44 | Session log, Your horizon (Beta) and the Imaging target pictures packs moved from Layers to **Scope** too |
 | 2.43 | Telescope settings have their own **Scope** button, so Layers is only for what is shown on the sky. In Scope, tap one of your telescopes to edit it, or swipe it left or right to show a trash can (a long swipe deletes it straight away), with Undo |
@@ -230,7 +231,7 @@ Every push to `main` builds an Android app with GitHub Actions (`.github/workflo
 - Star, constellation and Milky Way data: [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn (BSD-3-Clause); star positions originate from the HYG database (CC BY-SA 4.0).
 - Towns: [Natural Earth](https://www.naturalearthdata.com/) populated places (public domain).
 - Ephemerides: Astronomy Engine by Don Cross (MIT), bundled in `vendor/`.
-- Find a dark sky (`darksky.js`): the [Fundación Starlight](https://fundacionstarlight.org)'s list of certified Starlight Reserves and Destinations (July 2026) and the professional observatories; reserve and destination dots are roughly the middle of the area. Map: [Leaflet](https://leafletjs.com) (BSD-2-Clause, bundled in `vendor/leaflet/`) with [OpenStreetMap](https://www.openstreetmap.org/copyright) tiles (© OpenStreetMap contributors, ODbL), darkened in the app. Night lights: NASA Black Marble (VIIRS, 2016) via [NASA GIBS](https://earthdata.nasa.gov/gibs) (public domain). To add another country, add it to `countries` and its sites to `sites` in `darksky.js`.
+- Find a dark sky (`darksky.js`): [DarkSky International](https://darksky.org/what-we-do/international-dark-sky-places/)'s International Dark Sky Places, the [Fundación Starlight](https://fundacionstarlight.org)'s list of certified Starlight Reserves and Destinations (July 2026) and the professional observatories; reserve and destination dots are roughly the middle of the area. Map: [Leaflet](https://leafletjs.com) (BSD-2-Clause, bundled in `vendor/leaflet/`) with [OpenStreetMap](https://www.openstreetmap.org/copyright) tiles (© OpenStreetMap contributors, ODbL), darkened in the app. Night lights: NASA Black Marble (VIIRS, 2016) via [NASA GIBS](https://earthdata.nasa.gov/gibs) (public domain). Coordinates of parks and reserves are approximate centres. To add a place, add a row in `darksky.js` (a new country also needs an entry in `countries`).
 - Magnetic declination: World Magnetic Model WMM2025 (NOAA/BGS, public domain).
 - Target pictures (fetched at run time, not stored in this repo): Digitized Sky Survey II colour images via the [CDS hips2fits](https://alasky.cds.unistra.fr/hips-image-services/hips2fits) service. The DSS was produced at the Space Telescope Science Institute; please see its acknowledgement terms (non-commercial use). Compact northern objects of the All you can eat pack use Pan-STARRS1 DR1 colour images (the Pan-STARRS1 Surveys, PS1 Science Consortium and Space Telescope Science Institute), via the same service.
 

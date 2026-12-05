@@ -28,6 +28,19 @@
     if ($('hzOpts') && !$('hzOptsH')) { const h3 = document.createElement('h3'); h3.id = 'hzOptsH'; h3.textContent = 'Your horizon (Beta)'; $('hzOpts').before(h3); }
     add('hzBar', document.body, '<div id="hzBar" hidden style="position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-wrap:wrap;gap:6px"><span id="hzLbl"></span><button id="hzMark">Mark centre</button><button id="hzCamBtn">Camera</button><button id="hzSnap" hidden>Photo</button><button id="hzRetakeBtn" hidden>Retake last</button><button id="hzHighBtn" hidden>High photo ▲</button><button id="hzHelpBtn">Help</button><button id="hzTrace" hidden>Trace skyline</button><button id="hzImport">Import photo</button><input type="file" id="hzFile" accept="image/*" hidden><div id="hzAlignRow" hidden style="flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:12px;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:8px"><span>Turn</span><button data-hza="-10">◂10°</button><button data-hza="-1">◂1°</button><button data-hza="1">1°▸</button><button data-hza="10">10°▸</button><span>Height</span><button data-hzv="1">▴</button><button data-hzv="-1">▾</button><span data-hzwide>Width</span><button data-hzw="-10" data-hzwide>−</button><button data-hzw="10" data-hzwide>+</button><button id="hzAlignOk">Done</button></div><button id="hzUndo">Undo</button><button id="hzClear">Clear</button><button id="hzCancel">Cancel</button><button id="hzDone">Save</button></div>', $('hint'));
     add('hzCamRow', $('hzBar'), '<div id="hzCamRow" hidden style="flex-basis:100%;display:flex;align-items:center;gap:8px;font-size:12px;background:rgba(0,0,0,.65);padding:4px 8px;border-radius:8px"><span>Camera field</span><input type="range" id="hzFov" min="35" max="85" step="0.5" style="flex:1"><span id="hzFovLbl"></span></div>', $('hzUndo'));
+    // 2.43: telescope settings moved from Layers to their own Scope button and sheet
+    add('scopeBtn', $('bottom2'), '<button id="scopeBtn">Scope</button>', $('layersBtn') && $('layersBtn').nextSibling);
+    if (!$('scopeSheet') && $('scopeSel')) {
+      const t = document.createElement('template');
+      t.innerHTML = '<section class="sheet" id="scopeSheet" aria-label="Telescope"><h2>Telescope <button class="close" data-close>Done</button></h2></section>';
+      const sh = t.content.firstChild; ($('findSheet') || document.body).before(sh);
+      let n = $('scopeSel').closest('.row').previousElementSibling; // the "Telescope field of view" heading
+      while (n && !(n.tagName === 'H3' && /pictures/i.test(n.textContent))) { const nx = n.nextElementSibling; sh.appendChild(n); n = nx; }
+      const help = [...document.querySelectorAll('#layersSheet p.small')].find((p) => /Draws the telescope/.test(p.textContent));
+      if (help) sh.appendChild(help);
+      if ($('mountOptsH')) sh.appendChild($('mountOptsH'));
+      if ($('mountOpts')) sh.appendChild($('mountOpts'));
+    }
     add('backPlan', document.body, '<button id="backPlan" hidden style="position:fixed;left:12px;z-index:5;padding:8px 14px;font-size:14px;border-radius:18px">◂ Back to plan</button>');
   })();
   const { D2R, R2D, wrap360, clamp } = Sky;
@@ -1676,10 +1689,11 @@
   applyClean();
 
   // sheets
-  const sheets = ['layersSheet', 'infoSheet', 'bortleSheet', 'findSheet', 'planSheet', 'mountSheet', 'logSheet'].filter((id) => $(id));
+  const sheets = ['layersSheet', 'scopeSheet', 'infoSheet', 'bortleSheet', 'findSheet', 'planSheet', 'mountSheet', 'logSheet'].filter((id) => $(id));
   function openSheet(id) { sheets.forEach((s) => $(s).classList.toggle('open', s === id)); }
   document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => openSheet(null); });
   $('layersBtn').onclick = () => openSheet('layersSheet');
+  if ($('scopeBtn')) $('scopeBtn').onclick = () => openSheet('scopeSheet');
   $('infoBtn').onclick = () => { renderInfo(); openSheet('infoSheet'); };
   $('bortleChip').onclick = () => { renderBortle(); openSheet('bortleSheet'); };
 
@@ -2159,7 +2173,7 @@
     apply();
   })();
   if ($('logBtn')) $('logBtn').onclick = () => { renderLog(); openSheet('logSheet'); };
-  // Mount and plate solving (Layers)
+  // Mount and plate solving (Scope sheet)
   (function renderMountOpts() {
     const el = $('mountOpts'); if (!el) return;
     el.innerHTML = `<div class="row"><span>“Mount / plate solve” buttons</span><input type="checkbox" id="mountOn"${S.mount ? ' checked' : ''}></div>
@@ -3479,18 +3493,47 @@
     if (wasCurrent && !S.scope) S.scope = rig.id;
     save(); fillScopeSel(); renderCamSel(); renderRigBox(); renderScopeBar(); dirty = true;
   }
+  // Each telescope is a row: tap it to edit, swipe it left or right to show a trash can (a long swipe deletes).
+  const TRASH = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>';
   function renderRigList() {
     const box = $('rigList'); if (!box) return;
     box.hidden = !S.rigs.length && !rigUndo;
-    box.innerHTML = (S.rigs.length ? '<p class="small" style="margin:6px 0 2px">My telescopes</p>' : '') +
+    box.innerHTML = (S.rigs.length ? '<p class="small" style="margin:8px 0 2px">My telescopes · tap to edit, swipe left or right to delete</p>' : '') +
       S.rigs.map((r) => { const f = Sky.scopeFov(Sky.rigScope(r), 'tele');
-        return `<div class="row" data-rig="${esc(r.id)}"><span>${esc(r.name)} <span class="small">${f.long.toFixed(1)}°×${f.short.toFixed(1)}°</span></span>` +
-          `<span style="display:flex;gap:6px;flex-shrink:0"><button data-rigedit style="padding:4px 10px">${S.scope === r.id ? 'Editing' : 'Edit'}</button><button data-rigdel style="padding:4px 10px" aria-label="Delete ${esc(r.name)}">Delete</button></span></div>`; }).join('') +
-      (rigUndo ? `<div class="row"><span class="small">Deleted ${esc(rigUndo.rig.name)}.</span><button id="rigUndo" style="padding:4px 10px">Undo</button></div>` : '');
-    box.querySelectorAll('[data-rig]').forEach((row) => {
-      const rig = S.rigs.find((r) => r.id === row.dataset.rig);
-      row.querySelector('[data-rigedit]').onclick = () => { S.scope = rig.id; rigUndo = null; save(); fillScopeSel(); renderCamSel(); renderRigBox(); renderScopeBar(); dirty = true; };
-      row.querySelector('[data-rigdel]').onclick = () => deleteRig(rig);
+        return `<div class="rigItem" data-rig="${esc(r.id)}" style="position:relative;overflow:hidden;border-radius:12px;margin:6px 0">` +
+          `<div data-rigbg style="position:absolute;inset:0;visibility:hidden;display:flex;justify-content:space-between;align-items:stretch;background:#b3261e">` +
+          `<button data-rigdel aria-label="Delete ${esc(r.name)}" style="width:72px;background:none;border:0;color:#fff;padding:0;display:flex;align-items:center;justify-content:center">${TRASH}</button>` +
+          `<button data-rigdel aria-label="Delete ${esc(r.name)}" style="width:72px;background:none;border:0;color:#fff;padding:0;display:flex;align-items:center;justify-content:center">${TRASH}</button></div>` +
+          `<div class="row" data-rigfg style="position:relative;margin:0;touch-action:pan-y;transition:transform .2s;background:#1e2230;cursor:pointer${S.scope === r.id ? ';box-shadow:inset 3px 0 0 var(--accent)' : ''}">` +
+          `<span>${esc(r.name)}</span><span class="small">${f.long.toFixed(1)}°×${f.short.toFixed(1)}°${S.scope === r.id ? ' · editing' : ''}</span></div></div>`; }).join('') +
+      (rigUndo ? `<div class="row"><span class="small">Deleted ${esc(rigUndo.rig.name)}.</span><button id="rigUndo" style="padding:4px 12px">Undo</button></div>` : '');
+    box.querySelectorAll('.rigItem').forEach((item) => {
+      const rig = S.rigs.find((r) => r.id === item.dataset.rig), fg = item.querySelector('[data-rigfg]'), bg = item.querySelector('[data-rigbg]');
+      item.querySelectorAll('[data-rigdel]').forEach((b) => { b.onclick = () => deleteRig(rig); });
+      let x0 = null, y0 = 0, dx = 0, open = 0, moved = false;
+      // the red trash layer only shows while the row is moved, so its corners never peek out
+      const set = (x, anim) => { fg.style.transition = anim ? 'transform .2s' : 'none'; fg.style.transform = x ? `translateX(${x}px)` : '';
+        if (x) bg.style.visibility = 'visible'; else setTimeout(() => { if (!item._open && x0 === null) bg.style.visibility = 'hidden'; }, anim ? 220 : 0); };
+      const closeOthers = () => box.querySelectorAll('.rigItem').forEach((o) => { if (o !== item && o._open) { o._open = 0; const f = o.querySelector('[data-rigfg]'); f.style.transition = 'transform .2s'; f.style.transform = ''; setTimeout(() => { o.querySelector('[data-rigbg]').style.visibility = 'hidden'; }, 220); } });
+      fg.addEventListener('pointerdown', (e) => { x0 = e.clientX; y0 = e.clientY; dx = 0; moved = false; open = item._open || 0; });
+      fg.addEventListener('pointermove', (e) => {
+        if (x0 === null) return;
+        const mx = e.clientX - x0, my = e.clientY - y0;
+        if (!moved && Math.abs(mx) > 8 && Math.abs(mx) > Math.abs(my)) { moved = true; closeOthers(); try { fg.setPointerCapture(e.pointerId); } catch (_) { /* fine without */ } }
+        if (!moved && Math.abs(my) > 8) { x0 = null; return; } // a scroll
+        if (moved) { dx = mx; set(open + dx, false); }
+      });
+      const end = () => {
+        if (x0 === null) return; x0 = null;
+        if (!moved) { // a tap
+          if (item._open) { item._open = 0; set(0, true); return; }
+          S.scope = rig.id; rigUndo = null; save(); fillScopeSel(); renderCamSel(); renderRigBox(); renderScopeBar(); dirty = true; return;
+        }
+        const x = open + dx, w = item.offsetWidth;
+        if (Math.abs(x) > w * 0.6) { set(x > 0 ? w : -w, true); setTimeout(() => deleteRig(rig), 180); return; } // long swipe deletes
+        item._open = Math.abs(x) > 50 ? (x > 0 ? 72 : -72) : 0; set(item._open, true);
+      };
+      fg.addEventListener('pointerup', end); fg.addEventListener('pointercancel', () => { if (x0 !== null) { x0 = null; set(item._open || 0, true); } });
     });
     if ($('rigUndo')) $('rigUndo').onclick = undoDeleteRig;
   }
@@ -3686,7 +3729,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.42 (5 Dec 2026: delete your own telescopes from the My telescopes list, with Undo)';
+  const APP_VERSION = '2.43 (5 Dec 2026: telescope settings under their own Scope button; swipe a telescope to delete it)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

@@ -198,6 +198,7 @@
 <div id="bottom2">
   <button id="findBtn">Find</button>
   <button id="layersBtn">Layers</button>
+  <button id="scopeBtn">Scope</button>
   <button id="planBtn">Plan</button>
   <button id="logBtn">Log</button>
   <button id="infoBtn">Tonight</button>
@@ -231,8 +232,6 @@
   <div id="satOpts"></div>
   <h3 id="evOptsH">Eclipses and occultations</h3>
   <div id="evOpts"></div>
-  <h3 id="mountOptsH">Mount and plate solving</h3>
-  <div id="mountOpts"></div>
   <h3 id="logOptsH">Session log</h3>
   <div id="logOpts"></div>
   <h3 id="hzOptsH">Your horizon (Beta)</h3>
@@ -244,7 +243,16 @@
   <h3>Star brightness</h3>
   <div class="row"><span>Show stars down to what you could see</span><input type="checkbox" id="limitStars"></div>
   <p class="small">On: only stars your sky allows (by Bortle, Moon and twilight). Off: all stars to magnitude 6.</p>
-  <h3>Telescope field of view</h3>
+  <h3>Imaging target pictures</h3>
+  <p class="small">With “Target pictures” on (above), 500 targets (all Messier and Caldwell objects, the big northern and southern nebulae and the best NGC/IC galaxies, nebulae and clusters) show a real survey photo at true size when you zoom in, so you can see at a glance whether one frame covers it or you need a mosaic. Pictures come from the Digitized Sky Survey via CDS (Strasbourg) and need a connection the first time.</p>
+  <p class="small">Save them for offline use. Pick a pack; sizes are shown before you download, and a saved pack gets a green tick. <b>All you can eat</b>, at the bottom, also adds about 2,000 more objects to the catalogue (they appear in the sky, search, Best targets tonight and the shooting plans as soon as you start it).</p>
+  <div id="picPacks"></div>
+  <p class="small">All you can eat credits: objects from <a href="https://github.com/mattiaverga/OpenNGC" target="_blank" rel="noopener">OpenNGC</a> by Mattia Verga (CC BY-SA 4.0); Sharpless (1959) HII regions and Barnard (1927) dark nebulae, positions and sizes via the <a href="https://stellarium.org" target="_blank" rel="noopener">Stellarium</a> deep-sky catalogue; Abell (1966) planetary nebulae. Pictures via CDS hips2fits (Strasbourg): Pan-STARRS1 DR1 colour for compact northern objects (PS1 Surveys, Space Telescope Science Institute, used with acknowledgement) and Digitized Sky Survey II colour for big nebulae, dark clouds and the far south (Space Telescope Science Institute; non-commercial use).</p>
+</section>
+
+<section class="sheet" id="scopeSheet" aria-label="Telescope">
+  <h2>Telescope <button class="close" data-close>Done</button></h2>
+  <h3>Field of view on the sky</h3>
   <div class="row"><span>Telescope</span><select id="scopeSel" style="width:auto;max-width:60%"></select></div>
   <div id="rigList" hidden></div>
   <div class="row" id="scopeCamRow" hidden><span>Camera</span><select id="scopeCam" style="width:auto;max-width:60%"></select></div>
@@ -259,12 +267,9 @@
     <option value="auto">As the scope allows</option><option value="2">2×2 panels</option><option value="3">3×3 panels</option>
     <option value="4">4×4 panels</option><option value="6">6×6 panels</option><option value="none">No limit</option></select></div>
   <p class="small">“As the scope allows”: Seestar plans mosaics up to twice the single frame each way; DWARF up to 4×4 panels; your own telescopes have no limit. Pin a target, then <b>Best framing</b> turns the frame to need the fewest panels and <b>Mosaic</b> shows the panel grid (15% overlap). It turns orange if the target is bigger than the scope's mosaic limit.</p>
-  <h3>Imaging target pictures</h3>
-  <p class="small">With “Target pictures” on (above), 500 targets (all Messier and Caldwell objects, the big northern and southern nebulae and the best NGC/IC galaxies, nebulae and clusters) show a real survey photo at true size when you zoom in, so you can see at a glance whether one frame covers it or you need a mosaic. Pictures come from the Digitized Sky Survey via CDS (Strasbourg) and need a connection the first time.</p>
-  <p class="small">Save them for offline use. Pick a pack; sizes are shown before you download, and a saved pack gets a green tick. <b>All you can eat</b>, at the bottom, also adds about 2,000 more objects to the catalogue (they appear in the sky, search, Best targets tonight and the shooting plans as soon as you start it).</p>
-  <div id="picPacks"></div>
-  <p class="small">All you can eat credits: objects from <a href="https://github.com/mattiaverga/OpenNGC" target="_blank" rel="noopener">OpenNGC</a> by Mattia Verga (CC BY-SA 4.0); Sharpless (1959) HII regions and Barnard (1927) dark nebulae, positions and sizes via the <a href="https://stellarium.org" target="_blank" rel="noopener">Stellarium</a> deep-sky catalogue; Abell (1966) planetary nebulae. Pictures via CDS hips2fits (Strasbourg): Pan-STARRS1 DR1 colour for compact northern objects (PS1 Surveys, Space Telescope Science Institute, used with acknowledgement) and Digitized Sky Survey II colour for big nebulae, dark clouds and the far south (Space Telescope Science Institute; non-commercial use).</p>
-  <p class="small">Draws the telescope's camera frame (main telephoto camera) on the sky, lined up with the horizon as an alt-az smart telescope sees it. It sits in the middle of the screen (its RA/Dec and Alt/Az are shown under its name); turn it with ⟲ ⟳. Tap an object and choose “Put … frame here” to pin it there. Seestars shoot portrait frames, DWARFs landscape. Choose <b>＋ Add my own telescope…</b> to enter your own rig: aperture, focal length, reducer or Barlow, and a camera from the list of Sony IMX sensors (or your own numbers). It is saved on this phone. Models with a second, wide-angle camera can show that instead: handy for framing Milky Way shots.</p>
+  <p class="small">Draws the telescope's camera frame (main telephoto camera) on the sky, lined up with the horizon as an alt-az smart telescope sees it. It sits in the middle of the screen (its RA/Dec and Alt/Az are shown under its name); turn it with ⟲ ⟳. Tap an object and choose “Put … frame here” to pin it there. Seestars shoot portrait frames, DWARFs landscape. Choose <b>＋ Add my own telescope…</b> in the picker to enter your own rig: aperture, focal length, reducer or Barlow, and a camera from the list of Sony IMX sensors (or your own numbers). It is saved on this phone. Models with a second, wide-angle camera can show that instead: handy for framing Milky Way shots.</p>
+  <h3 id="mountOptsH">Mount and plate solving</h3>
+  <div id="mountOpts"></div>
 </section>
 
 <section class="sheet" id="findSheet" aria-label="Find">

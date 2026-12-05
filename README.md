@@ -129,7 +129,10 @@ Still being built and may change. In Scope › Your horizon (Beta), **Take photo
 - **Tonight's best targets and the shooting plans** only count the time a target is clear of your horizon, so a target hidden by two palm trees in the south drops out or moves to a better time.
 - **Saved per place**: each horizon keeps the place where you made it and is used anywhere within 500 m of it, both for the live sky and for plans made for that place. Name, edit or delete them in Scope › Your horizon; one switch turns them all off.
 
-<p><img src="docs/readme/horizon-trace.jpg" width="200" alt="The skyline traced on a 360° photo of two palm trees"> <img src="docs/readme/horizon-sky.jpg" width="200" alt="The palms as the horizon on the night sky, hiding what is behind them"> <img src="docs/readme/horizon-night.jpg" width="200" alt="Night view of the horizon photo: the palms as dark silhouettes with stars between the fronds"></p>
+<p><img src="docs/readme/horizon-capture.jpg" width="200" alt="Guided 360° photos: 7 of 12 taken, the ring filling in green and the prompt saying turn right 10° to SSW"> <img src="docs/readme/horizon-trace.jpg" width="200" alt="Trace skyline: marks found along the palms on the 360° photo of a garden"> <img src="docs/readme/horizon-day.jpg" width="200" alt="By day the garden photo is shown below the skyline on the sky"></p>
+<p><img src="docs/readme/horizon-dusk.jpg" width="200" alt="As the Sun sets the palms darken into silhouettes against the twilight"> <img src="docs/readme/horizon-night.jpg" width="200" alt="Night view of the horizon photo: the palms as dark silhouettes with stars between the fronds"> <img src="docs/readme/horizon-sky.jpg" width="200" alt="The palms as the horizon on the night sky, hiding what is behind them"></p>
+
+<sub>The garden pictures above are simulated: a drawn garden panorama with palms, a house and hills, fed to the app as the camera picture and the saved horizon photo, so you can see each step without standing in a real garden.</sub>
 
 ### Tap anything
 - **Planets**: a close-up drawn from real surface maps, at the right phase, tilt and orientation. Jupiter shows its four big moons and Saturn its rings and eight main moons where they are now; tap a moon for facts. Mars, Uranus and Neptune list their moons with links.

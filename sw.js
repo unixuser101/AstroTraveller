@@ -1,9 +1,11 @@
 // Offline support: everything the app needs is precached on install, so it works at dark sites
 // with no signal. Network-first (10 s timeout, so a slow phone connection still gets the new version) so updates arrive when online; falls back to the cache offline.
 // Cache names keep the app's old name (MySkyView) so updates find and replace earlier caches.
-const CACHE = 'myskyview-v2.44';
+const CACHE = 'myskyview-v2.45';
 const IMG_CACHE = 'myskyview-img'; // survey pictures of imaging targets, kept across updates
-const ASSETS = ['./', 'index.html', 'app.js', 'sky.js', 'sat.js', 'meteors.js', 'events.js', 'example-trip.js', 'data.js', 'extra.js', 'quasars.js', 'wmm.js', 'vendor/astronomy.min.js',
+const TILE_CACHE = 'myskyview-tiles'; // map tiles seen in Find a dark sky, so those areas still show offline at a dark site
+const TILE_HOSTS = ['tile.openstreetmap.org', 'gibs.earthdata.nasa.gov'];
+const ASSETS = ['./', 'index.html', 'app.js', 'sky.js', 'sat.js', 'meteors.js', 'events.js', 'example-trip.js', 'darksky.js', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'data.js', 'extra.js', 'quasars.js', 'wmm.js', 'vendor/astronomy.min.js',
   'manifest.webmanifest', 'icons/icon-192.png?v=2', 'icons/icon-512.png?v=2', 'icons/maskable-512.png?v=2', 'icons/maskable-192.png?v=2', 'icons/favicon-32.png?v=2', 'icons/apple-touch-icon.png?v=2',
   'planets/jupiter.jpg', 'planets/saturn.jpg', 'planets/saturn_ring.png', 'planets/mars.jpg', 'planets/mercury.jpg', 'planets/uranus.jpg', 'planets/neptune.jpg', 'planets/moon.jpg'];
 self.addEventListener('install', (e) => {
@@ -11,7 +13,7 @@ self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('myskyview-') && k !== CACHE && k !== IMG_CACHE).map((k) => caches.delete(k))))
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('myskyview-') && k !== CACHE && k !== IMG_CACHE && k !== TILE_CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
@@ -24,6 +26,18 @@ self.addEventListener('fetch', (e) => {
       const res = await fetch(req);
       c.put(req.url, res.clone());
       return res;
+    })());
+    return;
+  }
+  if (req.method === 'GET' && TILE_HOSTS.includes(new URL(req.url).hostname)) {
+    // Map tiles: network first (the map stays current), the cached copy when offline.
+    e.respondWith((async () => {
+      const c = await caches.open(TILE_CACHE);
+      try {
+        const res = await fetch(req);
+        if (res.ok || res.type === 'opaque') c.put(req.url, res.clone());
+        return res;
+      } catch (err) { return (await c.match(req.url)) || Response.error(); }
     })());
     return;
   }

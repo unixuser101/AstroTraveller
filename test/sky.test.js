@@ -710,3 +710,25 @@ ok('horizon panorama: importing a photo sphere (with its compass heading) or a p
   const pp = S.panoFromImage({ data: new Uint8ClampedArray(1200 * 300 * 4).fill(255), w: 1200, h: 300 }, pm);
   assert(pp[at(0, 0) + 3] && pp[at(55, 0) + 3] && !pp[at(65, 0) + 3] && !pp[at(0, 20) + 3], 'covers 120° by 30°');
 });
+
+// ---------- find a dark sky (darksky.js, 2.45) ----------
+const DK = require(path.join(__dirname, '..', 'darksky.js'));
+ok('dark sky places: valid entries, Spain\'s nearest to Madrid, Teruel and La Palma, Canary time zone', () => {
+  const names = new Set();
+  for (const s of DK.DARKSKY.sites) {
+    assert(s.n && !names.has(s.n), 'unique name ' + s.n); names.add(s.n);
+    assert(DK.DARKSKY.kinds[s.t] && DK.DARKSKY.countries[s.c], 'kind and country ' + s.n);
+    assert(s.lat > 27 && s.lat < 44 && s.lon > -18.5 && s.lon < 4.5, 'inside Spain ' + s.n);
+    assert(s.sqm === undefined || (s.sqm > 20 && s.sqm < 22.1), 'sqm ' + s.n);
+  }
+  assert(DK.DARKSKY.sites.length >= 60, 'Spain list');
+  near(DK.darkDistKm(40.4168, -3.7038, 41.3874, 2.1686), 505, 5, 'Madrid to Barcelona');
+  const mad = DK.darkSitesNear(40.4168, -3.7038);
+  assert(mad[0].d < 100 && mad.every((s, i) => !i || s.d >= mad[i - 1].d), 'sorted by distance from Madrid');
+  assert(DK.darkSitesNear(40.35, -1.1)[0].n === 'Javalambre Observatory' || DK.darkSitesNear(40.35, -1.1)[0].d < 40, 'Teruel');
+  assert(DK.darkSitesNear(28.68, -17.80).slice(0, 3).some((s) => /La Palma|Roque/.test(s.n)), 'La Palma');
+  const un = DK.darkSitesNear(null, null);
+  assert(un[0].d === null && un.length === DK.DARKSKY.sites.length, 'no location: all, by name');
+  assert(DK.darkSiteTz({ c: 'ES', lon: -16.5 }) === 'Atlantic/Canary' && DK.darkSiteTz({ c: 'ES', lon: -3 }) === 'Europe/Madrid', 'time zones');
+});
+console.log('find a dark sky: all ok');

@@ -1,7 +1,7 @@
 // Offline support: everything the app needs is precached on install, so it works at dark sites
 // with no signal. Network-first (10 s timeout, so a slow phone connection still gets the new version) so updates arrive when online; falls back to the cache offline.
 // Cache names keep the app's old name (MySkyView) so updates find and replace earlier caches.
-const CACHE = 'myskyview-v2.43';
+const CACHE = 'myskyview-v2.44';
 const IMG_CACHE = 'myskyview-img'; // survey pictures of imaging targets, kept across updates
 const ASSETS = ['./', 'index.html', 'app.js', 'sky.js', 'sat.js', 'meteors.js', 'events.js', 'example-trip.js', 'data.js', 'extra.js', 'quasars.js', 'wmm.js', 'vendor/astronomy.min.js',
   'manifest.webmanifest', 'icons/icon-192.png?v=2', 'icons/icon-512.png?v=2', 'icons/maskable-512.png?v=2', 'icons/maskable-192.png?v=2', 'icons/favicon-32.png?v=2', 'icons/apple-touch-icon.png?v=2',

@@ -12,7 +12,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 - Eclipses and lunar occultations, tonight, on planned trips and coming up from where you are
 - Offline light-pollution (Bortle) estimate, plus twilight and moonlight, so you know what your sky can show *right now*
 - Tonight: darkness, Moon, hour-by-hour clear sky forecast and the best targets for your telescope
-- Smart telescope frames (Seestar, DWARF) and your own rigs (29 Askar telescopes, 25 Sony IMX sensors), with mosaics
+- Smart telescope frames (Seestar, DWARF) and your own rigs (83 Askar, Celestron and Sky-Watcher telescopes, 25 Sony IMX sensors), with mosaics
 - Coordinates, frame rotation and mosaic panels ready to copy into ASIAIR or N.I.N.A., or to share
 - Survey picture of every target, downloadable in packs for offline use, or your own photos instead
 - Plan ahead: any place and dates, cloud forecast per night, shooting plans, trips imported from a calendar file
@@ -23,6 +23,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 
 | Version | What changed |
 |---|---|
+| 2.41 | Celestron and Sky-Watcher telescopes to pick from in Add my own telescope: 23 Celestron (SCTs, EdgeHD, RASA, Maks, refractors, Newtonians) and 31 Sky-Watcher (Esprit, Evolux, Evostar, Startravel, Quattro, Explorer PDS, Heritage, Skyliner, Skymax), each with its own reducer or flattener where there is one |
 | 2.40 | The new app icon now reaches phones that already installed the app: the icon addresses changed, so Android notices the new icon at its next daily check |
 | 2.39 | New app icon: the smart telescope on a rock under the Milky Way, with a travel backpack and map, the AstroTraveller title and the globe. Shaped for every phone: rounded with its gold frame in the browser, full bleed on Android and iPhone home screens, and zoomed so the whole title fits inside round icons |
 | 2.38 | Night view of your horizon photo (Beta): after sunset the daylight photo fades into a night scene, with the palms, roofs and hills as dark silhouettes and the stars showing through gaps such as between palm fronds; it is shown in daylight colours again while you edit it |
@@ -45,7 +46,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 | 2.20 | Small, Medium and Large picture packs, each showing its size first and a green tick once saved |
 | 2.18 | Install steps for iPhone and iPad |
 | 2.17 | Target thumbnails, and long-press any picture to use your own photo |
-| 2.16, 2.19 | Your own telescope and camera: Sony IMX sensor list and the full Askar range (29 telescopes) |
+| 2.16, 2.19 | Your own telescope and camera: Sony IMX sensor list and the full Askar range (29 telescopes); Celestron and Sky-Watcher added in 2.41 |
 
 <p><img src="docs/readme/sky.jpg" width="200" alt="Southern sky with the Milky Way from the Atacama"> <img src="docs/readme/planet.jpg" width="200" alt="Jupiter close-up with its moons"> <img src="docs/readme/shooting-plan.jpg" width="200" alt="A night shooting plan"> <img src="docs/readme/tonight-forecast.jpg" width="200" alt="Tonight: clear sky forecast"></p>
 
@@ -159,7 +160,7 @@ Pick a Seestar or DWARF in Layers and its camera frame is drawn on the sky, leve
 Pick **Camera → Wide-angle** for models that have one, to frame Milky Way shots.
 
 ### Your own telescope and camera
-Choose **＋ Add my own telescope…** in Layers to add your own rig: a name, aperture, focal length, a reducer or Barlow, and the camera. Pick your telescope from the full Askar range of 29 telescopes (FMA180 Pro, SQA55 to SQA130, FRA400/500/600, the 60F to 131F flat-field quads, 65PHQ to 151PHQ, 80ED, 103APO to 203APO, N160/N210 Newtonians) to fill in the aperture and focal length, with that model's own Askar reducer or flattener offered first, or type in any other telescope. Pick the sensor from a list of 25 Sony IMX astro sensors (IMX585, 533, 571, 294, 462, 678, 485, 455, 410, 183, 290 and more, as used in ZWO, Player One and QHY cameras), already filled in with resolution, pixel size and colour or mono. You can also type in your own sensor's numbers. The app shows the focal ratio, field of view and arcseconds per pixel. Your rig then drives the frame on the sky, the mosaics, Best targets tonight, and the shooting plans. Plans suggest sub-exposure lengths for your focal ratio and filters for colour (Duo-Band) or mono (Hα + OIII, LRGB) cameras. You can add several rigs. They are saved on the phone.
+Choose **＋ Add my own telescope…** in Layers to add your own rig: a name, aperture, focal length, a reducer or Barlow, and the camera. Pick your telescope from the full Askar range of 29 telescopes (FMA180 Pro, SQA55 to SQA130, FRA400/500/600, the 60F to 131F flat-field quads, 65PHQ to 151PHQ, 80ED, 103APO to 203APO, N160/N210 Newtonians) to fill in the aperture and focal length, with that model's own Askar reducer or flattener offered first, or pick from 23 Celestron telescopes (C6 to C14 SCTs, EdgeHD 8 to 14, RASA 8, 11 V2 and 36, NexStar 4SE/5SE, C90 and 127SLT Maks, 80ED and other refractors, Newtonians) or 31 Sky-Watcher telescopes (Esprit 80 to 150ED, Evolux 62/82ED, Evostar 72 to 150ED, Startravel, Quattro 150P to 300P, Explorer 130/150/200PDS, Heritage, Skyliner Dobsonians, Skymax 90 to 180 Maks), each with its maker's reducer, flattener or coma corrector offered first where there is one. Or type in any other telescope. Pick the sensor from a list of 25 Sony IMX astro sensors (IMX585, 533, 571, 294, 462, 678, 485, 455, 410, 183, 290 and more, as used in ZWO, Player One and QHY cameras), already filled in with resolution, pixel size and colour or mono. You can also type in your own sensor's numbers. The app shows the focal ratio, field of view and arcseconds per pixel. Your rig then drives the frame on the sky, the mosaics, Best targets tonight, and the shooting plans. Plans suggest sub-exposure lengths for your focal ratio and filters for colour (Duo-Band) or mono (Hα + OIII, LRGB) cameras. You can add several rigs. They are saved on the phone.
 
 <p><img src="docs/readme/rig-editor.jpg" width="200" alt="Adding your own telescope and camera sensor"> <img src="docs/readme/rig-frame.jpg" width="200" alt="Your own rig's frame on the Andromeda Galaxy"></p>
 

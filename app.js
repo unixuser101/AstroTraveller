@@ -3458,12 +3458,12 @@
   function fillScopeSel() {
     $('scopeSel').innerHTML = '<option value="">None</option><optgroup label="Smart telescopes">' + Sky.SCOPES.map(scopeOpt).join('') + '</optgroup>' +
       (S.rigs.length ? '<optgroup label="My telescopes">' + S.rigs.map((r) => scopeOpt(Sky.rigScope(r))).join('') + '</optgroup>' : '') +
-      '<option value="__add">＋ Add my own telescope (Askar range or any other)…</option>';
+      '<option value="__add">＋ Add my own telescope (Askar, Celestron, Sky-Watcher or any other)…</option>';
     $('scopeSel').value = S.scope || '';
   }
   fillScopeSel();
   // ---------- your own telescope + camera ----------
-  const FACTORS = [[1, 'None'], [0.5, '0.5× reducer'], [0.63, '0.63× reducer'], [0.7, '0.7× reducer'], [0.72, '0.72× reducer'], [0.74, '0.74× reducer'], [0.75, '0.75× reducer'],
+  const FACTORS = [[1, 'None'], [0.5, '0.5× reducer'], [0.63, '0.63× reducer'], [0.7, '0.7× reducer'], [0.72, '0.72× reducer'], [0.74, '0.74× reducer'], [0.75, '0.75× reducer'], [0.77, '0.77× reducer'],
     [0.8, '0.8× reducer'], [0.85, '0.85× reducer'], [0.9, '0.9× flattener'], [0.95, '0.95× coma corrector'], [1.5, '1.5× Barlow'], [2, '2× Barlow'], [2.5, '2.5× Barlow'], [3, '3× Barlow'], [4, '4× Barlow'], [5, '5× Barlow']];
   function newRig() {
     let n = 1; while (S.rigs.some((r) => r.id === 'rig' + n)) n++;
@@ -3656,7 +3656,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.40 (5 Dec 2026: new app icon reaches installed apps)';
+  const APP_VERSION = '2.41 (5 Dec 2026: Celestron and Sky-Watcher telescopes to pick from in Add my own telescope)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   async function checkUpdate(auto) {

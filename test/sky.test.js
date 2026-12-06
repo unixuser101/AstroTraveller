@@ -772,3 +772,17 @@ ok('Messier marathon: March from Madrid fits almost all, in setting order; best 
   assert(nights.length >= 12 && /^2027-0[34]/.test(top.ymd) && top.moonFrac < 0.1, 'best marathon night in March or April: ' + top.ymd);
 });
 console.log('Messier planner: all ok');
+
+ok('Messier best dates: the nights each object crosses the meridian in full dark, from Madrid and Cape Town', () => {
+  const objs = DATA.messier.map((m) => ({ name: m[0], ra: m[2], dec: m[3] }));
+  const md = S.messierBestDates(objs, 40.42, -3.70, '2026-12-06'), by = (id) => md[objs.findIndex((o) => o.name === id)];
+  const m7 = by('M7');
+  assert(/^2027-06-(0\d|1\d|2\d)/.test(m7.best) && m7.from < m7.best && m7.to > m7.best && Math.round(m7.maxAlt) === 15, 'M 7 at its best in June: ' + JSON.stringify(m7));
+  const h = +new Intl.DateTimeFormat('en', { timeZone: 'Europe/Madrid', hour: 'numeric', hourCycle: 'h23' }).format(m7.at);
+  assert(h >= 1 && h <= 3, 'M 7 highest after local midnight (summer time): ' + h);
+  assert(/^2026-12-(1\d|2\d)/.test(by('M42').best) && /^2027-10/.test(by('M31').best), 'M 42 in December, M 31 in early October');
+  assert(md.every((x) => x && x.days >= 60), 'every Messier object has at least two months of best dates from Madrid');
+  const cpt = S.messierBestDates(objs, -33.92, 18.42, '2026-12-06');
+  assert(cpt[objs.findIndex((o) => o.name === 'M81')] === null && cpt[6].maxAlt > 85, 'Cape Town: M 81 never rises, M 7 near the zenith');
+});
+console.log('Messier best dates: all ok');

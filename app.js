@@ -2196,7 +2196,14 @@
     return { n, id: 'M ' + n, name: name || '', ra, dec, maj, min, type: ({ 24: 'star cloud', 40: 'double star' })[n] || (t && t.type && !/&/.test(t.name) ? t.type : MESSIER_TYPE[type]) || 'deep sky object', mag, t, v: Sky.raDecToVec(ra, dec) };
   });
   if (!S.messier) S.messier = { filter: 'all', sort: 'num' };
-  let messierCache = null;
+  let messierCache = null, mBestCache = null;
+  // Best dates from today for a place (they depend only on the place): when each object crosses the meridian in the dark.
+  function messierBest(p) {
+    const key = [p.lat.toFixed(2), p.lon.toFixed(2), ymdLocal(new Date())].join('|');
+    if (!mBestCache || mBestCache.key !== key) { let list = []; try { list = Sky.messierBestDates(messierObjs, p.lat, p.lon, ymdLocal(new Date())); } catch (e) { /* none */ } mBestCache = { key, list }; }
+    return mBestCache.list;
+  }
+  const dm = (ymd) => fmtYmd(ymd, {});
   const latTxt = (lat) => `${Math.abs(lat).toFixed(1)}°${lat < 0 ? 'S' : 'N'}`;
   const dirWord = (d) => (d === 'S' ? 'south' : 'north');
   function messierPlace() {
@@ -2307,7 +2314,7 @@
       h += `<div class="warnbox"><p><b class="bad">⚠ Hard from ${latTxt(p.lat)}</b>`;
       if (hard.length) h += `<br><span class="bad">Under 20° at best:</span> ${list(hard)}`;
       if (low.length) h += `<br><span class="meh">20–30° at best:</span> ${list(low)}`;
-      h += `</p><p class="small">These never climb high from here, so they sit in the thickest air and the most light pollution, and trees or buildings hide them easily. Catch them as they cross the meridian (due ${southish ? 'south' : 'north'}), on a clear, transparent night, from a site with a flat, dark ${southish ? 'southern' : 'northern'} horizon. Every degree of latitude you travel ${southish ? 'south' : 'north'} lifts them one degree higher.</p></div>`;
+      h += `</p><p class="small">These never climb high from here, so they sit in the thickest air and the most light pollution, and trees or buildings hide them easily. Catch them as they cross the meridian (due ${southish ? 'south' : 'north'}), on a clear, transparent night, from a site with a flat, dark ${southish ? 'southern' : 'northern'} horizon. Every degree of latitude you travel ${southish ? 'south' : 'north'} lifts them one degree higher. Each one's best dates are on its row below.</p></div>`;
     } else h += `<p class="small good">Every Messier object climbs above 30° from ${latTxt(p.lat)}.</p>`;
     const chip = (k, label) => `<button data-mf="${k}" class="${st.filter === k ? 'on' : ''}">${label}</button>`;
     h += `<div class="chips" id="messierChips">${chip('all', 'All 110')}${chip('up', `Up this night (${nUp})`)}${chip('hard', `Hard from here (${hard.length + low.length})`)}${chip('marathon', '🏃 Marathon')}</div>`;
@@ -2318,13 +2325,13 @@
       if (scroll) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
-    h += `<div class="row"><span>Sort by</span><select id="messierSort"><option value="num">Messier number</option><option value="time">Best time this night</option><option value="alt">Highest this night</option><option value="season">Best month</option></select></div>`;
+    h += `<div class="row"><span>Sort by</span><select id="messierSort"><option value="num">Messier number</option><option value="time">Best time this night</option><option value="alt">Highest this night</option><option value="season">Best date</option></select></div>`;
     let idx = M.map((o, i) => i);
     if (st.filter === 'up') idx = idx.filter(up);
     else if (st.filter === 'hard') idx = idx.filter((i) => lvl(i) !== 'ok');
-    const yr = D.year, m0 = yr.months.length ? yr.months[0].month : 0;
+    const yr = D.year, B = messierBest(p);
     const by = { num: (i) => M[i].n, time: (i) => (up(i) ? D.res[i].at.getTime() : 9e15 + M[i].n), alt: (i) => -(up(i) ? D.res[i].bestAlt : -100 + D.res[i].hours),
-      season: (i) => (yr.objs[i].best === null ? 99 : (yr.objs[i].best - m0 + 12) % 12) * 1000 + M[i].n };
+      season: (i) => (B[i] ? Date.parse(B[i].best) : 9e15) + M[i].n };
     idx.sort((a, b) => by[st.sort](a) - by[st.sort](b));
     h += `<table class="plan"><tr><th>Object</th><th>This night</th></tr>` + idx.map((i) => {
       const o = M[i], r = D.res[i], R = D.reach[i], Y = yr.objs[i];
@@ -2332,21 +2339,23 @@
       const flag = R.level === 'never' ? `<br><span class="bad">⚠ Never rises from ${latTxt(p.lat)}</span>`
         : R.level === 'hard' ? `<br><span class="bad">⚠ Hard: only ${Math.round(R.maxAlt)}° up at best, due ${dirWord(R.dir)}</span>`
         : R.level === 'low' ? `<br><span class="meh">Low: ${Math.round(R.maxAlt)}° at best, due ${dirWord(R.dir)}</span>` : '';
+      const b = B[i], best = !b ? '' : `<br><span class="small"><b style="color:var(--fg)">Best ${b.allYear ? 'all year' : `${dm(b.from)} – ${dm(b.to)}`}</b>, when it is highest (${Math.round(b.maxAlt)}° ${R.dir}) in full dark. Best night <a href="#" data-mb="${b.best}">${dm(b.best)}</a>, highest at ${T(b.at)}</span>`;
       const thr = Sky.messierMinAlt(o, minAlt, p.lat);
       let night;
       if (R.level === 'never') night = '<span class="small">Never up</span>';
       else if (r.hours > 0) night = `${T(r.from)}–<br>${T(r.to)}<br><span class="small">highest ${Math.round(r.bestAlt)}° ${r.dir} at ${T(r.at)}${thr < minAlt ? `; ${Math.round(thr)}°+ counts as up` : ''}${r.moonSep !== null && r.moonSep < 40 ? `; <span class="meh">Moon ${Math.round(r.moonSep)}° away</span>` : ''}</span>`;
-      else night = `<span class="small">Not up in darkness${Y.best !== null ? `.<br>Best in ${MESSIER_MONTH[Y.best]}` : ''}</span>`;
-      return `<tr data-m="${i}"><td>${o.t ? thumbHtml(o.t, 44) : ''}<b>${o.id}</b>${o.name ? ' ' + esc(o.name) : ''}<br><span class="small">${esc(typeLabel(o.type))}${o.mag ? ` · mag ${o.mag}` : ''}</span>${flag}<br><span class="mstrips">${strip}</span></td><td>${night}</td></tr>`;
+      else night = `<span class="small">Not up in darkness${b ? `.<br>Best ${dm(b.best)}` : Y.best !== null ? `.<br>Best in ${MESSIER_MONTH[Y.best]}` : ''}</span>`;
+      return `<tr data-m="${i}"><td>${o.t ? thumbHtml(o.t, 44) : ''}<b>${o.id}</b>${o.name ? ' ' + esc(o.name) : ''}<br><span class="small">${esc(typeLabel(o.type))}${o.mag ? ` · mag ${o.mag}` : ''}</span>${flag}${best}<br><span class="mstrips">${strip}</span></td><td>${night}</td></tr>`;
     }).join('') + '</table>';
-    h += `<p class="small">Months: bright = well placed (1.5 h or more up in darkness on the 15th, near its best), dim = up a little. Tap an object to see it on the sky at its highest this night, or in its best month when it is not up. ⚠ Hard and Low use your place's latitude: an object's highest altitude is 90° minus the gap between its declination and your latitude.</p>`;
+    h += `<p class="small">Best = the dates it crosses the meridian (due south or north, its highest) while it is fully dark, and the night it does so in the middle of the dark hours; tap that date to plan it. Months: bright = well placed (1.5 h or more up in darkness on the 15th, near its best), dim = up a little. Tap an object to see it on the sky at its highest this night, or in its best month when it is not up. ⚠ Hard and Low use your place's latitude: an object's highest altitude is 90° minus the gap between its declination and your latitude.</p>`;
     $('messierList').innerHTML = h;
     $('messierSort').value = st.sort;
     $('messierSort').onchange = () => { st.sort = $('messierSort').value; save(); renderMessier(false); };
     $('messierList').querySelectorAll('[data-mf]').forEach((b) => { b.onclick = () => { st.filter = b.dataset.mf; save(); renderMessier(false); }; });
+    $('messierList').querySelectorAll('[data-mb]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); e.stopPropagation(); $('messierDate').value = a.dataset.mb; renderMessier(true); }; });
     $('messierList').querySelectorAll('tr[data-m]').forEach((tr) => { tr.onclick = () => {
       const i = +tr.dataset.m, o = M[i], r = D.res[i], Y = yr.objs[i];
-      const at = r.hours > 0 ? r.at : Y.at || r.at || D.night.start || new Date(Sky.localNoon(ymd, p.lon).getTime() + 10 * 3600e3);
+      const at = r.hours > 0 ? r.at : (B[i] && B[i].at) || Y.at || r.at || D.night.start || new Date(Sky.localNoon(ymd, p.lon).getTime() + 10 * 3600e3);
       enterPlanView(at, 'messierBody');
       const t = o.t || { name: o.id + (o.name ? ' ' + o.name : ''), ra: o.ra, dec: o.dec, maj: o.maj, min: o.min, type: o.type, mag: o.mag };
       goTo(Object.assign({}, t, { v: t.v || Sky.raDecToVec(t.ra, t.dec) }));
@@ -3997,7 +4006,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.50 (6 Dec 2026: Home, Here now and My places in Plan ahead)';
+  const APP_VERSION = '2.51 (6 Dec 2026: Best dates for every Messier object)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   // the result goes to Settings, and to the startup screen while it is still showing

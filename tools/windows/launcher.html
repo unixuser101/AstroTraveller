@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Astro Traveller</title>
+<style>html,body{margin:0;height:100%;background:#000}</style>
+<!-- First page of the Windows app. Like the Android app, it opens the live web app from GitHub Pages, so updates
+     merged into main arrive by themselves; once opened online the web app keeps working offline from its cache.
+     Only if it has never been opened online and there is no connection does it fall back to the copy built into the app. -->
+<script>
+  const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
+  const seen = localStorage.getItem('liveOpened');
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 5000);
+  fetch(LIVE + 'manifest.webmanifest', { mode: 'no-cors', cache: 'no-store', signal: stop.signal })
+    .then(() => { localStorage.setItem('liveOpened', '1'); location.replace(LIVE); })
+    .catch(() => location.replace(seen ? LIVE : 'index.html'));
+</script>
+</html>

@@ -70,6 +70,8 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 - **Web app:** open **https://unixuser101.github.io/AstroTraveller/** in Chrome on Android and choose **Add to Home screen** or **Install app** from the ⋮ menu.
 - **iPhone / iPad (web app):** see [iPhone and iPad](#iphone-and-ipad) below. There is no App Store version, but the web app installs from Safari and works offline the same way.
 - **Android APK:** download **[AstroTraveller.apk](https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller.apk)** and open it to install. More below under [Android app](#android-app-apk).
+- **Windows (web app):** open **https://unixuser101.github.io/AstroTraveller/** in **Edge** or **Chrome** on your PC. In Edge, click the **App available** icon at the right of the address bar (or **⋯ › Apps › Install this site as an app**); in Chrome, click the install icon in the address bar (or **⋮ › Cast, save, and share › Install page as app**). It then gets its own window, Start menu entry and taskbar icon, and works offline.
+- **Windows app:** download **[AstroTraveller-Setup.exe](https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller-Setup.exe)** and run it (Windows 10 or 11). More below under [Windows app](#windows-app).
 
 Allow location when asked. After the first visit the app works offline. Updates arrive by themselves when you open it online.
 
@@ -254,6 +256,12 @@ Plain HTML/JS, no build step. `npm test` runs the maths tests (`node test/sky.te
 ## Android app (APK)
 
 Every push to `main` builds an Android app with GitHub Actions (`.github/workflows/android.yml`, using `tools/android/build.sh`) and publishes it as a release. On the phone, download **[AstroTraveller.apk](https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller.apk)** and open it to install (Android will ask you to allow installs from your browser). It is the same app wrapped in an Android WebView (Capacitor), so it runs fully offline once installed; the first time, allow location access. The app opens the live web app from GitHub Pages, so changes merged here reach the phone by themselves (close and reopen the app while online); you only need a new APK if the Android wrapper itself changes. Once opened online it keeps working offline from its cache, and if it is ever started with no connection and no cache it falls back to a copy built into the APK. New APKs install over the old one. The signing key in `tools/android` is deliberately public so that every build can update the app; only install Astro Traveller APKs from this repository's releases.
+
+## Windows app
+
+Every push to `main` also builds a Windows installer (the `windows` job in `.github/workflows/android.yml`, using `tools/windows/build.sh`) and adds it to the same release as the APK. Download **[AstroTraveller-Setup.exe](https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller-Setup.exe)** and run it; it installs for your Windows user only, so it needs no administrator rights, and adds Astro Traveller to the Start menu. The installer is not code-signed, so Windows SmartScreen may say it "protected your PC": click **More info**, then **Run anyway**. Only install Astro Traveller from this repository's releases.
+
+It is the same app in a small window (Tauri, using the WebView2 browser engine that comes with Windows 10 and 11), so the download is only a few MB. Like the Android app, it opens the live web app from GitHub Pages, so changes merged here arrive by themselves; once opened online it keeps working offline from its cache, and if it is ever started with no connection before that, it falls back to a copy built into the app. Running a newer installer updates the app in place. Most PCs have no GPS, so Windows may only know your rough location (or none if **Settings › Privacy & security › Location** is off); type your place in by hand with the **Bortle** button if needed. The compass and Follow mode need a device with orientation sensors, such as a Windows tablet.
 
 ## Credits and licences
 

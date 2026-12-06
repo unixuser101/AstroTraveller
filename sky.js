@@ -1481,6 +1481,44 @@
     }
     return res;
   }
+  // Best dates for each object over the year from `firstYmd`: the nights it crosses the meridian (its highest point,
+  // due south or north) in full darkness, and the night it does so in the middle of the dark hours. Every `stepDays`
+  // nights; where it never gets fully dark the darkness falls back to the Sun 12° then 8° down, as in darkSamples.
+  // Returns per object {from, to, best (YYYY-MM-DD, the evening of the night), at (Date of the meridian crossing that
+  // night), maxAlt, days}, or null when it never crosses the meridian in the dark (or never rises).
+  function messierBestDates(objs, lat, lon, firstYmd, opts = {}) {
+    const step = opts.stepDays || 3, obs = new A.Observer(lat, lon, 0), nights = [];
+    const [y, m, d] = firstYmd.split('-').map(Number);
+    for (let k = 0; k < 366; k += step) {
+      const ymd = new Date(Date.UTC(y, m - 1, d + k)).toISOString().slice(0, 10), noon = localNoon(ymd, lon);
+      let a = null, b = null;
+      for (const limit of [-18, -12, -8]) {
+        a = A.SearchAltitude('Sun', obs, -1, noon, 1, limit); b = a && A.SearchAltitude('Sun', obs, +1, a.date, 1, limit);
+        if (a && b) break;
+      }
+      if (!a || !b) { nights.push(null); continue; }
+      const t0 = a.date.getTime(), lst0 = (A.SiderealTime(a.date) + lon / 15 + 24) % 24;
+      nights.push({ ymd, t0, t1: b.date.getTime(), lst0 });
+    }
+    const N = nights.length;
+    return objs.map((o) => {
+      const maxAlt = maxAltFrom(decOf(o), lat); if (maxAlt <= 0) return null;
+      const ra = (o.ra !== undefined ? o.ra : wrap360(Math.atan2((o.v || [1, 0, 0])[1], (o.v || [1, 0, 0])[0]) * R2D)) / 15;
+      // for each night: the meridian crossing after dusk, whether it is before dawn, and how far from mid-darkness
+      const hit = nights.map((n) => {
+        if (!n) return null;
+        const t = n.t0 + ((ra - n.lst0 + 48) % 24) / 1.00273791 * 3600e3;
+        return t <= n.t1 ? { t, off: Math.abs(t - (n.t0 + n.t1) / 2) } : null;
+      });
+      let bi = -1; hit.forEach((h, i) => { if (h && (bi < 0 || h.off < hit[bi].off)) bi = i; });
+      if (bi < 0) return null;
+      // the run of nights around the best one (it may wrap past the end of the year scanned)
+      let i0 = bi, i1 = bi, n = 1;
+      while (n < N && hit[(i0 - 1 + N) % N]) { i0 = (i0 - 1 + N) % N; n++; }
+      while (n < N && hit[(i1 + 1) % N]) { i1 = (i1 + 1) % N; n++; }
+      return { from: nights[i0].ymd, to: nights[i1].ymd, best: nights[bi].ymd, at: new Date(hit[bi].t), maxAlt, days: n * step, allYear: n >= N };
+    });
+  }
   // Suggested filter, exposure and gain for a target on a given smart telescope (scope id from SCOPES, or none).
   function shotSettings(t, group, scopeId, rig) {
     const type = t.type || '', duo = group === 'emission', small = (t.maj || 1) < 0.15, bright = (t.mag ?? 8) <= 4;
@@ -1996,7 +2034,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, wikiCandidates, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, messierReach, messierMinAlt, messierNight, messierYear, messierMarathon, marathonNights, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, wikiCandidates, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, messierReach, messierMinAlt, messierNight, messierYear, messierMarathon, marathonNights, messierBestDates, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
     weatherUrl, parseWeather, rateHour, rateNight, makeHorizon, simplifyHorizon, distKm, HZ_N, HZ_STEP, PANO, newPano, panoAdd, panoPixels, panoFromPixels, panoAt, traceSkyline, panoFromImage, panoImportMap, parseGPano,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf, asteroidElements, hgMag, asteroidView, asteroidDesig,
   };

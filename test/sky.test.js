@@ -736,3 +736,39 @@ ok('dark sky places: valid entries worldwide, nearest to Madrid, Teruel, La Palm
   assert(DK.darkSiteTz({ c: 'ES', lon: -16.5 }) === 'Atlantic/Canary' && DK.darkSiteTz({ c: 'ES', lon: -3 }) === 'Europe/Madrid', 'time zones');
 });
 console.log('find a dark sky: all ok');
+
+// ---------- Messier planner and marathon (2.49) ----------
+ok('Messier planner: hard objects from Madrid, none from 10°N, the night and the year ahead', () => {
+  const objs = DATA.messier.map((m) => ({ name: m[0], ra: m[2], dec: m[3] })), lat = 40.42, lon = -3.70;
+  const reach = (id, la) => S.messierReach(objs.find((o) => o.name === id).dec, la);
+  assert(reach('M7', lat).level === 'hard' && Math.round(reach('M7', lat).maxAlt) === 15 && reach('M7', lat).dir === 'S', 'M 7 is hard, 15° due south');
+  assert(reach('M83', lat).level === 'hard' && reach('M6', lat).level === 'hard', 'M 83 and M 6');
+  assert(reach('M4', lat).level === 'low' && reach('M31', lat).level === 'ok', 'M 4 low, M 31 fine');
+  assert(objs.every((o) => S.messierReach(o.dec, 10).level === 'ok'), 'everything climbs above 30° from 10°N');
+  assert(reach('M81', -35).level === 'never' && reach('M81', -35).dir === 'N', 'M 81 never rises from 35°S');
+  assert(reach('M7', 28.5).maxAlt > reach('M7', lat).maxAlt + 11, 'further south is higher');
+  const night = S.darkSamples(S.localNoon('2026-12-06', lon), lat, lon, 0, 10), r = S.messierNight(objs, night, { minAlt: 20, lat });
+  const m42 = r[41], m7 = r[6];
+  assert(m42.hours > 5 && m42.bestAlt > 42 && m42.dir === 'S', 'M 42 well up on a December night: ' + JSON.stringify(m42));
+  assert(m7.hours === 0, 'M 7 is not up in December');
+  const y = S.messierYear(objs, lat, lon, '2026-12-06', { minAlt: 20 });
+  assert(y.months.length === 12 && y.months[0].month === 11, 'twelve months from December');
+  assert([5, 6].includes(y.objs[6].best), 'M 7 best in June or July (near its highest): ' + y.objs[6].best);
+  assert([9, 10].includes(y.objs[30].best), 'M 31 best in October or November: ' + y.objs[30].best);
+});
+
+ok('Messier marathon: March from Madrid fits almost all, in setting order; best nights are in March or April', () => {
+  const objs = DATA.messier.map((m) => ({ name: m[0], ra: m[2], dec: m[3] })), lat = 40.42, lon = -3.70;
+  const m = S.messierMarathon(objs, S.localNoon('2027-03-09', lon), lat, lon, { minAlt: 10, slotMin: 4 });
+  assert(m.list.length >= 104 && m.list.length + m.missed.length === 110, 'almost all fit: ' + m.list.length);
+  assert(new Set(m.list.map((x) => x.i)).size === m.list.length, 'each object once');
+  for (let k = 1; k < m.list.length; k++) assert(m.list[k].t - m.list[k - 1].t >= 4 * 60e3, 'four minutes each');
+  for (const x of m.list) assert(x.until >= x.t && x.t >= m.start && x.t <= m.end, 'inside its window and the night');
+  const pos = (id) => m.list.findIndex((x) => objs[x.i].name === id);
+  assert(pos('M74') >= 0 && pos('M74') < 10 && pos('M77') < 10, 'M 74 and M 77 first, in the evening');
+  assert(pos('M42') < pos('M13') && pos('M13') < pos('M75') && pos('M75') > 100, 'west to east: M 42, then M 13, then M 75 near the end');
+  const nights = S.marathonNights(objs, lat, lon, '2026-12-06', { minAlt: 10, slotMin: 4 });
+  const top = nights.reduce((a, b) => (b.count > a.count ? b : a));
+  assert(nights.length >= 12 && /^2027-0[34]/.test(top.ymd) && top.moonFrac < 0.1, 'best marathon night in March or April: ' + top.ymd);
+});
+console.log('Messier planner: all ok');

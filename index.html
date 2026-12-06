@@ -134,6 +134,11 @@
   table.plan tr[data-n]:active td, table.plan tr[data-e]:active td, table.plan tr[data-s]:active td, table.plan tr[data-b]:active td { background: rgba(255,207,110,.14); }
   table.plan tr.top td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   table.plan tr.sel td { background: rgba(255,207,110,.08); }
+  .mstrips { display: inline-flex; gap: 1px; margin-top: 3px; }
+  .mstrip { width: 13px; text-align: center; font-size: 10px; line-height: 14px; border-radius: 2px; color: #56607a; background: rgba(255,255,255,.04); }
+  .mstrip.some { color: var(--dim); background: rgba(143,227,154,.12); }
+  .mstrip.on { color: #0b0f1a; background: #8fe39a; font-weight: 600; }
+  .warnbox { border: 1px solid rgba(255,156,140,.35); border-radius: 10px; padding: 2px 10px; margin: 8px 0; background: rgba(255,156,140,.06); }
   .good { color: #8fe39a; } .meh { color: #ffcf6e; } .bad { color: #ff9c8c; }
   .wx { overflow-x: auto; margin: 6px 0; -webkit-overflow-scrolling: touch; }
   .wx table { border-collapse: collapse; font-size: 12px; }
@@ -423,6 +428,8 @@ var SPLASH_FULL = false, SPLASH_LOGO_MS = 1000;
   <div class="row"><span>Minimum altitude</span><select id="planMinAlt"><option>10</option><option>15</option><option selected>20</option><option>25</option><option>30</option></select></div>
   <div class="row"><span>Only targets I can't get at home</span><input type="checkbox" id="planAway"></div>
   <button id="planRun">Make plan</button>
+  <button id="planMessier" style="width:100%;padding:10px;margin:0 0 8px">✦ Messier planner: all 110 objects</button>
+  <div id="messierBody" hidden></div>
   <div id="planBody"></div>
 </section>
 

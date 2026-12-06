@@ -4,7 +4,7 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.48** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.49** (December 2026).
 
 **At a glance**
 - Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
@@ -18,6 +18,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 - Coordinates, frame rotation and mosaic panels ready to copy into ASIAIR or N.I.N.A., or to share
 - Survey picture of every target, downloadable in packs for offline use, or your own photos instead
 - Plan ahead: any place and dates, cloud forecast per night, shooting plans, trips imported from a calendar file
+- Messier planner: all 110 Messier objects, when each is well placed from your place, which are hard from your latitude, and a Messier marathon shooting list in observing order
 - Find a dark sky: a map of 245 dark sky places worldwide (International Dark Sky Places, Starlight, observatories), nearest to you or to a planned place, with directions and a one-tap plan
 - A **Scope** button for everything about your telescope: My telescopes (tap to edit, swipe to delete), the session log, your horizon and the picture packs. Layers is now only for what is shown on the sky
 - Session log of what you shot, where and with which rig, with integration totals per target
@@ -27,6 +28,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 
 | Version | What changed |
 |---|---|
+| 2.49 | **Messier planner** in Plan ahead: all 110 Messier objects for the planned place and night, each with its time up in darkness, highest altitude and direction, and a month strip showing when it is well placed in the year ahead. Objects that never climb high from the place's latitude are flagged: ⚠ **Hard** (under 20° at best, such as M 6, M 7 and M 83 from Spain), **Low** (20–30°) or **Never rises**. **🏃 Marathon** builds a Messier marathon shooting list in observing order (the next to set goes first), with the start time and the time each object is gone by, the ones that will not fit, the best marathon night near each new Moon, and Copy the shooting list |
 | 2.48 | **Startup screen** is now just the app icon for about a second, without the progress bar and loading steps for now. Tap it to skip |
 | 2.47 | **Startup screen**: the new app icon with a progress bar while the app loads its sky catalogues (stars, planets and the Moon, comets, minor planets and the dark sky sites), then checks for a new version and says Up to date, Updating, or that it is using the copy on your phone when offline. Tap it to skip |
 | 2.46 | **Find a dark sky worldwide**: 245 places, adding DarkSky International's Dark Sky Reserves, Sanctuaries, Parks and some Communities, the big observatories (Mauna Kea, Paranal, La Silla, Sutherland, Siding Spring, Hanle and more) and famous dark sites such as San Pedro de Atacama and Wadi Rum. **Plan ahead** has a ⚑ Find a dark sky near this place button: distances are from the planned place, and Plan a night here swaps the plan to the dark site. Each dot on the map shows its Bortle class, and Bortle 1 places are a ⭐ |
@@ -221,9 +223,14 @@ Fields of view come from focal length and sensor size where those are published.
 - **Shooting plan** for the chosen telescope. The night is split into slots with a target each, plus filter (Duo-Band or none), exposure and gain, target altitude and direction, and backups for when trees or hills block part of the sky. Targets can be stacked over several nights, and **Only targets I can't get at home** picks things that never rise, or stay low, where you live.
 - **Tap anything in a plan**, whether a shooting slot, backup, planet, comet or asteroid, to see it in that night's sky at that time. **◂ Back to plan** returns you to the plan.
 - **My plans**: save plans and pick them again later, for example a 20-night trip across several places. Saved trips in the next 16 days show how many nights look clear.
+- **Messier planner** (✦ button under Make plan): all 110 Messier objects for the plan's place, on any night. Each shows when it is at least the minimum altitude up in darkness (clear of your horizon if you marked one), its highest altitude, direction and time, a warning when the Moon is close, and a strip of months that shows when it is well placed in the year ahead. Filter to those up this night or those hard from here, and sort by number, time, altitude or best month. Tap one to see it on the sky.
+- **Hard from your latitude**: an object's highest altitude is 90° minus the gap between its declination and your latitude, so the planner uses the plan's own coordinates. ⚠ **Hard** objects never get above 20° (from Spain: M 6, M 7, M 54, M 55, M 62, M 69, M 70 and M 83), **Low** ones peak at 20–30°, and from the southern hemisphere the far-northern ones (M 81, M 82) are flagged instead. Catch them as they cross the meridian, from a site with a flat, dark horizon that way.
+- **🏃 Messier marathon**: a shooting list for all 110 in one night, from evening to morning twilight (Sun 10° down), in observing order: earliest to set goes first, starting low in the west after sunset (M 74, M 77) and finishing low in the east in the dawn (M 30). Pick the minutes per object (2–10) and the lowest altitude (5–15°); each row has the start time, the time the object is gone by, its altitude and direction, and the ones that will not fit are listed with why. **Find the best marathon nights** checks the nights around each new Moon in the coming year (from Spain, March and early April fit about 107 of 110), and **Copy the shooting list** shares it as text.
 - **Example trip**: a built-in San Blas Islands, Panama shooting list (17–21 Dec 2026) that shows what a full plan looks like.
 
 <p><img src="docs/readme/plan-nights.jpg" width="200" alt="Planned nights with cloud forecast"> <img src="docs/readme/shooting-plan.jpg" width="200" alt="Shooting plan"> <img src="docs/readme/my-plans.jpg" width="200" alt="Saved plans"></p>
+
+<p><img src="docs/readme/messier-planner.jpg" width="200" alt="Messier planner with the objects hard from your latitude"> <img src="docs/readme/messier-list.jpg" width="200" alt="Messier objects with their time up this night and best months"> <img src="docs/readme/messier-marathon.jpg" width="200" alt="Messier marathon shooting list"></p>
 
 ## How the Bortle estimate works
 

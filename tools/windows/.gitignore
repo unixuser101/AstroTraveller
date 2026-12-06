@@ -1,0 +1,6 @@
+node_modules/
+www/
+src-tauri/target/
+src-tauri/icons/
+src-tauri/gen/
+*.exe

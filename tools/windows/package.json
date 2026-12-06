@@ -1,0 +1,8 @@
+{
+  "name": "astro-traveller-windows",
+  "private": true,
+  "description": "Wraps the Astro Traveller web app in a small Windows app (Tauri, using the WebView2 browser engine built into Windows) to build an installer. See build.sh.",
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0"
+  }
+}

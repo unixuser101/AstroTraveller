@@ -1376,6 +1376,111 @@
     }
     return { samples, moonFrac, limit, start: a.date, end: b.date };
   }
+  // ---------- Messier planner (2.49) ----------
+  // How a Messier object (or any target) sits from a latitude: its highest altitude, reached when it crosses the
+  // meridian, the way to look then (S when it culminates south of the zenith, N when north), and a level:
+  // 'never' (never rises), 'hard' (under 20°: low in the haze, needs a flat, dark horizon that way), 'low' (20–30°) or 'ok'.
+  function messierReach(dec, lat) {
+    const maxAlt = maxAltFrom(dec, lat);
+    const level = maxAlt <= 0 ? 'never' : maxAlt < 20 ? 'hard' : maxAlt < 30 ? 'low' : 'ok';
+    return { maxAlt, dir: dec < lat ? 'S' : 'N', level, circumpolar: Math.abs(lat + dec) >= 90 };
+  }
+  // The altitude an object has to clear to count as up: minAlt, or for one that never gets that high from latitude
+  // `lat` (M 7 from Spain), within 5° of its highest (at least 3° up), so its best few hours still show.
+  const messierMinAlt = (o, minAlt, lat) => (lat === undefined || lat === null ? minAlt : Math.min(minAlt, Math.max(3, maxAltFrom(decOf(o), lat) - 5)));
+  // One night for a list of objects, from darkSamples' snapshots: hours above minAlt in darkness (clear of your
+  // horizon when one is given), the first and last moment, the highest point in darkness with its direction, and how
+  // far the Moon is then (null when it is down).
+  function messierNight(objs, night, opts = {}) {
+    const minAlt = opts.minAlt ?? 20, S = (night && night.samples) || [];
+    const step = S.length > 1 ? (S[1].t - S[0].t) / 3600e3 : 0;
+    return objs.map((o) => {
+      const v = o.v || raDecToVec(o.ra, o.dec), sinMin = Math.sin(messierMinAlt(o, minAlt, opts.lat) * D2R);
+      let hours = 0, from = null, to = null, best = -2, bi = -1, be = null;
+      for (let i = 0; i < S.length; i++) {
+        const e = mulMV(S[i].M, v);
+        if (behind(e, opts.horizon)[2] >= sinMin) { hours += step; if (!from) from = S[i].t; to = S[i].t; }
+        if (e[2] > best) { best = e[2]; bi = i; be = e; }
+      }
+      if (bi < 0) return { hours: 0, from: null, to: null, bestAlt: null, at: null, dir: '', moonSep: null };
+      const s = S[bi], az = wrap360(Math.atan2(be[0], be[1]) * R2D);
+      const moonSep = s.moonAlt > 0 ? Math.acos(clamp(dot(be, s.moonV), -1, 1)) * R2D : null;
+      return { hours, from, to, bestAlt: Math.asin(clamp(best, -1, 1)) * R2D, at: s.t, dir: compassOf(az), moonSep };
+    });
+  }
+  // A year ahead, one night a month (the 15th, from the month of `firstYmd`): hours above minAlt in darkness for each
+  // object, and the moment it is highest, so a target that is down tonight can be shown in its best month.
+  function messierYear(objs, lat, lon, firstYmd, opts = {}) {
+    const [y, m] = firstYmd.split('-').map(Number), months = [];
+    for (let k = 0; k < 12; k++) {
+      const d = new Date(Date.UTC(y, m - 1 + k, 15)), ymd = d.toISOString().slice(0, 10);
+      let night = { samples: [] };
+      try { night = darkSamples(localNoon(ymd, lon), lat, lon, 0, opts.stepMin || 30); } catch (e) { /* no darkness */ }
+      months.push({ ymd, month: d.getUTCMonth(), res: messierNight(objs, night, Object.assign({ lat }, opts)) });
+    }
+    return { months, objs: objs.map((o, i) => {
+      const hours = months.map((x) => x.res[i].hours), top = Math.max(...hours);
+      const best = months.reduce((a, x) => (x.res[i].hours > (a ? a.res[i].hours : 0) ? x : a), null);
+      return { hours, best: best ? best.month : null, at: best ? best.res[i].at : null, good: hours.map((h) => h >= 1.5 && h >= 0.6 * top) };
+    }) };
+  }
+  // Messier marathon: a shooting list in observing order for the night that starts on the evening of `noon`, from
+  // evening to morning twilight (Sun `sunLimit`° down, default 10° so M 74 and M 77 are still there after sunset and
+  // M 30 before sunrise). Each object needs `slotMin` minutes at least `minAlt` up (or, for one that never gets that
+  // high from here, near its highest). Earliest deadline first: at each moment the object that is up and will set
+  // (or drop into the dawn) soonest goes next, which is the right order for jobs of equal length.
+  function messierMarathon(objs, noon, lat, lon, opts = {}) {
+    const minAlt = opts.minAlt ?? 10, slotMin = opts.slotMin || 4, stepMin = opts.stepMin || 1, sunLimit = opts.sunLimit ?? -10;
+    const obs = new A.Observer(lat, lon, 0);
+    const a = A.SearchAltitude('Sun', obs, -1, noon, 1, sunLimit), b = a && A.SearchAltitude('Sun', obs, +1, a.date, 1, sunLimit);
+    const mid = a && b ? new Date((a.date.getTime() + b.date.getTime()) / 2) : new Date(noon.getTime() + 12 * 3600e3);
+    const moonFrac = A.Illumination('Moon', mid).phase_fraction;
+    const out = { start: a ? a.date : null, end: b ? b.date : null, moonFrac, list: [], missed: [], possible: 0 };
+    if (!a || !b) { out.missed = objs.map((o, i) => ({ i, why: 'dark' })); return out; }
+    const t0 = a.date.getTime(), N = Math.floor((b.date.getTime() - t0) / (stepMin * 60e3)) + 1, Ms = [];
+    for (let k = 0; k < N; k++) Ms.push(eqjToEnu(new Date(t0 + k * stepMin * 60e3), lat, lon, 0));
+    const up = objs.map((o) => {
+      const v = o.v || raDecToVec(o.ra, o.dec), s = Math.sin(Math.min(minAlt, Math.max(3, maxAltFrom(decOf(o), lat) - 3)) * D2R);
+      const u = new Uint8Array(N); for (let k = 0; k < N; k++) u[k] = behind(mulMV(Ms[k], v), opts.horizon)[2] >= s ? 1 : 0;
+      return u;
+    });
+    // for each moment it is up, the last moment of that spell
+    const ends = up.map((u) => { const e = new Int32Array(N); for (let k = N - 1; k >= 0; k--) e[k] = u[k] ? (k + 1 < N && u[k + 1] ? e[k + 1] : k) : -1; return e; });
+    const slot = Math.max(1, Math.ceil(slotMin / stepMin - 1e-9)), done = new Uint8Array(objs.length);
+    out.possible = up.filter((u) => u.some((x) => x)).length;
+    for (let k = 0; k < N;) {
+      let best = -1, bestEnd = Infinity;
+      for (let i = 0; i < objs.length; i++) if (!done[i] && up[i][k]) { const e = ends[i][k]; if (e < bestEnd) { bestEnd = e; best = i; } }
+      if (best < 0) { k++; continue; }
+      done[best] = 1;
+      const t = new Date(t0 + k * stepMin * 60e3), e = mulMV(Ms[k], objs[best].v || raDecToVec(objs[best].ra, objs[best].dec));
+      const az = wrap360(Math.atan2(e[0], e[1]) * R2D);
+      out.list.push({ i: best, t, alt: Math.asin(clamp(e[2], -1, 1)) * R2D, dir: compassOf(az), until: new Date(t0 + bestEnd * stepMin * 60e3), last: bestEnd >= N - 1 });
+      k += slot;
+    }
+    for (let i = 0; i < objs.length; i++) if (!done[i]) out.missed.push({ i, why: maxAltFrom(decOf(objs[i]), lat) <= 0 ? 'never' : up[i].some((x) => x) ? 'time' : 'day' });
+    return out;
+  }
+  // The best nights for a marathon in the year from `firstYmd`: each new Moon and the two nights either side, ranked by
+  // how many objects fit, then by the Moon. Returns the best night of each new Moon.
+  function marathonNights(objs, lat, lon, firstYmd, opts = {}) {
+    const res = [];
+    let d = new Date(firstYmd + 'T00:00:00Z');
+    for (let n = 0; n < 13; n++) {
+      const nm = A.SearchMoonPhase(0, d, 40); if (!nm) break;
+      let best = null;
+      for (let off = -2; off <= 2; off++) {
+        const day = new Date(nm.date.getTime() + off * 864e5 + lon / 15 * 3600e3 - 12 * 3600e3).toISOString().slice(0, 10);
+        if (day < firstYmd) continue;
+        const m = messierMarathon(objs, localNoon(day, lon), lat, lon, Object.assign({}, opts, { stepMin: opts.slotMin || 4 }));
+        const k = m.list.length - m.moonFrac;
+        if (!best || k > best.k) best = { ymd: day, count: m.list.length, possible: m.possible, moonFrac: m.moonFrac, k };
+      }
+      if (best) res.push(best);
+      d = new Date(nm.date.getTime() + 5 * 864e5);
+    }
+    return res;
+  }
   // Suggested filter, exposure and gain for a target on a given smart telescope (scope id from SCOPES, or none).
   function shotSettings(t, group, scopeId, rig) {
     const type = t.type || '', duo = group === 'emission', small = (t.maj || 1) < 0.15, bright = (t.mag ?? 8) <= 4;
@@ -1891,7 +1996,7 @@
     eqjToEnu, mulMV, mulMtV, cameraLookAt, cameraFromOrientation, smoothCamera, project, unproject, fovUnits,
     PLANETS, solarSystem, moonPhaseName, tonight,
     sqmToBortle, bortleToSqm, nelmFromSqm, estimateBortle, effectiveSky, milkyWayLevels, milkyWayVerdict,
-    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, wikiCandidates, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
+    BORTLE_TEXT, DSO, NATURAL_SQM, SCOPES, SENSORS, TELESCOPES, rigInfo, rigScope, scopeFov, frameOutline, frameBasis, offsetCentre, majorAxisAngle, mosaicPlan, bestRotation, bestFraming, mosaicLimit, withinLimit, TARGETS, SOUTHERN, allTargets, extraTargets, quasarTargets, wikiCandidates, lookbackGyr, targetGroups, targetShown, buildSearch, searchItems, displayName, planetView, saturnMoons, normName, nightSamples, bestTonight, planNight, localNoon, MW_CORE, darkSamples, planTrip, shotSettings, maxAltFrom, messierReach, messierMinAlt, messierNight, messierYear, messierMarathon, marathonNights, typeGroup, targetImage, fmtRaDec, coordSystems, fmtHours, fmtDeg, parseIcs, placeQueries,
     weatherUrl, parseWeather, rateHour, rateNight, makeHorizon, simplifyHorizon, distKm, HZ_N, HZ_STEP, PANO, newPano, panoAdd, panoPixels, panoFromPixels, panoAt, traceSkyline, panoFromImage, panoImportMap, parseGPano,
     cometHelio, cometView, parseMpcComet, cometDesig, jdOf, asteroidElements, hgMag, asteroidView, asteroidDesig,
   };

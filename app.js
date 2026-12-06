@@ -3736,7 +3736,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.47 (5 Dec 2026: Startup screen with the app icon and a progress bar)';
+  const APP_VERSION = '2.48 (6 Dec 2026: Startup screen shows only the app icon for a second)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   // the result goes to Settings, and to the startup screen while it is still showing

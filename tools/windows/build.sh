@@ -17,7 +17,8 @@ npx tauri icon "$root/icons/icon-512.png" -o src-tauri/icons
 
 # 3. Version from the git commit count, the same as the Android app (e.g. 2.51 becomes 2.51.0)
 code=$(git -C "$root" rev-list --count HEAD 2>/dev/null || echo 1)
-read major base < "$root/tools/android/version.txt"
+# (tr: Git on Windows may check the file out with CRLF line endings)
+read major base < <(tr -d '\r' < "$root/tools/android/version.txt")
 version="$major.$((code - base)).0"
 node -e '
   const fs = require("fs"), f = "src-tauri/tauri.conf.json", c = JSON.parse(fs.readFileSync(f));

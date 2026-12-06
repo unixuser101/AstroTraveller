@@ -1720,7 +1720,8 @@
     $('planPlace').textContent = p ? p.name : '–';
     $('planLat').value = p ? p.lat.toFixed(2) : ''; $('planLon').value = p ? p.lon.toFixed(2) : '';
     savePlan();
-    if (p && $('messierBody') && !$('messierBody').hidden && $('messierList')) renderMessier(false); // the Messier planner follows the place
+    if (p && $('messierBody') && !$('messierBody').hidden && $('messierList')) renderMessier(false);
+    if ($('myPlaces')) renderPlaces(false); // the Messier planner follows the place
   }
   function openPlan() {
     if (!$('planDate').value) $('planDate').value = (S.plan && S.plan.date && S.plan.date >= ymdLocal(new Date())) ? S.plan.date : ymdLocal(new Date());
@@ -1729,7 +1730,7 @@
     $('planAway').checked = !!(S.plan && S.plan.away);
     $('planPlace').textContent = planPlace ? planPlace.name : '–';
     if (planPlace) { $('planLat').value = planPlace.lat.toFixed(2); $('planLon').value = planPlace.lon.toFixed(2); }
-    renderSaved();
+    renderSaved(); renderPlaces();
     openSheet('planSheet');
   }
   $('planBtn').onclick = openPlan;
@@ -1795,6 +1796,88 @@
     } catch (e) { ul.innerHTML = '<li class="small">Place search needs an internet connection. You can type the latitude and longitude below instead.</li>'; }
   }
   $('planGo').onclick = searchPlace;
+  // ---------- My places (2.50): Home, Here now and your own saved places, one tap to plan there ----------
+  if (!Array.isArray(S.places)) S.places = []; // [{id, name, lat, lon, tz}]
+  if (S.homePlaceId === undefined) S.homePlaceId = null;
+  const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) { return null; } };
+  const placeHome = () => S.places.find((x) => x.id === S.homePlaceId) || null;
+  const samePlace = (a, b) => a && b && Math.abs(a.lat - b.lat) < 0.005 && Math.abs(a.lon - b.lon) < 0.005;
+  let placesMsg = '';
+  function usePlace(x) { setPlanPlace({ name: x.name, lat: x.lat, lon: x.lon, tz: x.tz || lonTz(x.lon) }); planSel = -1; placesMsg = ''; renderPlaces(); }
+  // Where the phone is now (GPS, or the location typed in Layers), as a place to plan.
+  function herePlace() {
+    const h = homeLoc(); if (!h) return null;
+    return { name: placeName(h), lat: +h.lat.toFixed(4), lon: +h.lon.toFixed(4), tz: deviceTz() || lonTz(h.lon) };
+  }
+  function addPlace(p, name, home) {
+    // typed coordinates only get a whole-hour zone from the longitude: within 1,000 km of the phone, and when the
+    // phone's own zone is within an hour of that guess (Spain is an hour ahead of its longitude), use the phone's zone
+    const here = homeLoc(), near = here && Sky.distKm(here.lat, here.lon, p.lat, p.lon) < 1000 && Math.abs(-new Date().getTimezoneOffset() / 60 - Math.round(p.lon / 15)) <= 1;
+    const tz = (!p.tz || /^Etc\//.test(p.tz)) && near && deviceTz() ? deviceTz() : p.tz || lonTz(p.lon);
+    const x = { id: 'p' + Date.now().toString(36), name: (name || p.name || 'My place').trim().slice(0, 60), lat: p.lat, lon: p.lon, tz };
+    S.places.push(x); if (home) S.homePlaceId = x.id; save(); return x;
+  }
+  function renderPlaces(rebuild = true) {
+    const box = $('myPlaces'); if (!box) return;
+    const home = placeHome(), cur = planPlace;
+    const chip = (id, label, on, title) => `<button data-pl="${id}" class="${on ? 'on' : ''}"${title ? ` title="${esc(title)}"` : ''}>${label}</button>`;
+    let h = chip('home', '⌂ Home' + (home ? '' : '…'), home && samePlace(home, cur), home && home.name) + chip('here', '◎ Here now', false);
+    h += S.places.filter((x) => x.id !== S.homePlaceId).map((x) => chip(x.id, esc(x.name), samePlace(x, cur))).join('');
+    h += chip('edit', $('myPlacesEdit').hidden ? '✎ My places' : '✓ Done', false);
+    box.innerHTML = h;
+    box.querySelectorAll('[data-pl]').forEach((b) => { b.onclick = () => placeChip(b.dataset.pl); });
+    $('myPlacesMsg').innerHTML = placesMsg ? `<p class="small">${placesMsg}</p>` : '';
+    if ($('myPlacesEdit').hidden) return;
+    if (rebuild || !$('placeSaveCur')) { renderPlacesEdit(); return; }
+    // the place in the plan changed while a name is being typed: only update its button, keep the name
+    $('placeSaveCur').disabled = !planPlace; $('placeSaveCur').textContent = 'Save the place in the plan' + (planPlace ? ` (${planPlace.name})` : '');
+  }
+  function placeChip(k) {
+    if (k === 'edit') { $('myPlacesEdit').hidden = !$('myPlacesEdit').hidden; placesMsg = ''; renderPlaces(); return; }
+    if (k === 'home') {
+      const home = placeHome();
+      if (home) { usePlace(home); return; }
+      placesMsg = 'No home set yet. Open <b>✎ My places</b> to make where you are now, or the place in the plan, your home.';
+      $('myPlacesEdit').hidden = false; renderPlaces(); return;
+    }
+    if (k === 'here') {
+      const p = herePlace();
+      if (!p) { placesMsg = 'Your location is not known yet: allow location access, or type your location in Layers.'; renderPlaces(); return; }
+      usePlace(p); return;
+    }
+    const x = S.places.find((q) => q.id === k); if (x) usePlace(x);
+  }
+  function renderPlacesEdit() {
+    const box = $('myPlacesEdit'), home = placeHome(), cur = planPlace, here = herePlace();
+    let h = '<h3>My places</h3>';
+    h += S.places.length ? '<ul class="results">' + S.places.map((x) => `<li style="cursor:default"><div class="row" style="border:0;padding:0;margin:0"><input type="text" data-pn="${x.id}" value="${esc(x.name)}" style="flex:1;min-width:0;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:#0b0f1a;color:inherit"></div>
+      <span class="small">${latTxt(x.lat)}, ${Math.abs(x.lon).toFixed(2)}°${x.lon < 0 ? 'W' : 'E'}${x.id === S.homePlaceId ? ' · <b class="good">⌂ Home</b>' : ''}</span>
+      <div class="chips">${x.id === S.homePlaceId ? '' : `<button data-ph="${x.id}">⌂ Make home</button>`}<button data-pu="${x.id}">Plan here</button><button data-pd="${x.id}">Delete</button></div></li>`).join('') + '</ul>'
+      : '<p class="small">No saved places yet.</p>';
+    h += '<h3>Add a place</h3>';
+    h += `<div class="row"><input type="text" id="placeName" placeholder="Name, e.g. Home, Club site, Calar Alto" style="flex:1;min-width:0"></div>`;
+    h += `<button id="placeSaveCur" style="width:100%;padding:10px;margin:4px 0"${cur ? '' : ' disabled'}></button>`;
+    h += `<button id="placeSaveHere" style="width:100%;padding:10px;margin:4px 0"${here ? '' : ' disabled'}>Save where I am now${here ? ` (${latTxt(here.lat)}, ${Math.abs(here.lon).toFixed(2)}°${here.lon < 0 ? 'W' : 'E'})` : ': location not known yet'}</button>`;
+    h += `<div class="row"><span>Make it my home</span><input type="checkbox" id="placeAsHome"${home ? '' : ' checked'}></div>`;
+    h += '<p class="small">To add somewhere else, search for it or type its latitude and longitude below, then save the place in the plan. Home is where <b>⌂ Home</b> plans, and what <i>Only targets I can\'t get at home</i> compares with. Places are kept on this phone.</p>';
+    box.innerHTML = h;
+    $('placeSaveCur').textContent = 'Save the place in the plan' + (cur ? ` (${cur.name})` : '');
+    const nameOf = () => $('placeName').value.trim();
+    const after = (x) => { placesMsg = `Saved ${esc(x.name)}${x.id === S.homePlaceId ? ' as your home' : ''}.`; usePlace(x); planTripCache = null; };
+    $('placeSaveCur').onclick = () => { if (planPlace) after(addPlace(planPlace, nameOf(), $('placeAsHome').checked)); };
+    $('placeSaveHere').onclick = () => { const p = herePlace(); if (p) after(addPlace(p, nameOf() || ($('placeAsHome').checked ? 'Home' : p.name), $('placeAsHome').checked)); };
+    box.querySelectorAll('[data-pn]').forEach((el) => { el.onchange = () => { const x = S.places.find((q) => q.id === el.dataset.pn); if (x && el.value.trim()) { x.name = el.value.trim().slice(0, 60); save(); if (samePlace(x, planPlace)) setPlanPlace(Object.assign({}, planPlace, { name: x.name })); renderPlaces(); } }; });
+    box.querySelectorAll('[data-ph]').forEach((b) => { b.onclick = () => { S.homePlaceId = b.dataset.ph; save(); planTripCache = null; placesMsg = 'Home changed.'; renderPlaces(); }; });
+    box.querySelectorAll('[data-pu]').forEach((b) => { b.onclick = () => { const x = S.places.find((q) => q.id === b.dataset.pu); if (x) usePlace(x); }; });
+    box.querySelectorAll('[data-pd]').forEach((b) => { b.onclick = () => {
+      const i = S.places.findIndex((q) => q.id === b.dataset.pd); if (i < 0) return;
+      const [x] = S.places.splice(i, 1), wasHome = S.homePlaceId === x.id; if (wasHome) S.homePlaceId = null; save(); planTripCache = null;
+      placesMsg = `Deleted ${esc(x.name)}. <a href="#" id="placeUndo">Undo</a>`; renderPlaces();
+      const u = $('placeUndo'); if (u) u.onclick = (e) => { e.preventDefault(); S.places.splice(i, 0, x); if (wasHome) S.homePlaceId = x.id; save(); placesMsg = ''; renderPlaces(); };
+    }; });
+  }
+  // Home for "Only targets I can't get at home": your saved home, else where the phone is.
+  const planHome = () => { const x = placeHome(); return x ? { lat: x.lat, lon: x.lon } : homeLoc(); };
   // Import a trip from a calendar file (.ics) exported by a travel app or calendar
   const fmtYmd = (ymd, opt) => new Date(ymd + 'T12:00:00Z').toLocaleDateString([], Object.assign({ day: 'numeric', month: 'short', timeZone: 'UTC' }, opt));
   async function geocodeTrip(loc) {
@@ -2046,7 +2129,7 @@
     const exList = EX && p.example ? exampleListHtml(n.ymd, T) : { html: '', rows: [] };
     h += exList.html;
     // the shooting plan for this night (worked out for the whole trip, so targets can be stacked over several nights)
-    const minAlt = +$('planMinAlt').value || 20, home = homeLoc(), away = $('planAway').checked && home, sc = currentScope();
+    const minAlt = +$('planMinAlt').value || 20, home = planHome(), away = $('planAway').checked && home, sc = currentScope();
     const trip = tripPlan(est, minAlt, home, away, sc), sch = (trip && trip[planSel]) || { slots: [], backups: [] };
     const homeTxt = (x) => (x === null || x === undefined ? '' : x < 0 ? 'Never' : Math.round(x) + '°');
     const altTxt = (a) => (a < 15 ? a.toFixed(1) : Math.round(a)) + '°';
@@ -3914,7 +3997,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.49 (6 Dec 2026: Messier planner and Messier marathon in Plan ahead)';
+  const APP_VERSION = '2.50 (6 Dec 2026: Home, Here now and My places in Plan ahead)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   // the result goes to Settings, and to the startup screen while it is still showing

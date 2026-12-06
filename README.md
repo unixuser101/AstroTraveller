@@ -4,7 +4,7 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.49** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.50** (December 2026).
 
 **At a glance**
 - Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
@@ -28,6 +28,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 
 | Version | What changed |
 |---|---|
+| 2.50 | **Home and My places** in Plan ahead: **⌂ Home** plans at your home in one tap, **◎ Here now** at your current location, and your own saved places (club site, a favourite dark site, family) each get a button too. **✎ My places** saves the place in the plan or where you are now, renames, deletes (with Undo) and picks which one is home. Home is also what *Only targets I can't get at home* compares with |
 | 2.49 | **Messier planner** in Plan ahead: all 110 Messier objects for the planned place and night, each with its time up in darkness, highest altitude and direction, and a month strip showing when it is well placed in the year ahead. Objects that never climb high from the place's latitude are flagged: ⚠ **Hard** (under 20° at best, such as M 6, M 7 and M 83 from Spain), **Low** (20–30°) or **Never rises**. **🏃 Marathon** builds a Messier marathon shooting list in observing order (the next to set goes first), with the start time and the time each object is gone by, the ones that will not fit, the best marathon night near each new Moon, and Copy the shooting list |
 | 2.48 | **Startup screen** is now just the app icon for about a second, without the progress bar and loading steps for now. Tap it to skip |
 | 2.47 | **Startup screen**: the new app icon with a progress bar while the app loads its sky catalogues (stars, planets and the Moon, comets, minor planets and the dark sky sites), then checks for a new version and says Up to date, Updating, or that it is using the copy on your phone when offline. Tap it to skip |
@@ -218,6 +219,7 @@ Tap **Scope** and choose **＋ Add my own telescope…** to add your own rig: a 
 Fields of view come from focal length and sensor size where those are published. Otherwise they are split from the published diagonal assuming a 16:9 frame. The telephoto figures agree with the makers' to within about 0.05°; the wide-angle ones are less certain.
 
 ### Plan ahead
+- **Home and My places**: buttons above the place search plan at **⌂ Home**, **◎ Here now** (GPS, or the location typed in Layers) or any place you saved. **✎ My places** saves the place in the plan or where you are now under your own name, renames or deletes places (with Undo) and chooses which is home. *Only targets I can't get at home* compares with your saved home. Places are kept on the phone.
 - **Plan** any place and dates (1 to 30 nights). Search for a place by name, type its coordinates, or **import a trip from a calendar file (.ics)** and plan every stop. Times are shown in the place's own time zone.
 - **Each night**: darkness, Moon phase and hours of moonless dark, Milky Way core times, planets, comets and minor planets. The **cloud forecast** (☀ ⛅ ☁, up to 16 days ahead) appears for each night. Gold bars mark the best nights.
 - **Shooting plan** for the chosen telescope. The night is split into slots with a target each, plus filter (Duo-Band or none), exposure and gain, target altitude and direction, and backups for when trees or hills block part of the sky. Targets can be stacked over several nights, and **Only targets I can't get at home** picks things that never rise, or stay low, where you live.
@@ -230,7 +232,7 @@ Fields of view come from focal length and sensor size where those are published.
 
 <p><img src="docs/readme/plan-nights.jpg" width="200" alt="Planned nights with cloud forecast"> <img src="docs/readme/shooting-plan.jpg" width="200" alt="Shooting plan"> <img src="docs/readme/my-plans.jpg" width="200" alt="Saved plans"></p>
 
-<p><img src="docs/readme/messier-planner.jpg" width="200" alt="Messier planner with the objects hard from your latitude"> <img src="docs/readme/messier-list.jpg" width="200" alt="Messier objects with their time up this night and best months"> <img src="docs/readme/messier-marathon.jpg" width="200" alt="Messier marathon shooting list"></p>
+<p><img src="docs/readme/messier-planner.jpg" width="200" alt="Messier planner with the objects hard from your latitude"> <img src="docs/readme/messier-list.jpg" width="200" alt="Messier objects with their time up this night and best months"> <img src="docs/readme/messier-marathon.jpg" width="200" alt="Messier marathon shooting list"> <img src="docs/readme/my-places.jpg" width="200" alt="My places: home and saved places"></p>
 
 ## How the Bortle estimate works
 

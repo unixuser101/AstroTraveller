@@ -176,6 +176,8 @@
   #splashFill { height: 100%; width: 0; border-radius: 4px; background: linear-gradient(90deg, #c98a2b, var(--accent)); }
   #splashMsg { min-height: 1.4em; font-size: 14px; color: var(--fg); text-align: center; }
   #splashPct { font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; margin-top: -14px; }
+  /* logo only (SPLASH_FULL off): just the app icon, no progress bar or stage text */
+  #splash.logo #splashBar, #splash.logo #splashPct, #splash.logo #splashMsg { display: none; }
   /* Night vision: everything through a red filter */
   #redFilter { position: fixed; inset: 0; pointer-events: none; z-index: 60; background: #ff0000; mix-blend-mode: multiply; display: none; }
   html.night #redFilter { display: block; }
@@ -191,6 +193,9 @@
 <script>
 // Startup screen: about 5 s, a stage at a time. Runs before the big data scripts load, so it shows straight away.
 // The last stage is the real update check: app.js answers it through Splash.check / Splash.say.
+// SPLASH_FULL off (for now, until the stages are wired to the real data loading): only the app icon for about
+// a second, no progress bar or stage text; the update check then runs as soon as the icon has gone.
+var SPLASH_FULL = false, SPLASH_LOGO_MS = 1000;
 (function () {
   var STAGES = ['Loading stars…', 'Loading planets and the Moon…', 'Loading comets…', 'Loading minor planets…', 'Loading dark sky sites…', 'Checking for updates…'];
   var TOTAL = 5000, el = document.getElementById('splash'), fill = document.getElementById('splashFill'), msg = document.getElementById('splashMsg'),
@@ -223,6 +228,7 @@
     setTimeout(tick, 40);
   }
   el.addEventListener('click', function () { if (!hold) hide(); }); // tap to skip
+  if (!SPLASH_FULL) { el.classList.add('logo'); el.setAttribute('role', 'img'); setTimeout(hide, SPLASH_LOGO_MS); return; }
   tick();
 })();
 </script>

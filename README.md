@@ -4,7 +4,7 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.47** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.48** (December 2026).
 
 **At a glance**
 - Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
@@ -27,6 +27,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 
 | Version | What changed |
 |---|---|
+| 2.48 | **Startup screen** is now just the app icon for about a second, without the progress bar and loading steps for now. Tap it to skip |
 | 2.47 | **Startup screen**: the new app icon with a progress bar while the app loads its sky catalogues (stars, planets and the Moon, comets, minor planets and the dark sky sites), then checks for a new version and says Up to date, Updating, or that it is using the copy on your phone when offline. Tap it to skip |
 | 2.46 | **Find a dark sky worldwide**: 245 places, adding DarkSky International's Dark Sky Reserves, Sanctuaries, Parks and some Communities, the big observatories (Mauna Kea, Paranal, La Silla, Sutherland, Siding Spring, Hanle and more) and famous dark sites such as San Pedro de Atacama and Wadi Rum. **Plan ahead** has a ⚑ Find a dark sky near this place button: distances are from the planned place, and Plan a night here swaps the plan to the dark site. Each dot on the map shows its Bortle class, and Bortle 1 places are a ⭐ |
 | 2.45 | **Find a dark sky**: the new ⚑ Dark button at the bottom opens a map of dark sky places, nearest first from where you are. Spain to start with: 57 Starlight Reserves and Destinations and the big observatories (La Palma, Teide, Calar Alto, Javalambre, Montsec and more), each with its Bortle class, distance, directions and **Plan a night here**. **Night lights** lays NASA's satellite map of night-time lights over the map. Map areas you have looked at stay available offline |
@@ -93,11 +94,10 @@ Since iOS 16.4 you can also do this from Chrome or Edge on iPhone, using their S
 ## Features
 
 ### Starting the app
-Astro Traveller opens on a startup screen with the app icon and a progress bar while it loads the sky catalogues: stars, planets and the Moon, comets, minor planets and the dark sky sites. Its last step checks for a new version and shows the answer: **Up to date**, **Updating to version …** (the app then reloads with the new version), or **Offline: using the copy on your phone**. Tap the screen to skip it. Then choose **Tonight here** for the live sky where you are, or **Plan ahead** for another place or date (tick *Don't ask again* to go straight to the sky).
+Astro Traveller opens with the app icon for about a second (tap it to skip), then checks for a new version in the background. The fuller startup screen with a progress bar for the sky catalogues is switched off for now (`SPLASH_FULL` in `index.html`). Then choose **Tonight here** for the live sky where you are, or **Plan ahead** for another place or date (tick *Don't ask again* to go straight to the sky).
 
 The app icon is a smart telescope on a rock under the Milky Way, with a travel backpack and map and the globe. It is shaped for every phone: rounded with its gold frame in the browser, full bleed on Android and iPhone home screens, and zoomed so the whole title fits inside round icons.
 
-<p><img src="docs/readme/startup.jpg" width="200" alt="The startup screen: the app icon and a progress bar, loading comets"></p>
 
 ### The sky
 - **Live sky** with the Milky Way, stars, constellation lines and names, planets, the Moon with its real phase, comets, minor planets and about 500 imaging targets (about 2,500 with the All you can eat download). Everything is placed for your position and time.

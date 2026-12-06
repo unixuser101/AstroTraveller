@@ -17,8 +17,8 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 - Smart telescope frames (Seestar, DWARF) and your own rigs (83 Askar, Celestron and Sky-Watcher telescopes, 25 Sony IMX sensors), with mosaics
 - Coordinates, frame rotation and mosaic panels ready to copy into ASIAIR or N.I.N.A., or to share
 - Survey picture of every target, downloadable in packs for offline use, or your own photos instead
-- Plan ahead: any place and dates, cloud forecast per night, shooting plans, trips imported from a calendar file
-- Messier planner: all 110 Messier objects, when each is well placed from your place, which are hard from your latitude, and a Messier marathon shooting list in observing order
+- Plan ahead: any place and dates, with one-tap Home, Here now and your own saved places, cloud forecast per night, shooting plans, trips imported from a calendar file
+- Messier planner: all 110 Messier objects, when each is well placed from your place, which are hard from your latitude, the best dates and best night for each, and a Messier marathon shooting list in observing order
 - Find a dark sky: a map of 245 dark sky places worldwide (International Dark Sky Places, Starlight, observatories), nearest to you or to a planned place, with directions and a one-tap plan
 - A **Scope** button for everything about your telescope: My telescopes (tap to edit, swipe to delete), the session log, your horizon and the picture packs. Layers is now only for what is shown on the sky
 - Session log of what you shot, where and with which rig, with integration totals per target
@@ -231,9 +231,9 @@ Fields of view come from focal length and sensor size where those are published.
 - **🏃 Messier marathon**: a shooting list for all 110 in one night, from evening to morning twilight (Sun 10° down), in observing order: earliest to set goes first, starting low in the west after sunset (M 74, M 77) and finishing low in the east in the dawn (M 30). Pick the minutes per object (2–10) and the lowest altitude (5–15°); each row has the start time, the time the object is gone by, its altitude and direction, and the ones that will not fit are listed with why. **Find the best marathon nights** checks the nights around each new Moon in the coming year (from Spain, March and early April fit about 107 of 110), and **Copy the shooting list** shares it as text.
 - **Example trip**: a built-in San Blas Islands, Panama shooting list (17–21 Dec 2026) that shows what a full plan looks like.
 
-<p><img src="docs/readme/plan-nights.jpg" width="200" alt="Planned nights with cloud forecast"> <img src="docs/readme/shooting-plan.jpg" width="200" alt="Shooting plan"> <img src="docs/readme/my-plans.jpg" width="200" alt="Saved plans"></p>
+<p><img src="docs/readme/plan-nights.jpg" width="200" alt="Planned nights with cloud forecast"> <img src="docs/readme/shooting-plan.jpg" width="200" alt="Shooting plan"> <img src="docs/readme/my-plans.jpg" width="200" alt="Saved plans"> <img src="docs/readme/my-places.jpg" width="200" alt="My places: home and saved places"></p>
 
-<p><img src="docs/readme/messier-planner.jpg" width="200" alt="Messier planner with the objects hard from your latitude"> <img src="docs/readme/messier-list.jpg" width="200" alt="Messier objects with their time up this night and best months"> <img src="docs/readme/messier-marathon.jpg" width="200" alt="Messier marathon shooting list"> <img src="docs/readme/my-places.jpg" width="200" alt="My places: home and saved places"></p>
+<p><img src="docs/readme/messier-planner.jpg" width="200" alt="Messier planner with the objects hard from your latitude"> <img src="docs/readme/messier-list.jpg" width="200" alt="Messier objects with their time up this night and best months"> <img src="docs/readme/messier-best-dates.jpg" width="200" alt="Best dates and best night for M 79, M 41, M 93 and M 68 from Madrid"> <img src="docs/readme/messier-marathon.jpg" width="200" alt="Messier marathon shooting list"></p>
 
 ## How the Bortle estimate works
 

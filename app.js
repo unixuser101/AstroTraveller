@@ -5,7 +5,10 @@
   // Running inside the Android app (2.52 on): the APK serves its own copy of the app, so it opens with no signal.
   // OLD_APK: an Android app from before 2.52, which loads this web app from the internet and can't start offline.
   const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-  const APK = NATIVE && !location.pathname.startsWith('/AstroTraveller/'), OLD_APK = NATIVE && !APK;
+  // An old APK opening the app from its offline cache gets no Capacitor bridge, so it is also told by the Android
+  // WebView's "; wv)" in the user agent (Chrome and installed web apps don't have it).
+  const APK = NATIVE && !location.pathname.startsWith('/AstroTraveller/');
+  const OLD_APK = !APK && (NATIVE || /Android.*;\s*wv\)/.test(navigator.userAgent));
   const RAW = 'https://raw.githubusercontent.com/unixuser101/AstroTraveller/main/';
   // Sky data (comets.json, asteroids.json): the copy that comes with the app; inside the Android app also the newest one
   // from GitHub when online (kept on the phone), whichever is newer, so comet and asteroid orbits stay fresh between APKs.
@@ -4029,7 +4032,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.52 (11 Dec 2026: Works offline from the first start, Android app included)';
+  const APP_VERSION = '2.53 (11 Dec 2026: Older Android apps now offer the new offline APK)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (APK ? ' (Android app)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   const APK_URL = 'https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller.apk';

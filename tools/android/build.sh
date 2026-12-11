@@ -5,9 +5,11 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/../.." && pwd)"
 cd "$here"
 
-# 1. The web app, as served on GitHub Pages
+# 1. The web app, as served on GitHub Pages, with its sky data. The APK runs this copy (2.52 on), so it opens with
+# no signal; capacitor.config.json serves it as https://unixuser101.github.io/, the web app's own address, so the
+# plans and settings saved by earlier versions (which loaded the live site) are still there.
 rm -rf www && mkdir www
-cp -r "$root"/{index.html,app.js,sky.js,sat.js,meteors.js,events.js,darksky.js,data.js,extra.js,quasars.js,example-trip.js,wmm.js,sw.js,manifest.webmanifest,icons,vendor,planets} www/
+cp -r "$root"/{index.html,app.js,sky.js,sat.js,meteors.js,events.js,darksky.js,data.js,extra.js,quasars.js,example-trip.js,wmm.js,sw.js,manifest.webmanifest,favicon.ico,comets.json,asteroids.json,satellites.json,starlink.json,stars2.json,icons,vendor,planets} www/
 
 # 2. A fresh Android project
 npm ci --no-audit --no-fund

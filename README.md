@@ -4,7 +4,7 @@
 
 (Formerly MySkyView. The repository and web address were renamed to AstroTraveller in December 2026: if you installed the app from the old `/MySkyView/` address, uninstall it and install it again from the address below.)
 
-A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.52** (December 2026).
+A night sky app for Android phones and iPhones, made for **travelling astrophotographers** and anyone standing under a dark sky. It shows the sky as you see it, says what your sky's darkness lets you see, and plans whole trips: which nights are dark, moonless and clear, and what to shoot each night with a smart telescope. It installs from the web or as an APK and works fully offline at dark sites. Current version: **2.53** (December 2026).
 
 **At a glance**
 - Live sky that follows your phone, with planets, the Moon, comets, minor planets, quasars, satellites and up to about 2,500 imaging targets
@@ -28,6 +28,7 @@ A night sky app for Android phones and iPhones, made for **travelling astrophoto
 
 | Version | What changed |
 |---|---|
+| 2.53 | Android apps from before 2.52 now reliably show the link to the new offline APK (in Settings, opened by itself at start), also when they open from their offline copy |
 | 2.52 | **Works offline, Android app included**: the Android app now runs the copy of the app built into it, so it opens with no signal instead of looking for the website, and your saved plans, places and settings carry over. When a new version is out, Settings offers the new APK to download. Comet and minor planet orbits still refresh from GitHub when the phone is online. In the web app, the comet, minor planet, satellite, Starlink and double and variable star data are now saved for offline use on the first visit, not only on later ones. **Install the new APK once** (the old one shows a link to it) |
 | 2.51 | **Best dates** for every Messier object in the Messier planner: the dates it is at its highest (crossing the meridian) in full darkness from your place, and its best night, when that happens in the middle of the dark hours, with the time. From Madrid, M 7 is best from early May to early August, at its best around 19–20 June at about 2:15 am. Tap the best night to plan it; sort by Best date to see what is coming up |
 | 2.50 | **Home and My places** in Plan ahead: **⌂ Home** plans at your home in one tap, **◎ Here now** at your current location, and your own saved places (club site, a favourite dark site, family) each get a button too. **✎ My places** saves the place in the plan or where you are now, renames, deletes (with Undo) and picks which one is home. Home is also what *Only targets I can't get at home* compares with |

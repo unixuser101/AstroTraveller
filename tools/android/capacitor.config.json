@@ -3,8 +3,8 @@
   "appName": "Astro Traveller",
   "webDir": "www",
   "server": {
-    "url": "https://unixuser101.github.io/AstroTraveller/",
-    "errorPath": "index.html"
+    "hostname": "unixuser101.github.io",
+    "androidScheme": "https"
   },
   "android": { "backgroundColor": "#000000" }
 }

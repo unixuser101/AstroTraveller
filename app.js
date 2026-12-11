@@ -2,6 +2,29 @@
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
+  // Running inside the Android app (2.52 on): the APK serves its own copy of the app, so it opens with no signal.
+  // OLD_APK: an Android app from before 2.52, which loads this web app from the internet and can't start offline.
+  const NATIVE = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+  const APK = NATIVE && !location.pathname.startsWith('/AstroTraveller/'), OLD_APK = NATIVE && !APK;
+  const RAW = 'https://raw.githubusercontent.com/unixuser101/AstroTraveller/main/';
+  // Sky data (comets.json, asteroids.json): the copy that comes with the app; inside the Android app also the newest one
+  // from GitHub when online (kept on the phone), whichever is newer, so comet and asteroid orbits stay fresh between APKs.
+  async function dataJson(file) {
+    const local = fetch(file, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!APK || !('caches' in window)) return local;
+    let best = await local;
+    const newer = (j) => j && Array.isArray(j.list) && (!best || (Date.parse(j.updated) || 0) > (Date.parse(best.updated) || 0));
+    try {
+      const c = await caches.open('astro-data'), hit = await c.match(RAW + file);
+      if (hit) { const j = await hit.json(); if (newer(j)) best = j; }
+      if (navigator.onLine !== false && (!hit || Date.now() - (+hit.headers.get('x-at') || 0) > 12 * 3600e3)) {
+        const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 8000);
+        const r = await fetch(RAW + file, { cache: 'no-store', signal: ctrl.signal }); clearTimeout(t);
+        if (r.ok) { const txt = await r.text(), j = JSON.parse(txt); await c.put(RAW + file, new Response(txt, { headers: { 'x-at': String(Date.now()) } })); if (newer(j)) best = j; }
+      }
+    } catch (e) { /* offline or GitHub not reachable: keep the copy we have */ }
+    return best;
+  }
   // A phone can briefly get this script with an older index.html (a cached page while the update arrives).
   // Add any element newer versions rely on, so the app still starts instead of stopping at "Starting…".
   (function ensureElements() {
@@ -310,7 +333,7 @@
   const cometShort = (n) => { const m = String(n).match(/\(([^)]+)\)\s*$/); return m ? m[1] : n; }; // "C/2023 A3 (Tsuchinshan-ATLAS)" → "Tsuchinshan-ATLAS"
   function loadComets() {
     if (typeof fetch !== 'function') return;
-    fetch('comets.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    dataJson('comets.json').then((j) => {
       if (!j || !Array.isArray(j.list)) return;
       cometList = j.list.filter((c) => isFinite(c.q) && isFinite(c.e) && isFinite(c.T)); cometList.updated = j.updated; cometKey = ''; recompute(true);
     }).catch(() => { /* offline and never loaded: no comets */ });
@@ -355,7 +378,7 @@
   let astList = [], astViews = [], astKey = '';
   function loadAsteroids() {
     if (typeof fetch !== 'function') return;
-    fetch('asteroids.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((j) => {
+    dataJson('asteroids.json').then((j) => {
       if (!j || !Array.isArray(j.list)) return;
       astList = j.list.filter((a) => isFinite(a.q) && isFinite(a.e) && isFinite(a.T) && isFinite(a.H)); astList.updated = j.updated; astKey = ''; recompute(true); renderTargetFilter();
     }).catch(() => { /* offline and never loaded: no asteroids */ });
@@ -4006,9 +4029,16 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.51 (6 Dec 2026: Best dates for every Messier object)';
-  $('verLbl').textContent = 'Version ' + APP_VERSION + (location.hostname === 'localhost' && /Android/.test(navigator.userAgent) ? ' (built-in copy)' : '');
+  const APP_VERSION = '2.52 (11 Dec 2026: Works offline from the first start, Android app included)';
+  $('verLbl').textContent = 'Version ' + APP_VERSION + (APK ? ' (Android app)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
+  const APK_URL = 'https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller.apk';
+  // Android: a link to the newest APK under the update message (opens in the phone's browser, which downloads it)
+  function apkLink(text) {
+    const a = document.createElement('a'); a.href = APK_URL; a.textContent = text;
+    a.style.cssText = 'display:block;margin-top:6px;color:#7fb2ff;font-weight:600';
+    $('updMsg').appendChild(a);
+  }
   // the result goes to Settings, and to the startup screen while it is still showing
   function updMsg(text, splashText, keep) {
     $('updMsg').textContent = text;
@@ -4017,10 +4047,18 @@
   async function checkUpdate(auto) {
     updMsg('Checking…');
     try {
-      const r = await fetch(LIVE + 'app.js?check=' + Date.now(), { cache: 'no-store' });
+      // the Android app runs its own copy, so it compares with the newest code on GitHub and offers the new APK
+      const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 10000);
+      const r = await fetch((APK ? RAW : LIVE) + 'app.js?check=' + Date.now(), { cache: 'no-store', signal: ctrl.signal }); clearTimeout(t);
       const m = (await r.text()).match(/APP_VERSION = '([^']*)'/);
       if (!m) throw new Error('no version');
       if (m[1] === APP_VERSION) { updMsg('You have the latest version.', '✓ Up to date'); return; }
+      if (APK) {
+        if (parseFloat(m[1]) < parseFloat(APP_VERSION)) { updMsg('You have the latest version.', '✓ Up to date'); return; }
+        updMsg(`Version ${m[1]} is out. Download the new Android app and open it to install it over this one (your plans and settings stay).`, `Version ${m[1].split(' ')[0]} is out: see Settings`);
+        apkLink('⬇ Download Astro Traveller ' + m[1].split(' ')[0]);
+        return;
+      }
       // automatic check: only once per app start, so a stale server copy can't cause a reload loop
       if (auto && sessionStorage.getItem('msv-upd') === m[1]) { updMsg('Version ' + m[1] + ' is out: tap Check for updates to try again.', 'Version ' + m[1] + ' is out'); return; }
       sessionStorage.setItem('msv-upd', m[1]);
@@ -4035,8 +4073,15 @@
     } catch (e) { updMsg('Could not check: are you online?', 'Could not check for updates: using the copy on your phone'); }
   }
   $('updBtn').onclick = () => checkUpdate(false);
+  // An Android app from before 2.52 loads the app from the internet, so it can't open with no signal: offer the new one.
+  if (OLD_APK) {
+    updMsg('This Android app needs a connection to start. Install the new Android app (2.52 or later) and it opens anywhere, with no signal. Your plans and settings stay.');
+    apkLink('⬇ Download the new Android app');
+    if (!sessionStorage.getItem('msv-oldapk')) { sessionStorage.setItem('msv-oldapk', '1'); setTimeout(() => { try { openSheet('layersSheet'); } catch (e) { /* skip */ } }, 1500); }
+  }
   // automatic check at start: the startup screen runs it as its last stage; without one (it was skipped), after 4 s
-  if (window.Splash && window.Splash.active) { if (navigator.onLine !== false) window.Splash.check(() => checkUpdate(true)); }
+  if (OLD_APK) { /* keeps the message about the new Android app */ }
+  else if (window.Splash && window.Splash.active) { if (navigator.onLine !== false) window.Splash.check(() => checkUpdate(true)); }
   else if (navigator.onLine !== false) setTimeout(() => checkUpdate(true), 4000);
 
   // ---------- find a dark sky: certified dark sky places on a map, nearest first (darksky.js) ----------
@@ -4184,5 +4229,6 @@
   requestAnimationFrame(loop);
   setInterval(() => { if (S.view !== 'follow') dirty = true; renderStatus(); }, 30000);
 
-  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  // the Android app has every file on the phone already, so it needs no service worker
+  if ('serviceWorker' in navigator && !APK) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 })();

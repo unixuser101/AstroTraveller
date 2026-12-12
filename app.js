@@ -1572,6 +1572,25 @@
     const h = el.offsetHeight, want = el.style.top ? 0.66 * innerHeight : 0.45 * innerHeight;
     el.style.top = Math.round(clamp(want, h / 2 + 8, Math.max(h / 2 + 8, innerHeight - h / 2 - 8))) + 'px';
   }
+  // Keep the object card on screen, clear of the phone's status bar and its bottom navigation buttons / gesture bar:
+  // a tall card (or one shown low, under the sky object) used to run off the bottom, so its Close button sat under the
+  // Android Back/Home controls.
+  function safeInsets() {
+    let pr = $('insetProbe');
+    if (!pr) { pr = document.createElement('div'); pr.id = 'insetProbe'; pr.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)'; document.body.appendChild(pr); }
+    const cs = getComputedStyle(pr);
+    return { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+  }
+  let hintLow = false;
+  function fitHint(low) {
+    const h = $('hint'); hintLow = !!low;
+    if (h.style.display === 'none') return;
+    const ins = safeInsets(), vh = innerHeight, H = h.offsetHeight, gap = 12;
+    const minTop = ins.top + gap + H / 2, maxTop = vh - ins.bottom - gap - H / 2;
+    const want = vh * (low ? 0.66 : 0.45);
+    h.style.top = (maxTop < minTop ? (minTop + maxTop) / 2 : Math.min(Math.max(want, minTop), maxTop)) + 'px';
+  }
+  addEventListener('resize', () => { if (popupOpen) fitHint(hintLow); });
   function closePopup() { popupOpen = false; $('hint').style.display = 'none'; if (pickedCon) { pickedCon = null; dirty = true; } }
   function renderHint() {
     if (popupOpen) return;
@@ -1730,6 +1749,27 @@
   if ($('scopeBtn')) $('scopeBtn').onclick = () => openSheet('scopeSheet');
   $('infoBtn').onclick = () => { renderInfo(); openSheet('infoSheet'); };
   $('bortleChip').onclick = () => { renderBortle(); openSheet('bortleSheet'); };
+  // Android back button / gesture (and the browser's Back) closes an open object card or sheet instead of leaving the
+  // app: while one is open there is an extra history entry for Back to use up. Watches the card and sheets, so every
+  // way of opening or closing them is covered.
+  let backArmed = false, backPending = false;
+  const anyOpen = () => popupOpen || sheets.some((id) => $(id).classList.contains('open'));
+  function syncBack() {
+    if (backPending) return;
+    const open = anyOpen();
+    if (open && !backArmed) { try { history.pushState({ atOverlay: 1 }, ''); backArmed = true; } catch (e) {} }
+    else if (!open && backArmed) { backArmed = false; backPending = true; history.back(); }
+  }
+  addEventListener('popstate', () => {
+    if (backPending) { backPending = false; syncBack(); return; }
+    if (!backArmed) return;
+    backArmed = false;
+    if (popupOpen) { closePopup(); selected = null; } else openSheet(null);
+    dirty = true; syncBack();
+  });
+  const backObs = new MutationObserver(syncBack);
+  backObs.observe($('hint'), { attributes: true, attributeFilter: ['style'] });
+  sheets.forEach((id) => backObs.observe($(id), { attributes: true, attributeFilter: ['class'] }));
 
 
   // ---------- plan ahead ----------
@@ -3535,7 +3575,8 @@
     if (planView && planReturn) txt += `<br><button id="hintPlan" style="margin-top:8px;padding:6px 14px">◂ Back to plan</button>`;
     const mountable = S.mount && M && !['sat', 'meteor', 'con', 'pole'].includes(best.kind);
     txt += `<br>` + (S.logOn && !['sat', 'meteor', 'con', 'pole'].includes(best.kind) ? `<button id="logThis" style="margin-top:8px;padding:6px 14px">Log</button> ` : '') + (mountable ? `<button id="mountBtn" style="margin-top:8px;padding:6px 14px">Mount / plate solve</button> ` : '') + (wq ? `<button id="wikiBtn" style="margin-top:8px;padding:6px 14px">Wikipedia</button> ` : '') + (best.kind === 'comet' && best.comet ? `<button id="jplBtn" style="margin-top:8px;padding:6px 14px">NASA JPL</button> ` : '') + `<button id="hintClose" style="margin-top:8px;padding:6px 14px">Close</button>`;
-    popupOpen = true; $('hint').style.top = low ? '66%' : ''; $('hint').innerHTML = txt; $('hint').style.display = 'block';
+    popupOpen = true; $('hint').style.top = low ? '66%' : ''; $('hint').innerHTML = txt; $('hint').style.display = 'block'; fitHint(low);
+    $('hint').querySelectorAll('img').forEach((im) => { if (!im.complete) im.addEventListener('load', () => fitHint(low), { once: true }); });
     fitHint();
     if (pp && $('planetCv')) {
       refreshPlanet = () => { drawPlanetClose($('planetCv'), pp.v); if ($('moonCv')) drawPlanetView($('moonCv'), pp.v); };
@@ -4032,7 +4073,7 @@
 
   // ---------- version and updates ----------
   // Bump APP_VERSION together with CACHE in sw.js on every change.
-  const APP_VERSION = '2.53 (11 Dec 2026: Older Android apps now offer the new offline APK)';
+  const APP_VERSION = '2.54 (12 Dec 2026: Object card stays clear of the Android buttons; Back closes it)';
   $('verLbl').textContent = 'Version ' + APP_VERSION + (APK ? ' (Android app)' : '');
   const LIVE = 'https://unixuser101.github.io/AstroTraveller/';
   const APK_URL = 'https://github.com/unixuser101/AstroTraveller/releases/latest/download/AstroTraveller.apk';

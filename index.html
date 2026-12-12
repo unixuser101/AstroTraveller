@@ -90,8 +90,8 @@
   #wikiOff { padding: 16px; color: #333; }
   #wikiFrame { flex: 1; border: 0; width: 100%; background: #fff; }
   #hint { position: fixed; left: 50%; top: 45%; transform: translate(-50%, -50%); background: var(--panel);
-    padding: 14px 18px; border-radius: 14px; max-width: 86vw; max-height: 84vh; overflow-y: auto; text-align: center; display: none; }
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 78vh; overflow-y: auto; background: var(--panel);
+    padding: 14px 18px; border-radius: 14px; max-width: 86vw; max-height: min(84vh, calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)); overflow-y: auto; text-align: center; display: none; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: min(78vh, calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)); overflow-y: auto; background: var(--panel);
     border-top: 1px solid var(--line); border-radius: 18px 18px 0 0; padding: 14px 16px calc(env(safe-area-inset-bottom) + 18px);
     transform: translateY(105%); transition: transform .2s ease; z-index: 5; }
   .sheet.open { transform: none; }

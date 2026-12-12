@@ -6,5 +6,5 @@
     "hostname": "unixuser101.github.io",
     "androidScheme": "https"
   },
-  "android": { "backgroundColor": "#000000" }
+  "android": { "backgroundColor": "#000000", "adjustMarginsForEdgeToEdge": "auto" }
 }

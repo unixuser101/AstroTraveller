@@ -1,7 +1,7 @@
 // Offline support: everything the app needs is precached on install, so it works at dark sites
 // with no signal. Network-first (10 s timeout, so a slow phone connection still gets the new version) so updates arrive when online; falls back to the cache offline.
 // Cache names keep the app's old name (MySkyView) so updates find and replace earlier caches.
-const CACHE = 'myskyview-v2.53';
+const CACHE = 'myskyview-v2.54';
 const IMG_CACHE = 'myskyview-img'; // survey pictures of imaging targets, kept across updates
 const TILE_CACHE = 'myskyview-tiles'; // map tiles seen in Find a dark sky, so those areas still show offline at a dark site
 const TILE_HOSTS = ['tile.openstreetmap.org', 'gibs.earthdata.nasa.gov'];
